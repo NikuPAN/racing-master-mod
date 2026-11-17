@@ -583,6 +583,12 @@ try {
     Record 'panel fault: one log line names the exception and the module and says the mod switched itself off' ($panelRun.Log -match 'frame code failed \(exception 0x[0-9A-Fa-f]{8} at .+version\.dll\+0x[0-9a-f]+\) and has switched itself off')
     Record 'panel fault: the music is paused because nothing can control it any more, and the log says so' ($panelRun.Log.Contains('music: paused, because the panel that controls it has switched off with the rest of the mod'))
 
+    # 36b. The same fault with the Smooth Motion stand-in: it comes while the panel holds
+    # Direct3D's lock, which the fault handler must give back (host check F5: another thread can
+    # still use the context; a leaked lock would freeze the game's render thread).
+    $panelRun = Invoke-PanelRun 'panel fault while holding the lock' 'fault' '' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_TEST_PANEL_FAULT = '60'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll' } @()
+    Record 'panel fault while holding the lock: the panel was taking turns when the fault came, and the fault was caught' ($panelRun.Log.Contains('the panel takes turns with the game while it draws') -and $panelRun.Log -match 'frame code failed \(exception 0x[0-9A-Fa-f]{8} at .+version\.dll\+0x[0-9a-f]+\)')
+
     # 37b. [panel] mode=keys (minimal mode): the panel is drawn, the keys are global hotkeys, and the
     # game window is never subclassed. The [keys] are F13-F19 so the test's real global hotkeys cannot
     # capture the owner's keys (no keyboard has F13-F19; shuffle's default F10 would be a real key). WindowWatched=$false: no window procedure.
@@ -691,6 +697,8 @@ try {
 
     # 46. The same with [debug] present_probe=1, a block every 2 s instead of 30, and the Smooth
     # Motion check pointed at a DLL the host does load (the real NvPresent64.dll is never here).
+    # With Smooth Motion seen, the panel takes turns with the game on the drawing context (the
+    # host's K6: its thread keeps drawing while the mod draws on the second thread).
     $panelRun = Invoke-PanelRun '46. present probe on, presents from two threads' 'concurrent' '' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_PROBE_SECONDS = '2'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll' } @('[debug]', 'present_probe=1')
     $probe = $panelRun.Log
     $recorded = 0
@@ -707,6 +715,7 @@ try {
     Record 'present probe: Windows'' own present count of the game''s swap chain is reported and moves' ($probe -match 'Windows counted [1-9]\d* presents of the game''s swap chain')
     Record 'present probe: flags and sync intervals are listed' ($probe -match 'present probe: flags: none \d+.*; sync interval: 0 x\d+')
     Record 'Smooth Motion check: one plain line when its DLL is loaded (here a stand-in name)' (([regex]::Matches($probe, 'NVIDIA Smooth Motion is on for this game')).Count -eq 1)
+    Record 'Smooth Motion: the panel says once that it takes turns with the game, and why it could not never comes up' (([regex]::Matches($probe, 'panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws \(Direct3D''s own lock (was already on|was off and is now on)\)')).Count -eq 1 -and -not $probe.Contains('offers no lock'))
 
     Write-Host ''
     Write-Host 'Summary'

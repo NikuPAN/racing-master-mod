@@ -27,6 +27,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   while the last song plays so rounds never open with the same song. Button after Repeat, F10,
   `[music] shuffle`. Spotify's Smart Shuffle adds recommended songs; that needs the internet,
   which this mod never uses. Details: `music-engine-playlist-table.md`, `music-panel.md`.
+- **Smooth Motion fix (branch `fix/smooth-motion`, not merged; needs the owner's game test):**
+  the 0.4.0 game runs showed every frame presented by NVIDIA's thread (`NvPresent64.dll`) and
+  the panel drawn there while the game draws on its own thread, so the two collided on the
+  immediate context (the blink, and a crash risk). With Smooth Motion seen, the panel now takes
+  turns with the game under Direct3D's own lock. Details and numbers: `present-probe.md`,
+  "Findings so far". The README's "turn Smooth Motion off" tip stays until the game confirms it.
 - **Version 0.3.2 (released 2026-11-15, merged into main)**: the owner's decisions
   after the 0.3.0 game run of 15:40 (`design-decisions.md` 14-16): six places, each flush with the
   screen edges (top centre added); a compact one-row panel (`[panel] compact=`); the panel as two
@@ -178,7 +184,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 48 hidden runs, 424 checks, exit 0 = pass (about 4 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 49 hidden runs, 495 checks (2026-11-18), exit 0 = pass (about 4 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -444,10 +450,14 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   owner's game run saw 120 presents/s and the driver may present from its own thread while the
   game's render thread is using the immediate context, which is not thread-safe. The try-lock
   alone (first 0.3.1 draft) only kept the mod's own drawing apart: run 45 against it saw the game
-  thread's pipeline state changed after 60 of 2057 of its presents. Not covered: if Smooth Motion
-  wraps the swap chain so the game's own presents never reach the hook, the driver's thread is the
-  only one presenting the real chain and becomes the owner; the present probe's per-thread line
-  shows that (`present-probe.md`). The worker logs the second thread and a move once each and adds
+  thread's pipeline state changed after 60 of 2057 of its presents. Smooth Motion does wrap the
+  swap chain (the owner's probe run, 2026-11-18): the game's own presents never reach the hook,
+  NVIDIA's thread presents the real chain and becomes the owner, and the game keeps drawing on
+  its own thread. So **with `NvPresent64.dll` in the process the panel takes turns with the
+  game**: Direct3D's own lock (`ID3D11Multithread`) is switched on for the device and held from
+  the panel's first state swap until the game's state is back (`TakeTurnsWithGame`,
+  `overlay.cpp`). Never draw on another thread's presents without it; if the device has no such
+  lock the panel is not drawn. Test: the host's K6 in run 46 (`present-probe.md`). The worker logs the second thread and a move once each and adds
   the counts to the 30 s "running" line.
 - `PatchSlot` (`vtable_patch.cpp`) publishes the original pointer **before** switching the table
   entry. Every later hook goes through it; do not inline a table write elsewhere.

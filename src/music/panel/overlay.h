@@ -28,6 +28,13 @@ void PanelStart(const UiSettings& settings, bool testHost);
 // on this frame (the present probe counts it).
 bool PanelOnFrame(IDXGISwapChain* swapChain, UINT presentFlags, FrameRefs& refs);
 
+// Worker thread, once, when NVIDIA Smooth Motion's DLL is in the process. From then on the panel
+// takes turns with the game on the device's immediate context: Direct3D's own lock is switched on
+// for the device (if it was off) and held while the panel's state is on the context. Reason: with
+// Smooth Motion the panel draws on the driver's thread while the game keeps drawing on its own
+// (the owner's game run of 2026-11-18), and the context is not safe from two threads at once.
+void PanelSmoothMotionSeen();
+
 // From the fault handler, after the game's pipeline state was put back, and from PanelOnFrame
 // after an ImGui assertion or a fault in the window procedure. Sets atomics only: no ImGui, no
 // Direct3D, no allocation.

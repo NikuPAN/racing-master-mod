@@ -73,6 +73,11 @@ LARGE_INTEGER g_lastFrameTime = {};
 unsigned g_consecutiveFailures = 0;
 UINT g_failedWidth = 0, g_failedHeight = 0;
 bool g_failureLogged = false;
+
+// NVIDIA Smooth Motion (PanelSmoothMotionSeen): set by the worker, read by the frame thread.
+std::atomic<bool> g_smoothMotion{false};
+bool g_turnsLogged = false;    // frame thread
+bool g_noLockLogged = false;   // frame thread
 bool g_formatLogged = false;
 bool g_openWithoutDrawLogged = false;
 unsigned g_panelFrames = 0;
@@ -498,6 +503,38 @@ void LogFrameFailure(const char* step, HRESULT hr, UINT width, UINT height) {
     }
 }
 
+// With NVIDIA Smooth Motion the panel draws on the driver's thread while the game keeps drawing on
+// its own, both on the device's immediate context, which is not safe from two threads at once:
+// the game's calls would land in the panel's state and the panel's draws in the game's (the
+// owner's blinking panel; the test host's K6 caught 9,379 such readings in 2 s before this).
+// Direct3D's own lock is switched on for the device (it makes each of the game's calls wait while
+// another thread holds it) and held from the panel's first state swap until the game's state is
+// back. The same way Dalamud handles Smooth Motion (goatcorp/Dalamud#2849). False when the device
+// has no such lock: the panel is then not drawn rather than drawn unsafely.
+bool TakeTurnsWithGame(FrameRefs& refs) {
+    ID3D11Multithread* lock = nullptr;
+    if (FAILED(refs.context->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void**>(&lock)))) {
+        if (!g_noLockLogged) {
+            g_noLockLogged = true;
+            Log("panel: NVIDIA Smooth Motion is on, but Direct3D offers no lock to share the game's drawing, so the "
+                "panel is not drawn (the music keys still work); turn Smooth Motion off for this game to see it");
+        }
+        return false;
+    }
+    const BOOL wasOn = lock->GetMultithreadProtected();
+    if (!wasOn) {
+        lock->SetMultithreadProtected(TRUE);
+    }
+    if (!g_turnsLogged) {
+        g_turnsLogged = true;
+        Log("panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws (Direct3D's "
+            "own lock %s)", wasOn ? "was already on" : "was off and is now on");
+    }
+    lock->Enter();
+    refs.lock = lock;   // only now: ReleaseFrameRefs leaves it after a fault
+    return true;
+}
+
 // Returns true when the panel was drawn.
 bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     HRESULT hr = swapChain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&refs.device));
@@ -609,6 +646,9 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     if (g_testHost && InputTakeTestAssertRequest()) {
         ModImGuiAssertFail("test host: a deliberate assertion", __FILE__, __LINE__);   // test host only
     }
+    if (g_smoothMotion.load(std::memory_order_relaxed) && !TakeTurnsWithGame(refs)) {
+        return false;
+    }
     refs.context1->SwapDeviceContextState(g_state, &refs.gameState);   // the game's whole pipeline state is parked
     if (g_testFaultAtPanelFrame != 0 && g_panelFrames == g_testFaultAtPanelFrame) {
         *g_faultTarget = 1;   // test host only: fault while our state is swapped in
@@ -619,6 +659,11 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     refs.context1->SwapDeviceContextState(refs.gameState, nullptr);   // the game's state back, bit for bit
     refs.gameState->Release();
     refs.gameState = nullptr;
+    if (refs.lock) {
+        refs.lock->Leave();   // the game's turn again
+        refs.lock->Release();
+        refs.lock = nullptr;
+    }
 
     g_consecutiveFailures = 0;
     g_failureLogged = false;
@@ -828,6 +873,10 @@ void PanelOnFault() {
 
 HWND PanelGameWindow() {
     return g_publishedWindow.load(std::memory_order_acquire);
+}
+
+void PanelSmoothMotionSeen() {
+    g_smoothMotion.store(true, std::memory_order_relaxed);
 }
 
 bool PanelSwitchedOff() {

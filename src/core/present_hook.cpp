@@ -368,6 +368,12 @@ HRESULT STDMETHODCALLTYPE HookedPresent1(IDXGISwapChain1* swapChain, UINT syncIn
 }  // namespace
 
 void ReleaseFrameRefs(FrameRefs& refs) {
+    // First, so nothing below can keep the game waiting on it. Only held here after a fault
+    // between the panel's two swaps; the game's state is back on the context by now.
+    if (refs.lock) {
+        refs.lock->Leave();
+        refs.lock->Release();
+    }
     if (refs.gameState) refs.gameState->Release();
     if (refs.target) refs.target->Release();
     if (refs.backBuffer) refs.backBuffer->Release();

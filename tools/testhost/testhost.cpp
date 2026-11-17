@@ -1474,6 +1474,11 @@ void ScriptResize(Host& host) {
     }
 }
 
+DWORD WINAPI FlushContextThread(LPVOID param) {
+    static_cast<ID3D11DeviceContext*>(param)->Flush();
+    return 0;
+}
+
 void ScriptFault(Host& host) {
     const bool ready = WaitLayout(host, [](const LayoutFile& l) { return l.Int("drawn") == 1 && l.Has("next"); });
     Check("F0 the panel is drawn before the fault", ready);
@@ -1482,6 +1487,18 @@ void ScriptFault(Host& host) {
     Pump(host, 120);   // the fault is scheduled for panel frame 60
     CheckShot("F1 after the fault", Shoot(host, "after-fault"), false);
     Check("F2 the game's pipeline state was intact after every frame, the faulting one included", g_stateFailures == 0);
+    // With the Smooth Motion stand-in (run 36b) the fault came while the panel held Direct3D's lock.
+    // This thread owns that lock if it leaked (it is the drawing thread, and the lock lets its owner
+    // in again), so another thread must try: a leaked lock would keep it, like the game's own render
+    // thread in the game, waiting for ever.
+    if (GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL", nullptr, 0) > 0) {
+        const HANDLE other = CreateThread(nullptr, 0, FlushContextThread, host.context, 0, nullptr);
+        const bool done = other && WaitForSingleObject(other, 3000) == WAIT_OBJECT_0;
+        Check("F5 with Smooth Motion on, another thread can use the drawing context after the fault (the panel gave "
+              "Direct3D's lock back)",
+              done);
+        if (other) CloseHandle(other);   // one still waiting ends with the host
+    }
     ReleaseBackBuffer(host);
     const HRESULT hr = host.chain->ResizeBuffers(kGameLayout.buffers, 1920, 1080, DXGI_FORMAT_UNKNOWN, 0);
     printf("  ResizeBuffers after the panel fault: 0x%08lx\n", static_cast<unsigned long>(hr));
@@ -2204,6 +2221,40 @@ void ScriptConcurrent(Host& host) {
     while (!movedToSecond && GetTickCount64() < quietUntil) {
         Sleep(20);
         movedToSecond = ReadLayout().Text("thread") == secondId;
+    }
+
+    // 2b. NVIDIA Smooth Motion as the owner's game showed it (2026-11-18): the game keeps drawing on
+    // its own thread but presents to the driver's wrapper, which never reaches the mod, while the
+    // driver's thread presents the real swap chain and the mod draws there. Here this thread binds
+    // its state and reads it back without presenting, while the second thread presents and the mod
+    // draws on it. With Smooth Motion seen (the stand-in DLL of run 46) the panel holds Direct3D's
+    // own lock from the moment its state goes in until the game's is back, so this thread never
+    // reads the panel's state (and the panel never draws with this thread's). Without Smooth Motion
+    // (run 45; the real game has no second presenting thread then) the counts are only printed.
+    int sharedChecks = 0;
+    int sharedFailures = 0;
+    const LONG secondBeforeShared = job.presents;
+    if (movedToSecond) {
+        const ULONGLONG sharedUntil = GetTickCount64() + 2000;
+        while (GetTickCount64() < sharedUntil) {
+            SetGameState(host.context);
+            ++sharedChecks;
+            if (!GameStateIntact(host.context)) {
+                ++sharedFailures;
+            }
+        }
+    }
+    const LONG secondDuringShared = job.presents - secondBeforeShared;
+    const LayoutFile shared = ReadLayout();
+    const bool smoothMotion = GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL", nullptr, 0) > 0;
+    printf("  shared context: this thread drew without presenting %d times while the second presented %ld times; "
+           "its state differed %d times (Smooth Motion stand-in %s)\n",
+           sharedChecks, secondDuringShared, sharedFailures, smoothMotion ? "on" : "off");
+    if (smoothMotion) {
+        Check("K6 with Smooth Motion on, the mod kept drawing the panel on the second thread while this thread drew",
+              movedToSecond && sharedChecks >= 100 && secondDuringShared >= 10 && shared.Text("thread") == secondId &&
+                  shared.Int("drawn") == 1);
+        Check("K6 ... and this thread's pipeline state was intact at every one of its checks", sharedFailures == 0);
     }
     InterlockedExchange(&job.stop, 1);
     if (thread) {

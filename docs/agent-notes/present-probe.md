@@ -101,9 +101,30 @@ the first thread sent none for a second, so the mod moved its drawing there (`mo
 thread 1 times`). From then on it was 120 presents/s on that thread, and the panel still blinked.
 About 3 minutes later there was one more brief second thread and a second move. That points to
 finding 3 (the game's own presents no longer reach the hook, and the mod draws from what is likely
-NVIDIA's thread), which is the crash-risk case above. Not verified: which module calls (needs the
-probe). The owner's `settings.ini` got `[debug] present_probe=1` for the next run (backup of the
-file before that: `%TEMP%\rmm-settings-before-probe.ini`); remove it after the run.
+NVIDIA's thread), which is the crash-risk case above.
+
+2026-11-18 00:55, the same build with the probe on and Smooth Motion on (the owner saw the panel
+blink). Every present that reached the hook was **called from NvPresent64.dll**, from the start:
+first on thread A at about 56 a second, about 30 s in on NVIDIA's thread B at 120 a second (the
+mod moved there). One swap chain, the table the mod patched, its original Present in dxgi.dll,
+Windows' present count equal to the hook's, flags ALLOW_TEARING, sync interval 0. With the
+panel open, **every one of thread B's presents had the panel drawn**, and it still blinked. So
+the game presents to NVIDIA's wrapper (never seen by the mod), NVIDIA's thread presents the real
+chain with real and generated frames, and the panel was drawn on all of them. The blink comes
+from the panel drawing on NVIDIA's thread while the game draws on its own thread, both on the
+same device's immediate context (finding 1's danger, through the wrapper of finding 3).
+
+**The fix (branch `fix/smooth-motion`, the owner's choice "take turns"):** when the worker sees
+`NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
+and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in
+`overlay.cpp`; `FrameRefs::lock`, left by `ReleaseFrameRefs` after a fault). Dalamud does the same
+for Smooth Motion (goatcorp/Dalamud#2849). The test host's K6 (run 46) reproduces the owner's
+case: the host thread keeps setting and reading its state without presenting while the mod draws
+on the second thread; before the fix 9,379 of its readings saw the panel's state in 2 s, after it
+0 of 2.37 million. Not verified yet: the game with the fix. If the panel still blinks there,
+NVIDIA's own GPU work is covering it and the next step is drawing before NVIDIA's layer (find the
+wrapper; much harder). The owner's `settings.ini` has `[debug] present_probe=1` for these runs
+(backup from before: `%TEMP%\rmm-settings-before-probe.ini`); remove it once the fix is confirmed.
 
 **How to apply:** ask the owner for `mod.log` from a run with Smooth Motion on and
 `present_probe=1`, read the block against the list above, and decide the fix from the finding.

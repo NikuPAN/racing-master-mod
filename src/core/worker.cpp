@@ -212,7 +212,9 @@ unsigned ProbeIntervalSeconds() {
 
 // NVIDIA Smooth Motion (the driver's frame generation) works through NvPresent64.dll, which the
 // driver loads into the game. With it on, the owner's game run saw 120 presents a second and the
-// panel blinking as a whole. One plain line in the log, nothing on the panel. Checked once a
+// panel blinking as a whole: the driver's thread presents every frame and the mod drew there
+// while the game drew on its own thread (2026-11-18). When the DLL is seen, the panel is told to
+// take turns with the game (PanelSmoothMotionSeen) and the log gets one plain line. Checked once a
 // second from the worker (GetModuleHandleW only: this process, no other) until it is seen. In the
 // test host RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL names another DLL to look for.
 class SmoothMotionCheck {
@@ -231,8 +233,9 @@ public:
         }
         if (GetModuleHandleW(name_)) {
             logged_ = true;
-            Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded); the music panel may blink. Turn "
-                "Smooth Motion off for Racing Master in the NVIDIA app to keep the panel steady.");
+            PanelSmoothMotionSeen();
+            Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded); the music panel takes turns with "
+                "the game's drawing. If the panel still blinks, turn Smooth Motion off for Racing Master in the NVIDIA app.");
         }
     }
 

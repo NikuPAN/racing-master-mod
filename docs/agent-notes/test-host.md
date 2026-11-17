@@ -4,9 +4,14 @@ description: How tools/run-host-test.ps1 and testhost.exe check the loader and t
 type: reference
 ---
 
-`tools\run-host-test.ps1` runs 48 hidden programs (22b and 34b since 0.3.2; 45-46 since 0.3.1: two threads presenting at
+`tools\run-host-test.ps1` runs 49 hidden programs (36b since 2026-11-18: the panel fault while it holds Direct3D's lock under the
+Smooth Motion stand-in, host check F5; 22b and 34b since 0.3.2; 45-46 since 0.3.1: two threads presenting at
 once, the "game" one with its pipeline state bound and checked around every present while the
-mod must draw only on it, and the present probe; runs 1-14 the loader, runs 15-22 the media
+mod must draw only on it, and the present probe; since 2026-11-18 also step 2b, Smooth Motion as
+the owner's game showed it: after the mod has moved to the second thread, the "game" thread keeps
+setting and reading back its state without presenting, and with the Smooth Motion stand-in (run
+46) K6 requires every reading intact, which needs the panel's lock (`present-probe.md`); run 45
+only prints the count); runs 1-14 the loader, runs 15-22 the media
 remote (see `media-remote-tests.md`), run 23 the music engine's `musictest.exe` with one check
 per line it prints (see `music-tests.md`), runs 25-38 the music panel driving the real engine,
 39-44 the integration: `[panel] mode=off`, the two end-to-end runs, a misplaced settings.ini, and
