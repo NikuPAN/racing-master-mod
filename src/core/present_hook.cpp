@@ -65,6 +65,32 @@ volatile LONG64 g_concurrentSkips = 0;
 IDXGISwapChain* volatile g_boundSwapChain = nullptr;
 volatile ULONGLONG g_lastBoundFrameTick = 0;
 
+// Another program's layer between the game and its frames (NVIDIA Smooth Motion: creation_watch.h).
+// The game was handed the layer's object instead of a swap chain of DXGI's, so its own presents go
+// through the layer's function table, on the game's render thread, before the layer has seen the
+// frame; what reaches DXGI's table afterwards are the layer's presents of the real swap chain (the
+// same frame again, and frames the layer made up), possibly from a thread of its own. The mod
+// attaches to the layer's table too and does its frame work there: the panel is then part of the
+// game's own frame, exactly like the game's own interface, and nothing is drawn on the layer's
+// thread. While frames arrive that way, presents that reach DXGI's table are passed straight on.
+// The table and the originals are written once, by the thread that made the swap chain, before
+// the layer's entries are switched.
+void** volatile g_layerTable = nullptr;
+void* volatile g_originalLayerPresent = nullptr;
+void* volatile g_originalLayerPresent1 = nullptr;
+volatile LONG g_layerOtherKind = 0;        // a second layer with another table was seen and left alone
+volatile LONG g_hookReady = 0;             // 1 once InstallPresentHook has finished: the layer's hook may work
+volatile LONG g_boundViaLayer = 0;         // 1 while the bound swap chain is a layer's object
+volatile ULONGLONG g_lastLayerFrameTick = 0;   // the last game frame that came through the layer
+volatile LONG64 g_underLayerPresents = 0;  // presents at DXGI's table passed on because of the above
+constexpr ULONGLONG kLayerQuietMs = 2000;
+
+// True while the game's frames come through a layer. Before the first one, the time the hook
+// became ready counts, so the layer's own presents do not get bound in the moment before it.
+bool LayerAlive(ULONGLONG now) {
+    return g_layerTable != nullptr && now - g_lastLayerFrameTick < kLayerQuietMs;
+}
+
 // Present thread of the bound swap chain only.
 ULONGLONG g_firstFrameTick = 0;
 ULONGLONG g_lastStateSample = 0;
@@ -166,7 +192,7 @@ bool AnotherThreadDraws(LONG me, ULONGLONG now) {
 
 enum class ChainKind { Game, Other, OtherThread };
 
-ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now) {
+ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now, bool viaLayer) {
     const LONG me = static_cast<LONG>(GetCurrentThreadId());
     IDXGISwapChain* bound = g_boundSwapChain;
     if (swapChain == bound) {
@@ -179,9 +205,16 @@ ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now) {
             InterlockedIncrement(&g_frameThreadMoves);
         }
         g_lastBoundFrameTick = now;
+        if (viaLayer) {
+            g_lastLayerFrameTick = now;
+        }
         return ChainKind::Game;
     }
-    if (bound && now - g_lastBoundFrameTick < 2000) {
+    // A frame that comes through a layer is the game's own, so it takes over at once from a swap
+    // chain bound at DXGI's table (the layer's presents of the same picture). Anything else waits
+    // until the bound one has been quiet for two seconds.
+    const bool layerTakesOver = viaLayer && bound && !g_boundViaLayer;
+    if (bound && !layerTakesOver && now - g_lastBoundFrameTick < 2000) {
         return ChainKind::Other;
     }
     DXGI_SWAP_CHAIN_DESC desc = {};
@@ -194,9 +227,13 @@ ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now) {
         bound) {
         return ChainKind::Other;
     }
+    InterlockedExchange(&g_boundViaLayer, viaLayer ? 1 : 0);
     InterlockedExchange(&g_frameThread, me);
     g_lastBoundFrameTick = now;
-    if (bound) {
+    if (viaLayer) {
+        g_lastLayerFrameTick = now;
+    }
+    if (bound && !layerTakesOver) {
         Log("the game presents through a new swap chain; following it");
     }
     return ChainKind::Game;
@@ -206,10 +243,10 @@ ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now) {
 // read only by the thread that holds g_frameBusy.
 ProbeOutcome g_frameOutcome = ProbeOutcome::OtherChain;
 
-void OnFrame(IDXGISwapChain* swapChain, UINT flags, FrameRefs& refs) {
+void OnFrame(IDXGISwapChain* swapChain, UINT flags, bool viaLayer, FrameRefs& refs) {
     const ULONGLONG now = GetTickCount64();
     g_frameOutcome = ProbeOutcome::OtherChain;
-    const ChainKind kind = IsGameSwapChain(swapChain, now);
+    const ChainKind kind = IsGameSwapChain(swapChain, now, viaLayer);
     if (kind != ChainKind::Game) {
         if (kind == ChainKind::OtherThread) {
             InterlockedIncrement64(&g_otherThreadPresents);
@@ -273,7 +310,7 @@ void ReportFault() {
         static_cast<unsigned long>(g_faultCode), path8, offset);
 }
 
-void GuardedOnFrame(IDXGISwapChain* swapChain, UINT flags) {
+void GuardedOnFrame(IDXGISwapChain* swapChain, UINT flags, bool viaLayer) {
     if (g_frameWorkOff) {
         return;
     }
@@ -282,7 +319,7 @@ void GuardedOnFrame(IDXGISwapChain* swapChain, UINT flags) {
     // every reference, or the game's next ResizeBuffers fails. Keep C++ objects with
     // destructors out of this function (the compiler refuses them next to __try).
     __try {
-        OnFrame(swapChain, flags, refs);
+        OnFrame(swapChain, flags, viaLayer, refs);
     } __except (FrameFaultFilter(GetExceptionInformation())) {
         InterlockedExchange(&g_frameWorkOff, 1);
         // Order matters: the game's pipeline state goes back on the context first (if the fault
@@ -302,13 +339,21 @@ void GuardedOnFrame(IDXGISwapChain* swapChain, UINT flags) {
 // thread that does not own the frame work (see g_frameThread), or another thread is inside it right
 // now (see g_frameBusy): then this present is only counted and passed on. The first check comes
 // before the flag, so a driver thread presenting at the same time never takes the flag away from
-// the game's thread. Returns what happened, for the present probe.
-ProbeOutcome FrameWork(IDXGISwapChain* swapChain, UINT flags) {
+// the game's thread. The same goes for a present that reaches DXGI's table while the game's frames
+// come through a layer (viaLayer false, LayerAlive): it is the layer showing a frame the panel is
+// already in, often from the layer's own thread, and must neither be drawn on nor hold the flag
+// when the game's next frame arrives. Returns what happened, for the present probe.
+ProbeOutcome FrameWork(IDXGISwapChain* swapChain, UINT flags, bool viaLayer) {
     if (g_frameWorkOff || (flags & DXGI_PRESENT_TEST)) {
         return ProbeOutcome::Off;
     }
     InterlockedIncrement64(&g_hookCalls);
-    if (swapChain == g_boundSwapChain && AnotherThreadDraws(static_cast<LONG>(GetCurrentThreadId()), GetTickCount64())) {
+    const ULONGLONG now = GetTickCount64();
+    if (!viaLayer && LayerAlive(now)) {
+        InterlockedIncrement64(&g_underLayerPresents);
+        return ProbeOutcome::UnderLayer;
+    }
+    if (swapChain == g_boundSwapChain && AnotherThreadDraws(static_cast<LONG>(GetCurrentThreadId()), now)) {
         InterlockedIncrement64(&g_otherThreadPresents);
         return ProbeOutcome::OtherThread;
     }
@@ -316,53 +361,72 @@ ProbeOutcome FrameWork(IDXGISwapChain* swapChain, UINT flags) {
         InterlockedIncrement64(&g_concurrentSkips);
         return ProbeOutcome::Skipped;
     }
-    GuardedOnFrame(swapChain, flags);   // returns normally after a fault too, so the flag is always given back
+    GuardedOnFrame(swapChain, flags, viaLayer);   // returns normally after a fault too, so the flag is always given back
     const ProbeOutcome outcome = g_frameWorkOff ? ProbeOutcome::Off : g_frameOutcome;
     InterlockedExchange(&g_frameBusy, 0);
     return outcome;
 }
 
-// One of the two functions may call the other internally; the depth counter makes sure such a
-// frame is handled once. With the present probe on (and only then) the outermost call of each
-// thread is recorded; off, the probe costs the one load of g_probeOn.
+// One of the two functions may call the other internally, and a layer's Present may call the real
+// swap chain's on the same thread; the depth counter makes sure such a frame is handled once, by
+// the outermost call. With the present probe on (and only then) the outermost call of each thread
+// is recorded; off, the probe costs the one load of g_probeOn.
 thread_local int t_presentDepth = 0;
 
-HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
-    // Read once: the worker published this before the table entry pointed here.
-    const auto original = reinterpret_cast<PresentFn>(g_originalPresent);
+// What the four hooks below share. `entry` is 0 for Present and 1 for Present1 (the probe's
+// count); `caller` is the hook's own return address.
+template <typename Original>
+HRESULT Presented(int entry, void* caller, bool viaLayer, IDXGISwapChain* swapChain, UINT syncInterval, UINT flags,
+                  Original original) {
     if (t_presentDepth++ == 0) {
         if (g_probeOn) {
-            const ProbeSlots slots = ProbeEnter(0, _ReturnAddress(), swapChain, syncInterval, flags);
-            ProbeRecordOutcome(slots, FrameWork(swapChain, flags));
-            const HRESULT result = original(swapChain, syncInterval, flags);
+            const ProbeSlots slots = ProbeEnter(entry, caller, swapChain, syncInterval, flags);
+            ProbeRecordOutcome(slots, FrameWork(swapChain, flags, viaLayer));
+            const HRESULT result = original();
             ProbeLeave();
             --t_presentDepth;
             return result;
         }
-        FrameWork(swapChain, flags);
+        FrameWork(swapChain, flags, viaLayer);
     }
-    const HRESULT result = original(swapChain, syncInterval, flags);
+    const HRESULT result = original();
     --t_presentDepth;
     return result;
+}
+
+HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
+    // Read once: the worker published this before the table entry pointed here.
+    const auto original = reinterpret_cast<PresentFn>(g_originalPresent);
+    return Presented(0, _ReturnAddress(), false, swapChain, syncInterval, flags,
+                     [=] { return original(swapChain, syncInterval, flags); });
 }
 
 HRESULT STDMETHODCALLTYPE HookedPresent1(IDXGISwapChain1* swapChain, UINT syncInterval, UINT flags,
                                          const DXGI_PRESENT_PARAMETERS* parameters) {
     const auto original = reinterpret_cast<Present1Fn>(g_originalPresent1);
-    if (t_presentDepth++ == 0) {
-        if (g_probeOn) {
-            const ProbeSlots slots = ProbeEnter(1, _ReturnAddress(), swapChain, syncInterval, flags);
-            ProbeRecordOutcome(slots, FrameWork(swapChain, flags));
-            const HRESULT result = original(swapChain, syncInterval, flags, parameters);
-            ProbeLeave();
-            --t_presentDepth;
-            return result;
-        }
-        FrameWork(swapChain, flags);
+    return Presented(1, _ReturnAddress(), false, swapChain, syncInterval, flags,
+                     [=] { return original(swapChain, syncInterval, flags, parameters); });
+}
+
+// The same for a layer's own function table (g_layerTable): the game's presents, on the game's
+// thread. Until the frame hook is ready (the panel's start-up work is done) they only pass on.
+HRESULT STDMETHODCALLTYPE HookedLayerPresent(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
+    const auto original = reinterpret_cast<PresentFn>(g_originalLayerPresent);
+    if (!g_hookReady) {
+        return original(swapChain, syncInterval, flags);
     }
-    const HRESULT result = original(swapChain, syncInterval, flags, parameters);
-    --t_presentDepth;
-    return result;
+    return Presented(0, _ReturnAddress(), true, swapChain, syncInterval, flags,
+                     [=] { return original(swapChain, syncInterval, flags); });
+}
+
+HRESULT STDMETHODCALLTYPE HookedLayerPresent1(IDXGISwapChain1* swapChain, UINT syncInterval, UINT flags,
+                                              const DXGI_PRESENT_PARAMETERS* parameters) {
+    const auto original = reinterpret_cast<Present1Fn>(g_originalLayerPresent1);
+    if (!g_hookReady) {
+        return original(swapChain, syncInterval, flags, parameters);
+    }
+    return Presented(1, _ReturnAddress(), true, swapChain, syncInterval, flags,
+                     [=] { return original(swapChain, syncInterval, flags, parameters); });
 }
 
 }  // namespace
@@ -407,18 +471,66 @@ bool InstallPresentHook(const PresentHookOptions& options) {
     if (!table) {
         return false;
     }
-    g_patchedTable = table;
-    if (!PatchSlot(table, kSlotPresent, reinterpret_cast<void*>(&HookedPresent), &g_originalPresent)) {
-        Log("hook: could not attach to Present (error %lu)", GetLastError());
+    if (table == g_layerTable) {
+        // The helper swap chain was answered with a layer's object too, whose table already carries
+        // the mod's hooks: DXGI's own table stays unknown, and the layer's hooks do all the work.
+        Log("hook: the helper swap chain came back as another program's layer; the mod stays attached to the layer "
+            "alone");
+    } else {
+        g_patchedTable = table;
+        if (!PatchSlot(table, kSlotPresent, reinterpret_cast<void*>(&HookedPresent), &g_originalPresent)) {
+            Log("hook: could not attach to Present (error %lu)", GetLastError());
+            return false;
+        }
+        if (hasPresent1) {
+            if (!PatchSlot(table, kSlotPresent1, reinterpret_cast<void*>(&HookedPresent1), &g_originalPresent1)) {
+                Log("hook: attached to Present but not Present1 (error %lu)", GetLastError());
+            }
+        }
+        Log("hook: attached to the frame presentation function%s", hasPresent1 ? "s (Present and Present1)" : "");
+    }
+    // From here on the layer's hooks do the frame work (the panel's start-up work is done). The
+    // layer counts as alive from this moment, so its own presents are not bound before the game's
+    // first frame comes through it.
+    g_lastLayerFrameTick = GetTickCount64();
+    InterlockedExchange(&g_hookReady, 1);
+    return true;
+}
+
+bool PresentHookAdoptLayer(IDXGISwapChain* layer, bool hasPresent1) {
+    void** const table = *reinterpret_cast<void***>(layer);
+    void** const known = g_layerTable;
+    if (known) {
+        if (known != table) {
+            InterlockedExchange(&g_layerOtherKind, 1);   // one kind of layer at a time
+            return false;
+        }
+        return true;   // another object of the layer already attached to
+    }
+    if (table == g_patchedTable) {
+        return false;   // DXGI's own table: nothing to adopt
+    }
+    if (!PatchSlot(table, kSlotPresent, reinterpret_cast<void*>(&HookedLayerPresent), &g_originalLayerPresent)) {
         return false;
     }
     if (hasPresent1) {
-        if (!PatchSlot(table, kSlotPresent1, reinterpret_cast<void*>(&HookedPresent1), &g_originalPresent1)) {
-            Log("hook: attached to Present but not Present1 (error %lu)", GetLastError());
-        }
+        PatchSlot(table, kSlotPresent1, reinterpret_cast<void*>(&HookedLayerPresent1), &g_originalLayerPresent1);
     }
-    Log("hook: attached to the frame presentation function%s", hasPresent1 ? "s (Present and Present1)" : "");
+    InterlockedExchangePointer(reinterpret_cast<void* volatile*>(&g_layerTable), table);
     return true;
+}
+
+bool PresentHookFrameIsGames() {
+    return g_boundViaLayer != 0;
+}
+
+PresentHookLayerState PresentHookGetLayerState() {
+    PresentHookLayerState state = {};
+    state.table = g_layerTable;
+    state.attached = state.table != nullptr;
+    state.drawingThere = state.attached && g_boundViaLayer != 0;
+    state.otherKindSeen = g_layerOtherKind != 0;
+    return state;
 }
 
 PresentHookCounters PresentHookGetCounters() {
@@ -428,11 +540,13 @@ PresentHookCounters PresentHookGetCounters() {
     counters.concurrentSkips = static_cast<unsigned long long>(g_concurrentSkips);
     counters.otherThreadPresents = static_cast<unsigned long long>(g_otherThreadPresents);
     counters.frameThreadMoves = static_cast<unsigned long long>(g_frameThreadMoves);
+    counters.underLayerPresents = static_cast<unsigned long long>(g_underLayerPresents);
     return counters;
 }
 
 void PresentHookProbeReport(unsigned seconds) {
-    ProbeReport(g_originalPresent, g_originalPresent1, g_patchedTable, static_cast<unsigned long long>(g_frames), seconds);
+    ProbeReport(g_originalPresent, g_originalPresent1, g_patchedTable, g_layerTable,
+                static_cast<unsigned long long>(g_frames), seconds);
 }
 
 bool PresentHookSwitchedOff() {

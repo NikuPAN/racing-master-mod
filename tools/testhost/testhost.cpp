@@ -36,6 +36,7 @@
 #include <dxgi1_2.h>
 #include <wincodec.h>
 
+#include "fake_layer.h"
 #include "music/fake_player.h"
 
 #include <atomic>
@@ -2304,6 +2305,104 @@ void ScriptConcurrent(Host& host) {
     CheckShot("K5 the panel is still drawn afterwards", Shoot(host, "concurrent"), true);
 }
 
+// A whole texture as raw 32-bit pixels, through a staging copy. Empty when it could not be read.
+std::vector<uint32_t> ReadTexture(Host& host, ID3D11Texture2D* texture) {
+    std::vector<uint32_t> raw;
+    D3D11_TEXTURE2D_DESC desc = {};
+    texture->GetDesc(&desc);
+    const UINT width = desc.Width, height = desc.Height;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(host.device->CreateTexture2D(&desc, nullptr, &staging))) return raw;
+    host.context->CopyResource(staging, texture);
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (SUCCEEDED(host.context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+        raw.resize(static_cast<size_t>(width) * height);
+        for (UINT y = 0; y < height; ++y) {
+            memcpy(raw.data() + static_cast<size_t>(y) * width,
+                   static_cast<const BYTE*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch, width * 4);
+        }
+        host.context->Unmap(staging, 0);
+    }
+    staging->Release();
+    return raw;
+}
+
+// The mod behind a driver's layer (fake_layer.h; run 47): the host was handed the layer's object
+// instead of its swap chain, renders into the layer's hidden buffer and presents to the layer, and
+// the layer's own thread shows every frame twice through the real swap chain. This is NVIDIA
+// Smooth Motion as the owner's game runs showed it (2026-11-18), where the panel drawn on the
+// driver's presents shimmered. The mod must draw into the game's own frame, on the game's thread,
+// and leave the layer's presents alone.
+void ScriptLayer(Host& host) {
+    Check("Y0 the host's swap chain was answered with the layer's object", FakeLayerGetCounts().made);
+    const bool ready = WaitLayout(host, [](const LayoutFile& l) { return l.Int("drawn") == 1 && l.Has("next"); });
+    Check("Y1 the panel is drawn with a layer between the game and its frames", ready);
+    if (!ready) return;
+    const std::string mainId = std::to_string(GetCurrentThreadId());
+    const FakeLayerCounts before = FakeLayerGetCounts();
+    Pump(host, 120);
+    const LayoutFile layout = ReadLayout();
+    const FakeLayerCounts after = FakeLayerGetCounts();
+    printf("  presents: %ld by the game to the layer, %ld by the layer of the real swap chain; the mod drew on thread "
+           "%s (the game's is %s); passed on as another thread's: %d; passed on while the other was drawing: %d\n",
+           after.gamePresents, after.realPresents, layout.Text("thread").c_str(), mainId.c_str(),
+           layout.Int("otherthread", -1), layout.Int("skips", -1));
+    Check("Y2 the mod draws on the game's own thread, in the frame the game hands to the layer",
+          layout.Text("thread") == mainId && layout.Int("drawn") == 1);
+    Check("Y3 the layer showed every frame of the game twice, from its own thread",
+          after.gamePresents - before.gamePresents >= 120 &&
+              after.realPresents - before.realPresents == 2 * (after.gamePresents - before.gamePresents));
+    Check("Y4 none of the game's frames went without the frame work because the layer was presenting",
+          layout.Int("skips", -1) == 0);
+    MoveAway(host);
+    // The shot reads buffer 0 of the host's swap chain, which is the layer's hidden buffer: the
+    // game's own frame. Its last present is not sequenced, so the real swap chain's buffer 0 still
+    // holds what the layer copied there and showed.
+    CheckShot("Y5 the game's own frame (the layer's hidden buffer) holds the panel", Shoot(host, "layer"), true);
+    ID3D11Texture2D* gameFrame = nullptr;
+    ID3D11Texture2D* shown = nullptr;
+    IDXGISwapChain* real = FakeLayerRealChain();
+    long long different = -1;
+    size_t pixels = 0;
+    if (real && SUCCEEDED(host.chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&gameFrame))) &&
+        SUCCEEDED(real->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&shown)))) {
+        const std::vector<uint32_t> a = ReadTexture(host, gameFrame);
+        const std::vector<uint32_t> b = ReadTexture(host, shown);
+        if (!a.empty() && a.size() == b.size()) {
+            pixels = a.size();
+            different = 0;
+            for (size_t i = 0; i < a.size(); ++i) {
+                if (a[i] != b[i]) ++different;
+            }
+        }
+    }
+    if (gameFrame) gameFrame->Release();
+    if (shown) shown->Release();
+    printf("  the frame the layer showed against the game's own: %lld of %zu pixels differ\n", different, pixels);
+    Check("Y6 what the layer showed is the game's frame with the panel in it, and nothing was drawn on top",
+          different == 0 && pixels > 0);
+    ID3D11Multithread* protect = nullptr;
+    BOOL lockOn = TRUE;
+    if (SUCCEEDED(host.context->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void**>(&protect)))) {
+        lockOn = protect->GetMultithreadProtected();
+        protect->Release();
+    }
+    Check("Y7 Direct3D's own lock was left off: the mod takes no turns when it draws in the game's frame", !lockOn);
+    printf("probe calls recorded: %d\n", ReadLayout().Int("probe", 0));
+    printf("thread ids: this %s\n", mainId.c_str());
+    if (ReadLayout().Int("probe", 0) > 0) {
+        // A probe block that covers the layer's presents (the test asks for one every 2 s).
+        WaitForModLog(host, "present probe: called from testhost.exe", 8000,
+                      "shown by the layer below with the panel already in it");
+    }
+    Check("Y8 the worker says where the panel is drawn",
+          WaitForModLog(host, "the game's own frames reach the mod through another program's layer", 3000));
+}
+
 void RunPanel(Host& host, const char* outputFolder, int seconds, const char* script, const char* name) {
     // The mod notes every swap chain made after its start (the game makes its own seconds after
     // the mod has loaded). The host is quicker than a game, so it waits for the mod to say so.
@@ -2336,6 +2435,7 @@ void RunPanel(Host& host, const char* outputFolder, int seconds, const char* scr
         else if (what == "other-real") ScriptOtherReal(host);
         else if (what == "panel-off") ScriptPanelOff(host);
         else if (what == "concurrent") ScriptConcurrent(host);
+        else if (what == "layer") ScriptLayer(host);
         else Check("known panel script", false);
     }
     printf("  game pipeline state checked after %d presents, %d differed\n", g_stateChecks, g_stateFailures);
@@ -2522,6 +2622,20 @@ int main(int argc, char** argv) {
     host.window = MakeHiddenWindow(windowClass.lpszClassName, static_cast<int>(layout.width),
                                    static_cast<int>(layout.height));
     host.secondWindow = MakeHiddenWindow(windowClass.lpszClassName, 800, 600);
+
+    // Run 47: a stand-in for a driver's layer (fake_layer.h) goes into DXGI's factory table before
+    // the mod's own watch on it; the mod waits for the gate until then.
+    wchar_t layerFlag[8] = L"";
+    if (strcmp(mode, "panel") == 0 && GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_LAYER", layerFlag, 8) == 1 &&
+        layerFlag[0] == L'1') {
+        printf("stand-in layer in DXGI's factory table: %s\n", FakeLayerInstall(host.window) ? "yes" : "no");
+    }
+    wchar_t gate[128] = L"";
+    const DWORD gateLength = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);
+    if (gateLength > 0 && gateLength < 128) {
+        const HANDLE open = CreateEventW(nullptr, TRUE, FALSE, gate);
+        if (open) SetEvent(open);   // kept until the process ends: the mod may open it later
+    }
 
     if (withFakePlayer) {
         printf("fake player published at start: %s\n", fake_player::Start(fake_player::Behaviour::ApplyAll) ? "yes" : "no");

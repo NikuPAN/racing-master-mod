@@ -83,7 +83,13 @@
 #                                  the present probe is off: nothing recorded, nothing logged
 #  46. present probe on            the same with [debug] present_probe=1: the probe block's values
 #                                  (threads, callers, tables, flags, Windows' present count), and
-#                                  the Smooth Motion line pointed at a DLL the host loads
+#                                  the Smooth Motion line pointed at a DLL the host loads; the
+#                                  host's swap chain seen as it was made, and found to be Windows' own
+#  47. a layer before the frames   the host is handed a stand-in layer's object instead of its swap
+#                                  chain (as NVIDIA Smooth Motion does), and the layer's thread shows
+#                                  every frame twice: the mod attaches to the layer, draws the panel
+#                                  in the game's own frame on the game's thread (Y0-Y8) and passes the
+#                                  layer's presents on untouched, taking no turns
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1
 # Exit code 0 = every check passed; 3 = not started because the game is running.
@@ -719,6 +725,24 @@ try {
     # The mod notes every swap chain made after its start (creation_watch.h): the host's own, made
     # through the factory as the game makes its, is seen and found to be an ordinary one.
     Record 'watch: the making of the host''s swap chain was seen, and the object found to be Windows'' own' ($probe.Contains('watch: swap chains are watched as they are made') -and $probe -match 'watch: swap chain [0-9A-Fa-f]+ made for window [0-9A-Fa-f]+ \(class "[^"]+", not visible, \d+x\d+\) at the request of testhost\.exe \(thread \d+, CreateSwapChain, device [0-9A-Fa-f]+\): the object handed back is Windows'' own \(its function table is in dxgi\.dll\)')
+
+    # 47. A driver's layer between the game and its frames, as NVIDIA Smooth Motion's is (the
+    # host's stand-in, tools\testhost\fake_layer.h): the host is handed the layer's object instead
+    # of its swap chain and presents to it, and the layer's own thread shows every frame twice
+    # through the real swap chain. The mod sees the object being made, attaches to it, draws the
+    # panel into the game's own frame on the game's thread, and passes the layer's presents on
+    # untouched; Direct3D's lock stays off (no taking turns there).
+    $gate = 'RacingMasterMod.TestHost.Gate.' + ([guid]::NewGuid().ToString('N').Substring(0, 12))
+    $panelRun = Invoke-PanelRun '47. a layer between the game and its frames' 'layer' 'layer' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_PROBE_SECONDS = '2'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll'; RACING_MASTER_MOD_TEST_LAYER = '1'; RACING_MASTER_MOD_TEST_CREATION_GATE = $gate } @('[debug]', 'present_probe=1')
+    $layer = $panelRun.Log
+    Record 'layer: the host''s stand-in was in place before the mod''s watch' (@($panelRun.Lines -eq "stand-in layer in DXGI's factory table: yes").Count -eq 1)
+    Record 'layer: the object the game was handed is recognised as another program''s layer, and the mod attached to it' ($layer -match 'watch: swap chain [0-9A-Fa-f]+ made for window [0-9A-Fa-f]+ \(class "[^"]+", not visible, \d+x\d+\) at the request of testhost\.exe \(thread \d+, CreateSwapChain, device [0-9A-Fa-f]+\): the object handed back is another program''s layer \(its function table is in testhost\.exe\)' -and $layer.Contains('watch: the mod attached to that layer (testhost.exe)'))
+    Record 'layer: the worker says once that the panel is drawn in the game''s own frames' (([regex]::Matches($layer, 'the game''s own frames reach the mod through another program''s layer')).Count -eq 1)
+    $mainThread = ''
+    foreach ($line in $panelRun.Lines) { if ($line -match '^thread ids: this (\d+)$') { $mainThread = $Matches[1] } }
+    Record 'layer: the probe shows the panel drawn on the game''s thread and the layer''s presents passed on from another' ($mainThread -and $layer -match ('threads:.* ' + $mainThread + ' x\d+ \(panel drawn \d+[^)]*\)') -and $layer -match 'threads:.* \d+ x\d+ \(shown by the layer below with the panel already in it \d+\)')
+    Record 'layer: the probe names the layer''s object as one the mod is attached to' ($layer -match '(?i)present probe: swap chain [0-9a-f]+, \d+ presents: its function table is in testhost\.exe \(another program''s layer, which the mod is attached to as well\), and its Present entry points into version\.dll')
+    Record 'layer: the Smooth Motion line says the panel is in the game''s own frame, and the mod takes no turns' ($layer.Contains('The game hands its frames to NVIDIA''s layer and the mod draws the music panel into the game''s own frame') -and -not $layer.Contains('takes turns with the game while it draws') -and -not $layer.Contains('frame code failed'))
 
     Write-Host ''
     Write-Host 'Summary'

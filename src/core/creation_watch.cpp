@@ -1,6 +1,7 @@
 #include "creation_watch.h"
 
 #include "log.h"
+#include "present_hook.h"
 #include "vtable_patch.h"
 
 #include <windows.h>
@@ -39,6 +40,7 @@ struct Made {
     DWORD thread;
     LONG entry;       // 0 CreateSwapChain, 1 CreateSwapChainForHwnd
     LONG windowsOwn;  // 1 when the function table is in dxgi.dll
+    LONG attached;    // a layer (windowsOwn 0): 1 when the frame hook attached to it, 0 when it could not
     volatile LONG ready;
 };
 constexpr LONG kMade = 16;
@@ -57,9 +59,24 @@ HMODULE ModuleOf(const void* address) {
     return module;
 }
 
-void Record(IUnknown* chain, IUnknown* device, HWND window, void* caller, LONG entry) {
+// `swapChain1`: the object was handed out as an IDXGISwapChain1 (it has Present1 for certain).
+void Record(IDXGISwapChain* chain, bool swapChain1, IUnknown* device, HWND window, void* caller, LONG entry) {
     void* const table = *reinterpret_cast<void**>(chain);
     const bool windowsOwn = ModuleOf(table) == g_dxgi;
+    bool attached = false;
+    if (!windowsOwn) {
+        // Another program's layer: what the game is being handed, and will present to. The frame
+        // hook attaches to it now, before the game has shown a frame through it.
+        bool hasPresent1 = swapChain1;
+        if (!hasPresent1) {
+            IDXGISwapChain1* chain1 = nullptr;
+            if (SUCCEEDED(chain->QueryInterface(__uuidof(IDXGISwapChain1), reinterpret_cast<void**>(&chain1)))) {
+                hasPresent1 = *reinterpret_cast<void**>(chain1) == table;
+                chain1->Release();
+            }
+        }
+        attached = PresentHookAdoptLayer(chain, hasPresent1);
+    }
     const LONG index = InterlockedIncrement(&g_madeCount) - 1;
     if (index < kMade) {
         Made& made = g_made[index];
@@ -71,6 +88,7 @@ void Record(IUnknown* chain, IUnknown* device, HWND window, void* caller, LONG e
         made.thread = GetCurrentThreadId();
         made.entry = entry;
         made.windowsOwn = windowsOwn ? 1 : 0;
+        made.attached = attached ? 1 : 0;
         InterlockedExchange(&made.ready, 1);
     }
 }
@@ -81,7 +99,7 @@ HRESULT STDMETHODCALLTYPE HookedCreate(IDXGIFactory* factory, IUnknown* device, 
     const HWND window = desc ? desc->OutputWindow : nullptr;
     const HRESULT result = original(factory, device, desc, swapChain);
     if (SUCCEEDED(result) && swapChain && *swapChain) {
-        Record(*swapChain, device, window, _ReturnAddress(), 0);
+        Record(*swapChain, false, device, window, _ReturnAddress(), 0);
     }
     return result;
 }
@@ -93,7 +111,7 @@ HRESULT STDMETHODCALLTYPE HookedCreateForHwnd(IDXGIFactory2* factory, IUnknown* 
     const auto original = reinterpret_cast<CreateForHwndFn>(g_originalCreateForHwnd);
     const HRESULT result = original(factory, device, window, desc, fullscreen, output, swapChain);
     if (SUCCEEDED(result) && swapChain && *swapChain) {
-        Record(*swapChain, device, window, _ReturnAddress(), 1);
+        Record(*swapChain, true, device, window, _ReturnAddress(), 1);
     }
     return result;
 }
@@ -183,6 +201,17 @@ void CreationWatchLogNew() {
             !alive ? "gone" : (IsWindowVisible(made.window) ? "visible" : "not visible"), client.right, client.bottom,
             caller, made.thread, made.entry ? "CreateSwapChainForHwnd" : "CreateSwapChain", made.device,
             made.windowsOwn ? "Windows' own" : "another program's layer", owner);
+        if (!made.windowsOwn) {
+            if (made.attached) {
+                Log("watch: the mod attached to that layer (%s): the game's own frames pass through it first, so the "
+                    "music panel is drawn there, in the game's frame, and what the layer shows afterwards is left alone",
+                    owner);
+            } else {
+                Log("watch: the mod could not attach to that layer (%s); the panel is drawn on the frames the layer "
+                    "shows instead, as before",
+                    owner);
+            }
+        }
     }
     if (count > kMade && !g_moreLogged) {
         g_moreLogged = true;

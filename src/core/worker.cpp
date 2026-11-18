@@ -235,8 +235,16 @@ public:
         if (GetModuleHandleW(name_)) {
             logged_ = true;
             PanelSmoothMotionSeen();
-            Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded); the music panel takes turns with "
-                "the game's drawing. If the panel still blinks, turn Smooth Motion off for Racing Master in the NVIDIA app.");
+            if (PresentHookGetLayerState().attached) {
+                Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded). The game hands its frames to "
+                    "NVIDIA's layer and the mod draws the music panel into the game's own frame before that, so the "
+                    "panel is part of every frame NVIDIA shows.");
+            } else {
+                Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded), and the mod did not see "
+                    "NVIDIA's layer being made, so the music panel is drawn on the frames NVIDIA shows and takes turns "
+                    "with the game's drawing. It may shimmer; turn Smooth Motion off for Racing Master in the NVIDIA "
+                    "app to keep it steady.");
+            }
         }
     }
 
@@ -323,6 +331,7 @@ void WatchFrames(bool musicStarted) {
     bool concurrentLogged = false;
     bool otherThreadLogged = false;
     bool threadMoveLogged = false;
+    bool layerLogged = false;
     ULONGLONG lastProbeReport = attachedAt;
     SmoothMotionCheck smoothMotion;
     smoothMotion.Tick();
@@ -399,6 +408,13 @@ void WatchFrames(bool musicStarted) {
             Log("the game's frames now come from another thread (the first showed none for a second); the mod draws "
                 "there from now on");
         }
+        if (!layerLogged && PresentHookGetLayerState().drawingThere) {
+            layerLogged = true;
+            Log("the game's own frames reach the mod through another program's layer; the panel is drawn there, on "
+                "the game's render thread, and the frames that layer shows afterwards (%llu so far) are passed on "
+                "untouched",
+                counters.underLayerPresents);
+        }
         if (!concurrentLogged && counters.concurrentSkips != 0) {
             concurrentLogged = true;
             Log("frames were shown from two threads at the same moment (%llu so far); each one that arrived while "
@@ -429,8 +445,12 @@ void WatchFrames(bool musicStarted) {
         }
         if (now - lastReport >= 30000) {
             const double seconds = static_cast<double>(now - lastReport) / 1000.0;
-            char skips[256] = "";
+            char skips[320] = "";
             int used = 0;
+            if (counters.underLayerPresents != 0) {
+                used += snprintf(skips + used, sizeof(skips) - static_cast<size_t>(used),
+                                 ", %llu shown by the layer below passed on", counters.underLayerPresents);
+            }
             if (counters.otherThreadPresents != 0) {
                 used += snprintf(skips + used, sizeof(skips) - static_cast<size_t>(used),
                                  ", %llu from a second thread passed on", counters.otherThreadPresents);
@@ -503,6 +523,17 @@ DWORD WINAPI ModThread(LPVOID) {
     // From here on every swap chain made in this process is noted (creation_watch.h): the game
     // makes its own a few seconds from now, and with NVIDIA Smooth Motion what it is handed is the
     // driver's stand-in, which the frame hook must know about.
+    if (g_testHost) {
+        // Test host only: its stand-in for a driver's layer must be in DXGI's factory table before
+        // the mod's watch, as a layer inside DXGI's own code would be. The host says when.
+        wchar_t gate[128] = L"";
+        const DWORD n = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);
+        const HANDLE ready = n > 0 && n < 128 ? CreateEventW(nullptr, TRUE, FALSE, gate) : nullptr;
+        if (ready) {
+            WaitForSingleObject(ready, 10000);
+            CloseHandle(ready);
+        }
+    }
     InstallCreationWatch();
 
     // Wait until the game has its window before touching Direct3D. Poll four times a second,

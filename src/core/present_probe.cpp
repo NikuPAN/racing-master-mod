@@ -236,7 +236,8 @@ unsigned long long ProbeRecordedCalls() {
     return static_cast<unsigned long long>(g_recorded);
 }
 
-void ProbeReport(void* originalPresent, void* originalPresent1, void** table, unsigned long long gameFrames,
+void ProbeReport(void* originalPresent, void* originalPresent1, void** table, void** layerTable,
+                 unsigned long long gameFrames,
                  unsigned seconds) {
     static char line[960];   // a log line holds about 1000 characters
     char name[MAX_PATH * 3];
@@ -251,7 +252,8 @@ void ProbeReport(void* originalPresent, void* originalPresent1, void** table, un
     static const char* const kOutcomeNames[kOutcomes] = {"panel drawn", "game frame without the panel",
                                                          "another swap chain", "passed on while another thread drew",
                                                          "frame work off",
-                                                         "game frame from a thread the mod does not draw on"};
+                                                         "game frame from a thread the mod does not draw on",
+                                                         "shown by the layer below with the panel already in it"};
     int threads = 0;
     for (const ThreadSlot& t : g_threads) {
         if (t.id == 0) continue;
@@ -301,7 +303,11 @@ void ProbeReport(void* originalPresent, void* originalPresent1, void** table, un
         Log("present probe: swap chain %llx, %lld presents: its function table is in %s (%s), and its Present entry "
             "points into %s",
             static_cast<unsigned long long>(s.chain), static_cast<LONG64>(s.calls), tableOwner,
-            s.table == reinterpret_cast<LONG64>(table) ? "the table the mod patched" : "not the table the mod patched",
+            s.table == reinterpret_cast<LONG64>(table)
+                ? "the table the mod patched"
+                : (layerTable && s.table == reinterpret_cast<LONG64>(layerTable)
+                       ? "another program's layer, which the mod is attached to as well"
+                       : "not the table the mod patched"),
             presentOwner);
     }
     if (g_moreChains) {

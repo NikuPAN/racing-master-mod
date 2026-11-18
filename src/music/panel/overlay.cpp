@@ -646,7 +646,10 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     if (g_testHost && InputTakeTestAssertRequest()) {
         ModImGuiAssertFail("test host: a deliberate assertion", __FILE__, __LINE__);   // test host only
     }
-    if (g_smoothMotion.load(std::memory_order_relaxed) && !TakeTurnsWithGame(refs)) {
+    // Taking turns is for drawing on the driver's thread. A frame that came through the driver's
+    // layer is the game's own, on the game's render thread: nothing else draws with this context
+    // now, and Direct3D's lock is left as the game has it.
+    if (g_smoothMotion.load(std::memory_order_relaxed) && !PresentHookFrameIsGames() && !TakeTurnsWithGame(refs)) {
         return false;
     }
     refs.context1->SwapDeviceContextState(g_state, &refs.gameState);   // the game's whole pipeline state is parked

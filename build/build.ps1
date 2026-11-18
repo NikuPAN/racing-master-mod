@@ -368,8 +368,12 @@ Invoke-Tool $cl ($hostFlags + @("/Fo$hostObject", (Join-Path $root 'tools\testho
 # windowscodecs and ole32, its pipeline-state check d3dcompiler.
 $fakeObject = Join-Path $obj 'fake_player.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testhost\music\fake_player.cpp')))
+# The stand-in for a driver's layer between the game and its frames (run 47; dxgi.lib comes in
+# through #pragma comment in fake_layer.cpp).
+$layerObject = Join-Path $obj 'fake_layer.obj'
+Invoke-Tool $cl ($hostFlags + @("/Fo$layerObject", (Join-Path $root 'tools\testhost\fake_layer.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'testhost.exe')", '/SUBSYSTEM:CONSOLE', $hostObject, $fakeObject,
-    'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
+    $layerObject, 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
 
 $bystanderObject = Join-Path $obj 'bystander.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$bystanderObject", (Join-Path $root 'tools\testhost\bystander.cpp')))
