@@ -36,7 +36,7 @@
 #include <dxgi1_2.h>
 #include <wincodec.h>
 
-#include "fake_player.h"
+#include "music/fake_player.h"
 
 #include <atomic>
 #include <cstdint>

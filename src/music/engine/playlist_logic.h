@@ -6,7 +6,7 @@
 // This is the validated reference logic from the engine design brief (sweep of 273 states x 15
 // events x 7 arguments plus named cases). The transition table it encodes is in
 // docs/agent-notes/music-engine-playlist-table.md; every row is a case in
-// tools/testhost/musictest_logic.cpp. Do not add I/O here.
+// tools/testhost/music/musictest_logic.cpp. Do not add I/O here.
 //
 // Shuffle (the owner, 2026-11-15): every song once per round, in an order the engine makes
 // (shuffle.h: songs not heard lately first, the same artist never back-to-back). This logic only

@@ -7,7 +7,7 @@ type: reference
 The rule: **no command may ever reach a real media session on the developer's PC.** Commands
 are tested only against a silent fake player inside `testhost.exe`.
 
-- `tools/testhost/fake_player.cpp` publishes a media session (app id
+- `tools/testhost/music/fake_player.cpp` publishes a media session (app id
   `RacingMasterMod.TestHost.FakePlayer.<12 hex>`, new for every run, from
   `RACING_MASTER_MOD_TEST_FAKE_PLAYER_ID`; why: `test-host.md`, items 12-14) on a window that is never shown, plays nothing, records
   every button and loop request, and applies them on the host's main thread. Behaviours: apply

@@ -366,7 +366,7 @@ Invoke-Tool $cl ($hostFlags + @("/Fo$hostObject", (Join-Path $root 'tools\testho
 # come in through #pragma comment in fake_player.cpp). The panel's screenshots need
 # windowscodecs and ole32, its pipeline-state check d3dcompiler.
 $fakeObject = Join-Path $obj 'fake_player.obj'
-Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testhost\fake_player.cpp')))
+Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testhost\music\fake_player.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'testhost.exe')", '/SUBSYSTEM:CONSOLE', $hostObject, $fakeObject,
     'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
 
@@ -375,25 +375,25 @@ Invoke-Tool $cl ($hostFlags + @("/Fo$bystanderObject", (Join-Path $root 'tools\t
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'bystander.exe')", '/SUBSYSTEM:CONSOLE', $bystanderObject)
 
 # musictest.exe links the very same engine objects that go into version.dll and runs them without
-# a sound device (see tools\testhost\musictest.cpp). Same flags as the mod, so the STL is built the
+# a sound device (see tools\testhost\music\musictest.cpp). Same flags as the mod, so the STL is built the
 # same way on both sides. Media Foundation is imported normally here: a test program on this PC.
 # One file per area of the engine; each registers its own cases (see musictest.h). It also links
 # the media remote's app names (src\music\remote\app_names.cpp: plain functions, no Windows media calls).
 $musicTestSources = @(
-    'tools\testhost\musictest.cpp',
-    'tools\testhost\musictest_fixtures.cpp',
-    'tools\testhost\musictest_text.cpp',
-    'tools\testhost\musictest_logic.cpp',
-    'tools\testhost\musictest_miniaudio.cpp',
-    'tools\testhost\musictest_vorbis.cpp',
-    'tools\testhost\musictest_mf.cpp',
-    'tools\testhost\musictest_opus.cpp',
-    'tools\testhost\musictest_store.cpp',
-    'tools\testhost\musictest_engine.cpp',
-    'tools\testhost\musictest_loudness.cpp',
-    'tools\testhost\musictest_shuffle.cpp',
-    'tools\testhost\musictest_picker.cpp',
-    'tools\testhost\musictest_appnames.cpp'
+    'tools\testhost\music\musictest.cpp',
+    'tools\testhost\music\musictest_fixtures.cpp',
+    'tools\testhost\music\musictest_text.cpp',
+    'tools\testhost\music\musictest_logic.cpp',
+    'tools\testhost\music\musictest_miniaudio.cpp',
+    'tools\testhost\music\musictest_vorbis.cpp',
+    'tools\testhost\music\musictest_mf.cpp',
+    'tools\testhost\music\musictest_opus.cpp',
+    'tools\testhost\music\musictest_store.cpp',
+    'tools\testhost\music\musictest_engine.cpp',
+    'tools\testhost\music\musictest_loudness.cpp',
+    'tools\testhost\music\musictest_shuffle.cpp',
+    'tools\testhost\music\musictest_picker.cpp',
+    'tools\testhost\music\musictest_appnames.cpp'
 )
 $musicTestObjects = Build-Objects $musicTestSources ($musicIncludes + @("/I$(Join-Path $root 'src')", "/I$(Join-Path $vorbisDir 'include')"))
 $engineObjects = $musicObjects

@@ -90,4 +90,4 @@ game down or spin, and a crash at any moment must never lose or shorten the save
 
 **How to apply:** new engine work keeps these thread rules; new DLL imports get `/DELAYLOAD:` and
 an entry in `$delayLoads` in `build.ps1`; new behaviour gets a case in
-`tools/testhost/musictest_*.cpp` (see `music-tests.md`).
+`tools/testhost/music/musictest_*.cpp` (see `music-tests.md`).

@@ -1,7 +1,7 @@
 #pragma once
 
 // Test-only hooks for the music engine. Nothing here is called by the mod in the game; the test
-// program (tools\testhost\musictest.cpp) uses it to run the engine without a sound device.
+// program (tools\testhost\music\musictest.cpp) uses it to run the engine without a sound device.
 //
 // Call Configure before Player::Get().Start(). In Manual mode there is no device thread: the
 // test pulls audio with Render, which runs the very same callback the device would.

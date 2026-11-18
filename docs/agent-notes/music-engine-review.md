@@ -39,5 +39,5 @@ AccessDenied decided by the engine's own `CreateFileW`, never by miniaudio's res
 compiled.
 
 **How to apply:** if a change seems to simplify one of these back, read the row first. The tests
-in `tools/testhost/musictest_engine.cpp` cover most of them (pause at a boundary is not tested
+in `tools/testhost/music/musictest_engine.cpp` cover most of them (pause at a boundary is not tested
 directly).

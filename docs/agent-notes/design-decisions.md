@@ -51,6 +51,14 @@ The owner's choices, made with the trade-offs in front of them:
 16. **The bar never moves** (2026-11-15, for 0.3.2): the panel is two windows, the bar alone and
     the list/settings/status lines beside it, so nothing appearing next to the bar moves it.
 
+17. **The source is grouped by mod** (2026-11-18): the repository is "Racing Master Mod", so it
+    is not laid out as one mod. `src/loader` and `src/core` are shared, the music player is
+    `src/music/{engine,panel,remote,third_party}`, DLSS will be `src/dlss`, test files follow
+    in `tools/testhost/<mod>/`. The owner chose "move files only": still one `version.dll`, no
+    behaviour change. Turned down for now: a shared on-screen layer split out of the panel,
+    and a mod interface so that `core` names no mod; both wait until a second mod shows what
+    it needs.
+
 Conditions I attached and the owner accepted by choosing option 2:
 
 - First test on a throwaway account.

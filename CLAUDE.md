@@ -294,6 +294,18 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
 
 ## Layout
 
+**One folder per mod** (the owner, 2026-11-18: the repository is "Racing Master Mod", not one
+mod, so the source is grouped by topic). What every mod shares is in `src/loader/` and
+`src/core/`; everything of the music player is under `src/music/`; DLSS arrives as `src/dlss/`
+when its branch merges. A new mod gets `src/<name>/` and its test files `tools/testhost/<name>/`.
+The restructure moved files only: `src/core/worker.cpp` and `src/core/present_hook.cpp` still
+call the music player by name, and all mods are still linked into the one `version.dll` (the
+game folder has room for one). Object files are named by file name alone in `out\obj`, so two
+source files must not share a name, whatever their folders. Until 2026-11-18 the folders were
+`src/music` (now `src/music/engine`), `src/ui` (`src/music/panel`), `src/remote`
+(`src/music/remote`) and `src/third_party` (`src/music/third_party`); older commits, branch
+names and the notes in `docs/agent-notes/local/` use those names.
+
 - `src/loader/` — `version.dll` stand-in: `dllmain.cpp` (decide and start the worker, nothing
   else), `proxy.cpp` (table of the 17 real functions), assembly forwarding stubs, export list,
   version resource.
@@ -305,18 +317,17 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   messages the window procedure hands to the worker, and the bounded wait for the final save),
   `present_probe` (the `[debug] present_probe` diagnostic: interlocked tables on the presenting
   threads, the block written by the worker).
+- `src/music/engine/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
+  public interface the panel codes against, `picker.h` the file dialogs, `player.cpp` the threads
+  and playback, `audio_output` the ring/callback/device, `source*.cpp` one file per decoder
+  family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
+  test-only hooks.
 - `src/music/remote/` — remote control of other music apps through Windows media sessions.
   `remote.h` is the panel's interface (plain types; `Snapshot` with a `Message` id for
   translation); `remote.cpp` is the only file that includes the WinRT ABI headers;
   `app_names.cpp` turns Windows' app ids into the names the panel shows (also linked into
   `musictest.exe`, cases 800-801). See
   `docs/agent-notes/media-remote-design.md`.
-- `src/music/engine/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
-  public interface the panel codes against, `picker.h` the file dialogs, `player.cpp` the threads
-  and playback, `audio_output` the ring/callback/device, `source*.cpp` one file per decoder
-  family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
-  test-only hooks.
-- `src/music/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
 - `src/music/panel/` — the music panel. `overlay` (start-up, per-frame sequence inside a swapped device
   context state, input feed, fault latch, test layout file), `panel` (the only file that calls
   ImGui widgets: bar, list, settings row, notices, what hotkeys do), `input_wndproc` + `input_queue.h`
@@ -326,13 +337,16 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   panel's one include for the music engine and the media remote), `other_app` (the panel's way to
   the media remote, with an example app in the test host). The stand-in music player the panel
   was first built against (`src/ui/standalone/`, in the panel's old folder) was removed once the panel ran on the engine.
+- `src/music/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
 - `tools/testhost/` — `testhost.cpp`: Direct3D 11 program with a never-shown window that stands
   in for the game (game layout, worker render thread, checks T1-T8; `media` mode for the remote; `panel`
   mode with the scripts `shots`, `shot1`, `resize`, `fault`, `display`, `input`, `panel-off`, and the
   end-to-end `integrated` and `other-real`);
-  `fake_player.cpp`: a silent media session the remote tests command; `bystander.cpp`: a
-  kernel32-only console program that must see plain forwarding and nothing else;
-  `musictest*.cpp`: the silent music engine tests (`docs/agent-notes/music-tests.md`).
+  `bystander.cpp`: a kernel32-only console program that must see plain forwarding and nothing
+  else. Both are shared by every mod.
+- `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
+  session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
+  music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).
 - `build/` — build and dependency scripts. No CMake, no solution file.
 
 ## Threads and what each may do
