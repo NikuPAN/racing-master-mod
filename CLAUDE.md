@@ -126,6 +126,14 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   folders were removed, their branches kept). Work-in-progress checkpoints are
   replaced by logical commits before merging; pushed history is never rewritten. Subagents
   that commit are told this rule explicitly.
+  **Exception for moves (the owner, 2026-11-18):** a commit that only moves or renames files,
+  with the include paths, build lists and docs that name them, needs the build and a check
+  that the DLL's code is unchanged; the full suite runs once, on the last commit of the series
+  (the restructure ran the 4-minute suite after each of five moves and learned nothing from
+  it). The check: keep `out\version.map` from before the first move and compare the lines of
+  the code section (`0001:`) after each build, with the per-file hash in unnamed-namespace
+  names (`?A0x` and eight hex digits) blanked: same symbols, same addresses. Read-only data
+  may shift when a source path inside a message changes length.
 
 - **No anti-cheat bypass, ever.** No hiding the module, no unhooking the game's checks, no
   injector that opens the game process from outside. If the game blocks the DLL, stop and
