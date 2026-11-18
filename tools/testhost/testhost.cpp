@@ -1674,23 +1674,10 @@ void ScriptInput(Host& host) {
     Check("I12 a press held across closing the panel is let go when it reopens (the slider does not follow)",
           volumeAfterGap == volumeAfterPress && g_gotLUp.load() == lUp);
 
-    // Settings row: language drop-down, saved to settings.ini.
-    Click(host, Item("list"));
-    Click(host, Item("settings"));
-    ok = WaitLayout(host, [](const LayoutFile& l) { return l.Int("settings") == 1 && l.Has("language"); });
-    Pump(host, 4);   // the panel grows upward at the bottom; its contents settle a frame later
-    Click(host, Item("language"));
-    ok = ok && WaitLayout(host, [](const LayoutFile& l) { return l.Has("language_item2"); });
-    Click(host, Item("language_item2"));
-    ok = ok && WaitLayout(host, [](const LayoutFile& l) { return l.Int("language") == 2 && l.Int("saves") >= 1; });
-    const std::string ini = ReadWholeFile(ModFolder() + L"\\settings.ini");
-    printf("  settings.ini after the change:\n%s\n", ini.c_str());
-    Check("I13 choosing Traditional Chinese in the settings row switches the panel and saves language=zh-TW",
-          ok && ini.find("language=zh-TW") != std::string::npos);
     // The harness posts move, press and release in one go. Sent within a frame or two of a
     // drop-down opening or closing, such a click is sometimes not taken (I23 failed about 1 run in
-    // 5 to 8, 2026-11-15; a person cannot click that fast, and the cause inside the frame timing is
-    // not pinned down). A missed choice also left the language list open over the Position row, so
+    // 5 to 8, 2026-11-15, and I13 once in five runs on 2026-11-18; a person cannot click that fast,
+    // and the cause inside the frame timing is not pinned down). A missed choice also left the language list open over the Position row, so
     // the next click chose "Same as Windows". Choosing from a drop-down therefore opens it if
     // needed, clicks the entry, and tries again (at most three times) until the choice is taken.
     auto choose = [&](const char* combo, const char* entry, const std::function<bool(const LayoutFile&)>& taken) {
@@ -1706,6 +1693,18 @@ void ScriptInput(Host& host) {
         }
         return false;
     };
+
+    // Settings row: language drop-down, saved to settings.ini.
+    Click(host, Item("list"));
+    Click(host, Item("settings"));
+    ok = WaitLayout(host, [](const LayoutFile& l) { return l.Int("settings") == 1 && l.Has("language"); });
+    Pump(host, 4);   // the panel grows upward at the bottom; its contents settle a frame later
+    ok = ok && choose("language", "language_item2",
+                      [](const LayoutFile& l) { return l.Int("language") == 2 && l.Int("saves") >= 1; });
+    const std::string ini = ReadWholeFile(ModFolder() + L"\\settings.ini");
+    printf("  settings.ini after the change:\n%s\n", ini.c_str());
+    Check("I13 choosing Traditional Chinese in the settings row switches the panel and saves language=zh-TW",
+          ok && ini.find("language=zh-TW") != std::string::npos);
     choose("language", "language_item1", [](const LayoutFile& l) { return l.Int("language") == 1; });
     Pump(host, 4);
 
