@@ -2305,6 +2305,11 @@ void ScriptConcurrent(Host& host) {
 }
 
 void RunPanel(Host& host, const char* outputFolder, int seconds, const char* script, const char* name) {
+    // The mod notes every swap chain made after its start (the game makes its own seconds after
+    // the mod has loaded). The host is quicker than a game, so it waits for the mod to say so.
+    for (int i = 0; i < 300 && !ModLogContains("watch: swap chains are watched"); ++i) {
+        Sleep(10);
+    }
     host.chain = CreateChain(host, host.window, kGameLayout);
     if (!host.chain || !AcquireBackBuffer(host) || !CreateGameState(host)) {
         g_allPassed = false;

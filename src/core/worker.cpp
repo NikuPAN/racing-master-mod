@@ -1,5 +1,6 @@
 #include "worker.h"
 
+#include "creation_watch.h"
 #include "game_close.h"
 #include "log.h"
 #include "present_hook.h"
@@ -374,6 +375,7 @@ void WatchFrames(bool musicStarted) {
             continue;   // only the game window is still watched, for the final save
         }
         windowLog.Tick();
+        CreationWatchLogNew();
         if (tick % 4 != 0) {
             continue;
         }
@@ -498,11 +500,17 @@ DWORD WINAPI ModThread(LPVOID) {
         remote::StartTestScriptIfAsked();
     }
 
+    // From here on every swap chain made in this process is noted (creation_watch.h): the game
+    // makes its own a few seconds from now, and with NVIDIA Smooth Motion what it is handed is the
+    // driver's stand-in, which the frame hook must know about.
+    InstallCreationWatch();
+
     // Wait until the game has its window before touching Direct3D. Poll four times a second,
     // once a second after two minutes.
     WindowSearch search = {GetCurrentProcessId(), !g_testHost, nullptr};
     for (ULONGLONG waited = 0; !search.found;) {
         EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&search));
+        CreationWatchLogNew();
         if (!search.found) {
             if (waited == 120000) {
                 Log("still waiting for the game window after 2 min");
@@ -558,6 +566,7 @@ DWORD WINAPI ModThread(LPVOID) {
         Log("the frame hook was not installed; the game runs unmodified");
         return 0;
     }
+    CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
     WatchFrames(musicStarted);
     return 0;
 }

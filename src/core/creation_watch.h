@@ -1,0 +1,24 @@
+#pragma once
+
+// Watches the making of swap chains from the moment the mod starts, long before the frame hook.
+//
+// Why: NVIDIA Smooth Motion (the driver's frame generation, NvPresent64.dll) answers the game's
+// request for a swap chain with a stand-in of its own and keeps the real one to itself. The game
+// then presents to the stand-in on its render thread, and the driver's thread presents the real
+// swap chain with real and generated frames. A hook on the real swap chain alone only ever sees
+// the driver's presents; the panel drawn there shimmered in the owner's game (2026-11-18). To
+// draw in the game's own frame, before the driver's layer, the mod must know the object the game
+// was handed, and the only moment that is visible is when it is made.
+//
+// How: two entries of DXGI's factory function table (IDXGIFactory::CreateSwapChain and
+// IDXGIFactory2::CreateSwapChainForHwnd), replaced through PatchSlot like the frame hook's two.
+// Each call goes on to the original first; what it hands back is written into a small fixed table
+// (no logging and no allocation on the caller's thread). An object whose own function table is
+// not in dxgi.dll is another program's layer; that is reported to the frame hook at once.
+
+// Worker thread, at start-up, before the game has made its window. False when DXGI's factory
+// could not be reached (the reason is logged); the mod then works as it did without the watch.
+bool InstallCreationWatch();
+
+// Worker thread: one log line for every swap chain made since the last call.
+void CreationWatchLogNew();

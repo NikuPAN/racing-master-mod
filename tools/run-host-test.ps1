@@ -716,6 +716,9 @@ try {
     Record 'present probe: flags and sync intervals are listed' ($probe -match 'present probe: flags: none \d+.*; sync interval: 0 x\d+')
     Record 'Smooth Motion check: one plain line when its DLL is loaded (here a stand-in name)' (([regex]::Matches($probe, 'NVIDIA Smooth Motion is on for this game')).Count -eq 1)
     Record 'Smooth Motion: the panel says once that it takes turns with the game, and why it could not never comes up' (([regex]::Matches($probe, 'panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws \(Direct3D''s own lock (was already on|was off and is now on)\)')).Count -eq 1 -and -not $probe.Contains('offers no lock'))
+    # The mod notes every swap chain made after its start (creation_watch.h): the host's own, made
+    # through the factory as the game makes its, is seen and found to be an ordinary one.
+    Record 'watch: the making of the host''s swap chain was seen, and the object found to be Windows'' own' ($probe.Contains('watch: swap chains are watched as they are made') -and $probe -match 'watch: swap chain [0-9A-Fa-f]+ made for window [0-9A-Fa-f]+ \(class "[^"]+", not visible, \d+x\d+\) at the request of testhost\.exe \(thread \d+, CreateSwapChain, device [0-9A-Fa-f]+\): the object handed back is Windows'' own \(its function table is in dxgi\.dll\)')
 
     Write-Host ''
     Write-Host 'Summary'

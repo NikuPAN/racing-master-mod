@@ -231,6 +231,7 @@ $loaderSources = @(
     'src\core\settings.cpp',
     'src\core\vtable_patch.cpp',
     'src\core\dxgi_probe.cpp',
+    'src\core\creation_watch.cpp',
     'src\core\present_hook.cpp',
     'src\core\game_close.cpp',
     'src\core\present_probe.cpp',
