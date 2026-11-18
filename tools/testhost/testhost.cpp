@@ -1231,13 +1231,14 @@ void PrintBar(const char* when) {
            l.displayWidth, l.displayHeight);
 }
 
-bool ModLogContains(const char* text);   // media mode section below
+bool ModLogContains(const char* text, const char* sameLine = nullptr);   // media mode section below
 
-// Presents frames until the mod's log contains `text` or the time runs out.
-bool WaitForModLog(Host& host, const char* text, int milliseconds = 4000) {
+// Presents frames until the mod's log contains `text` (and, when given, `sameLine` later on the
+// same line) or the time runs out.
+bool WaitForModLog(Host& host, const char* text, int milliseconds = 4000, const char* sameLine = nullptr) {
     const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(milliseconds);
     for (;;) {
-        if (ModLogContains(text)) return true;
+        if (ModLogContains(text, sameLine)) return true;
         if (GetTickCount64() >= end) return false;
         PanelFrame(host, 0);
         Sleep(3);
@@ -2277,6 +2278,12 @@ void ScriptConcurrent(Host& host) {
         // Windows' present count shows as a change from the second block on.
         WaitForModLog(host, "at most 2 threads inside the hook at once", 8000);
         WaitForModLog(host, "Windows counted", 8000);
+        // The script also looks for this thread's presents of step 3 (passed on until the frames
+        // came back) on the host program's own line, so a block written after them must be in the
+        // log. Since K6 made this script 2 s longer, step 3 starts right where a block is due: the
+        // last block held one such present in one run and none in another (2026-11-18).
+        WaitForModLog(host, "present probe: called from testhost.exe", 8000,
+                      "game frame from a thread the mod does not draw on");
     }
     // The second thread presents flat out and, with the device's lock, leaves this one few turns
     // (38-2057 presents in 2 s seen on this PC); a handful is enough for the checks below.
@@ -2367,9 +2374,10 @@ HWND MakeHiddenWindow(const wchar_t* className, int width, int height) {
 
 // ---- media mode ------------------------------------------------------------------------------------
 
-// True when the mod's log in this run's LOCALAPPDATA contains the text. The mod keeps the file
-// open for writing and allows reading.
-bool ModLogContains(const char* text) {
+// True when the mod's log in this run's LOCALAPPDATA contains the text and, when `sameLine` is
+// given, that text too later on the same line. The mod keeps the file open for writing and allows
+// reading.
+bool ModLogContains(const char* text, const char* sameLine) {
     wchar_t path[MAX_PATH] = L"";
     const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
     if (n == 0 || n >= MAX_PATH - 40) return false;
@@ -2383,7 +2391,13 @@ bool ModLogContains(const char* text) {
     CloseHandle(file);
     if (!ok) return false;
     data[read] = '\0';
-    return strstr(data.data(), text) != nullptr;
+    for (const char* at = strstr(data.data(), text); at; at = strstr(at + 1, text)) {
+        if (!sameLine) return true;
+        const char* also = strstr(at, sameLine);
+        const char* lineEnd = strchr(at, '\n');
+        if (also && (!lineEnd || also < lineEnd)) return true;
+    }
+    return false;
 }
 
 void PumpMessages() {

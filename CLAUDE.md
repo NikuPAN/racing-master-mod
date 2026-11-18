@@ -576,5 +576,10 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `docs/agent-notes/test-host.md`, items 12-14. Still run only one suite at a time on this PC.
 - Two engine test cases failed once or twice each on 2026-11-15 (a missing `testing::Sync`, a
   50 ms window misread at a loop restart) and were fixed in their own commits.
+- Two host checks depended on timing until 2026-11-18 and each failed once that day with unchanged
+  binaries: I13 (a drop-down click sent in one burst; it now retries like I23) and run 46's "the
+  caller is the host program" (the script ended before a probe block covering its last step was
+  written; it now waits for that block). A single odd failure of another check is worth one
+  re-run before suspecting the change under test, and a look at the script's timing after that.
 - Every panel run (25-38, 40, 41) waits after the host closes its window for the music shutdown
   lines ("music: stopped and saved"), so the panel runs take a few seconds longer than before.
