@@ -8,8 +8,16 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 @docs/agent-notes/README.md
 
-## Current state (2026-11-17)
+## Current state (2026-11-18)
 
+- **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
+  asked for the repository to be laid out for more than one mod. Files moved only, one folder
+  per commit (see "Layout"); after every move the DLL's code section had the same symbols at
+  the same addresses as main and the host suite passed (489 of 489). `fix/smooth-motion` was
+  rebased onto it, so the owner's next game test covers both. The DLSS branches still use the
+  old folders: merge `restructure` into them (git follows the renames) before resuming, and add
+  `src\dlss` paths to `build.ps1` as they are. Pushing main publishes the development build,
+  so main moves only on the owner's word.
 - **Version 0.4.0 (released 2026-11-17 as "Music player 0.4.0", tag `music-v0.4.0`)**: shuffle
   for "My files" after the owner's game test ("Shuffle looks okay"). A new feature bumps the
   minor version (the owner's rule, 2026-11-17: 0.4.0, not 0.3.3); fixes bump the patch.
@@ -336,7 +344,8 @@ names and the notes in `docs/agent-notes/local/` use those names.
   `[panel]` back), `imgui_errors` (assert and error policy), `imconfig_mod.h`, `media_api.h` (the
   panel's one include for the music engine and the media remote), `other_app` (the panel's way to
   the media remote, with an example app in the test host). The stand-in music player the panel
-  was first built against (`src/ui/standalone/`, in the panel's old folder) was removed once the panel ran on the engine.
+  was first built against (`src/ui/standalone/`, in the panel's old folder) was removed once the
+  panel ran on the engine.
 - `src/music/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
 - `tools/testhost/` — `testhost.cpp`: Direct3D 11 program with a never-shown window that stands
   in for the game (game layout, worker render thread, checks T1-T8; `media` mode for the remote; `panel`
