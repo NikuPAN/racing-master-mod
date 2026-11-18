@@ -7,7 +7,7 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [dlss-status.md](dlss-status.md) — what DLSS 4.5 and 5 officially require, and what that means here
 - [dlss-research.md](dlss-research.md) — prior art (Luma Framework), SDK and licence facts, UE 4.26 TAA internals, risks
 - [loader-hardening.md](loader-hardening.md) — what the loader review found in 0.1.0, what 0.2.0 changed, and what was deliberately left alone
-- [test-host.md](test-host.md) — how the hidden test host checks the loader and the panel, the conditions that make a flip-model frame readable, and why every media run has its own fake player id
+- [test-host.md](test-host.md) — how the hidden test host checks the loader and the panel, the conditions that make a flip-model frame readable, the stand-in layer of run 47, and why every media run has its own fake player id
 - [music-panel.md](music-panel.md) — the in-game music panel: departures from the design brief, choices for the owner, what is verified and what is not
 - [media-remote-design.md](media-remote-design.md) — how src/music/remote controls other music apps, and the choices that must not be undone
 - [media-remote-tests.md](media-remote-tests.md) — the silent fake player, the test guard, the media scenarios and their side effect on the PC
@@ -19,5 +19,5 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [music-engine-review.md](music-engine-review.md) — what the unbuilt first draft of the engine got wrong and what changed (do not bring it back)
 - [music-tests.md](music-tests.md) — how musictest.exe checks the engine without sound or windows, its fixtures, what only a person can check
 - [music-engine-open-items.md](music-engine-open-items.md) — what the engine still needs after integration and what stays unverified until an in-game run
-- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, and what each finding would mean
+- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, and what the next game log must show
 - [integration.md](integration.md) — how 0.3.0 wires the panel, the engine and the media remote into version.dll, and why

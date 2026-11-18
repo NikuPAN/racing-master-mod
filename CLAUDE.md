@@ -27,7 +27,17 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   while the last song plays so rounds never open with the same song. Button after Repeat, F10,
   `[music] shuffle`. Spotify's Smart Shuffle adds recommended songs; that needs the internet,
   which this mod never uses. Details: `music-engine-playlist-table.md`, `music-panel.md`.
-- **Smooth Motion fix (branch `fix/smooth-motion`, not merged):** in the owner's game run of
+- **Smooth Motion, second fix (branch `fix/smooth-motion`, 2026-11-19, not merged; needs the
+  owner's game test):** the owner chose "go straight to the big fix" after the shimmer below. The
+  mod now watches swap chains as they are made (`src/core/creation_watch`), and when the game is
+  handed another program's layer instead of a swap chain of DXGI's (NVIDIA Smooth Motion's
+  `NvPresent64.dll` does that) the frame hook attaches to the layer's own table: the panel is drawn
+  in the game's own frame, on the game's render thread, before the layer sees it, and the layer's
+  presents of the real swap chain are passed on untouched. Works against the test host's stand-in
+  layer (run 47). **Not verified against NVIDIA's real layer**: whether the watch is handed the
+  stand-in depends on how NvPresent64.dll sits in DXGI. What the next `mod.log` must show, and
+  what each outcome means: `present-probe.md`, "The second fix".
+- **Smooth Motion, first fix (same branch):** in the owner's game run of
   2026-11-18 23:22 the fix was active and every present had the panel drawn, and the owner still
   saw some flickering; the cause of the rest is open (`present-probe.md`, the 2026-11-18 entries
   and the proposed second probe). What the fix does:
@@ -187,7 +197,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 49 hidden runs, 495 checks (2026-11-18), exit 0 = pass (about 4 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 50 hidden runs, 506 checks (2026-11-19), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -336,7 +346,9 @@ names and the notes in `docs/agent-notes/local/` use those names.
   version resource.
 - `src/core/` — `log` (UTF-8 log, no flush, dated archives, `mod.<pid>.log` fallback),
   `settings`, `vtable_patch` (the only place that writes into a foreign function table),
-  `dxgi_probe` (finds DXGI's swap chain table with a throwaway device), `present_hook` (hook,
+  `dxgi_probe` (finds DXGI's swap chain table with a throwaway device), `creation_watch` (notes
+  every swap chain as it is made, from the mod's start, and hands another program's layer to the
+  frame hook), `present_hook` (hook,
   swap chain binding, fault guard, counters), `frame.h` (`FrameRefs`), `worker` (start-up
   order, watchdog, periodic status line, the NVIDIA Smooth Motion line), `game_close` (the close
   messages the window procedure hands to the worker, and the bounded wait for the final save),
@@ -370,6 +382,10 @@ names and the notes in `docs/agent-notes/local/` use those names.
   end-to-end `integrated` and `other-real`);
   `bystander.cpp`: a kernel32-only console program that must see plain forwarding and nothing
   else. Both are shared by every mod.
+- `tools/testhost/fake_layer.cpp` — a stand-in for a driver's layer between the game and its
+  frames (NVIDIA Smooth Motion's shape): answers the host's request for a swap chain with an
+  object of its own, hands out a hidden back buffer, and shows every frame twice through the real
+  swap chain from its own thread (run 47). Nothing of NVIDIA's is used.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).
@@ -385,6 +401,7 @@ names and the notes in `docs/agent-notes/local/` use those names.
 | Game's window thread | `PanelWndProc` (subclass) | atomics, pushing the input queue, `PostCommand`, `Player::OnGameFocusChanged` (posts to the engine under its command lock, held for one `push_back`), `SetEvent` for a close, and one wait of at most 500 ms after the game's `WM_DESTROY`/`WM_ENDSESSION` for the final save | ImGui, Direct3D, files, other locks, per-message logging, any other wait |
 | Panel settings writer | `WriterThread` in `ui_settings.cpp` | read and rewrite `settings.ini` under `SettingsFileLock`, log after releasing it | anything else |
 | Any game thread | forwarding stubs | jump | anything else |
+| The thread that makes a swap chain | `HookedCreate`/`HookedCreateForHwnd` (`creation_watch.cpp`) | call the original, note the result in a fixed table, `PatchSlot` on a layer's table | log, allocate, wait (the worker writes the lines) |
 | Media (`MediaThread`, created by `Remote::Start`) | every WinRT call, session reading, commands | COM in the multithreaded apartment, waits with deadlines, logging | leave the apartment in the game (`RoUninitialize` is test host only) |
 | Windows' COM threads | media change notices | set an event and return | anything else |
 | Frame / panel code | `GetSnapshot`, `Play`, `Pause` ... | copy the snapshot, queue a command | call WinRT, wait for the media thread |
@@ -402,7 +419,8 @@ call it again while still using a reference from an earlier call.
 
 Details and the reasons: `docs/agent-notes/integration.md`.
 
-- `ModThread`: identity line, settings, stage checks, wait for the game window, `PanelStart`
+- `ModThread`: identity line, settings, stage checks, `InstallCreationWatch` (before the game has
+  its window, so the game's own swap chain is seen as it is made), wait for the game window, `PanelStart`
   (hotkeys, shader compiler, delay-load resolution, settings writer), then `StartMusicParts`:
   with `[panel] mode=off` nothing of the music starts (one log line says so); otherwise
   `music::Player::Get().Start()` (logs the music folder's full path) and, when `source=other_app`
@@ -443,6 +461,17 @@ Details and the reasons: `docs/agent-notes/integration.md`.
 - `__try/__except` guards the per-frame code; keep C++ objects with destructors out of
   `GuardedOnFrame` (C2712). After a fault the mod releases `FrameRefs`, writes one log line
   (exception code, module, offset) and stays off until the game restarts. It does not retry.
+- **A layer before the frames comes first** (2026-11-19, `present_hook.h`): when the creation
+  watch has handed the frame hook another program's layer, the game's presents arrive through
+  the layer's table (`HookedLayerPresent`, `viaLayer`) and the frame work runs there. A present
+  that reaches DXGI's table while such frames arrived within the last 2 s is the layer showing a
+  frame the panel is already in: `FrameWork` passes it on **before** taking `g_frameBusy`
+  (outcome "shown by the layer below"), so it can never make a game frame go without the panel.
+  A frame through the layer takes the binding over at once from a swap chain bound at DXGI's
+  table. `PresentHookFrameIsGames()` tells the panel not to take turns there. Never draw on both
+  paths, and never attach to a layer after the fact by searching memory for it: the watch at
+  creation is the only place the object is seen. The layer's hooks pass everything on until
+  `InstallPresentHook` has finished (`g_hookReady`).
 - **The mod draws on one thread only** (0.3.1): the per-frame work runs only on the thread that
   presents the bound swap chain (`g_frameThread` in `present_hook.cpp`, set when the swap chain
   is bound). Presents of that chain from any other thread go straight to the original Present,
@@ -525,6 +554,9 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `_TEST_FAKE_PLAYER_ID` (the fake player's app id, new for every run; see the media gotcha below),
   `_TEST_EXIT_AFTER_CLOSE=1` (the host ends its process straight after closing its window),
   `_TEST_HIDE_TEST_PLAYERS=1` (the remote hides the fake players as it does in the game, run 22b),
+  `_TEST_LAYER=1` (the host puts its stand-in layer into DXGI's factory table) with
+  `_TEST_CREATION_GATE=<event name>` (the mod waits up to 10 s for that event before its creation
+  watch, so the stand-in is in place first; the host sets it),
   `_TEST_PROBE_SECONDS` (the present probe's block interval) and `_TEST_SMOOTH_MOTION_DLL` (the
   DLL the Smooth Motion check looks for instead of `NvPresent64.dll`). In the test host the mod writes `%LOCALAPPDATA%\RacingMasterMod\test-layout.txt`
   (state, window rectangles, widget centres) whenever it changes; the host reads it to aim its

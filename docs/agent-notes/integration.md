@@ -7,8 +7,10 @@ type: decision
 Built on branch `integrate` (2026-11-15): a `--no-ff` merge of `music/panel` onto main's music
 engine, then one commit per wiring step. Tested in the hidden test host only.
 
-**Start-up order (`ModThread`, worker thread):** identity line, `ReadSettings`, stage checks, wait
-for the game window, `PanelStart`, `StartMusicParts`, Present hook, `WatchFrames`.
+**Start-up order (`ModThread`, worker thread):** identity line, `ReadSettings`, stage checks,
+`InstallCreationWatch` (since 2026-11-19: DXGI's factory table, so the game's swap chain is seen as
+it is made; `present-probe.md`, "The second fix"), wait for the game window, `PanelStart`,
+`StartMusicParts`, Present hook, `WatchFrames`.
 
 - The music player starts **before the hook**, so the panel's first frame and the first hotkey
   find the restored list. `Start()` only reads two small files in `%LOCALAPPDATA%` and starts two

@@ -137,7 +137,7 @@ once per game frame on the game's thread and only replays the stored draw data f
 presents; a commenter there still reported trouble on driver 610.62. Read together: NVIDIA's runtime
 has hooks of its own around Present, and where an overlay's hook sits relative to them matters.
 
-Next step (proposed to the owner, not built): a second probe that answers what the log cannot.
+Proposed then and not built (the owner chose the second fix below instead): a second probe that answers what the log cannot.
 Three small squares beside the panel while the probe is on (one drawn on every present, one only
 on even presents, one only on odd), so the owner's eyes tell whether every present reaches the
 screen with the mod's drawing; and log lines for whether dxgi's Present starts with a jump into
@@ -146,7 +146,48 @@ thread, the lock's state per block, and the gaps between presents. If one parity
 generated frames are made below the mod's hook and only drawing into the game's own frame (before
 NVIDIA's wrapper) can cure it.
 
-**The fix (branch `fix/smooth-motion`, the owner's choice "take turns"):** when the worker sees
+**The second fix (2026-11-19, the owner's choice "go straight to the big fix"; built, not yet in
+the game).** The owner described what was left as a constant fine shimmer, the whole panel
+slightly see-through and never fully gone: the look of a panel that is on only some of the frames
+that reach the screen. `NvPresent64.dll` on disk (driver r621_20) carries the names
+`NVP_CreateSwapchain_D3D11`, `NVP_Swapchain`, `HiddenBackbuffer_`, `NVP_Pacer`, a statically linked
+Detours, "Creating passthrough swapchain" and a message about Streamline "intercepting NvPresent's
+D3D11 DXGI flow on factory". Read with the game logs: the game is handed NVIDIA's stand-in with
+hidden back buffers, and NVIDIA's pacer shows the real swap chain. So the mod now:
+
+1. watches swap chains as they are made, from its start (`src/core/creation_watch`: two entries of
+   DXGI's factory table), and writes one `watch:` line per swap chain: window, who asked, device,
+   and whether the object handed back is Windows' own or another program's layer;
+2. attaches the frame hook to a layer's own function table at that moment, so the game's presents
+   (on its render thread, before the layer has the frame) run the frame work and the panel is in
+   the game's own frame, as the game's interface is (which the owner saw holding steady);
+3. passes the layer's presents at DXGI's table straight on while frames arrive that way, and
+   takes no turns there.
+
+**What the next game log must show** (Smooth Motion on, `present_probe=1` still set):
+
+- `watch: swap chain ... made for window ... (class "UnrealWindow"...) at the request of
+  g112-Win64-Shipping.exe ...: the object handed back is another program's layer (its function
+  table is in NvPresent64.dll)`, then `watch: the mod attached to that layer`, then within a few
+  seconds `the game's own frames reach the mod through another program's layer`. In the probe
+  block: the game's thread with "panel drawn", NVIDIA's thread with "shown by the layer below",
+  and a caller line for `g112-Win64-Shipping.exe`. **That is the fix working; ask the owner
+  whether the shimmer is gone.** The Smooth Motion line only says the mod attached; the "own
+  frames reach the mod" line is the proof that frames really come that way.
+- The game's `watch:` line says **"at the request of NvPresent64.dll ... Windows' own"** and there
+  is no layer line: NVIDIA sits outside the mod's watch (it changed the factory's table after the
+  mod, or hands the game a factory of its own), so the mod only sees NVIDIA making the real swap
+  chain. The panel then behaves as in the first fix. Next step: find the stand-in another way
+  (the call that reaches the hook on the game's thread in the first seconds comes from inside the
+  stand-in's Present; its function table could be found from there), or watch one level higher.
+- **No `watch:` line for the game's window at all**: the game made its swap chain through a path
+  the watch does not cover. Check which (the two entries are CreateSwapChain and
+  CreateSwapChainForHwnd).
+- Attached, but no "own frames reach the mod" line and the probe shows "panel drawn" on NVIDIA's
+  thread: the stand-in's presents did not qualify (its `GetDesc` or window), and the mod fell back
+  after 2 s. Read the probe's swap chain lines.
+
+**The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
 and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in
 `overlay.cpp`; `FrameRefs::lock`, left by `ReleaseFrameRefs` after a fault). Dalamud does the same
