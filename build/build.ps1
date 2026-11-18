@@ -129,9 +129,9 @@ New-Item -ItemType Directory -Force $tpObj | Out-Null
 # miniaudio and stb_vorbis: one translation unit each, /W3 /WX (both are clean there).
 $miniaudioObject = Join-Path $tpObj 'miniaudio_impl.obj'
 Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $root 'src\music\engine')", "/Fo$miniaudioObject",
-                              (Join-Path $root 'src\third_party\miniaudio_impl.c')))
+                              (Join-Path $root 'src\music\third_party\miniaudio_impl.c')))
 $stbObject = Join-Path $tpObj 'stb_vorbis_impl.obj'
-Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\third_party\stb_vorbis_impl.c')))
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\music\third_party\stb_vorbis_impl.c')))
 
 # libogg, opus and opusfile: about 120 files, built into one static library, out\obj\xiph.lib.
 # The file lists come from opus's own *_sources.mk files, so they follow the pinned release.
