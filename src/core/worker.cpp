@@ -7,7 +7,7 @@
 #include "settings.h"
 
 #include "../music/engine/player.h"
-#include "../remote/remote.h"
+#include "../music/remote/remote.h"
 #include "../ui/other_app.h"
 #include "../ui/overlay.h"
 

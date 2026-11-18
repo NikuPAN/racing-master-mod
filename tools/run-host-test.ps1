@@ -19,7 +19,7 @@
 #  12. settings.ini UTF-16 BE      T13: stage=0 switches the mod off; the log starts with "loaded into"
 #  13. ini without [mod], CR-only  keys before any heading count as [mod]; CR-only line endings split
 #  14. ini under a wrong heading   the log says the file changed nothing and names [mod]
-# Media remote (src\remote), against the silent fake player in testhost.exe media mode. Each run
+# Media remote (src\music\remote), against the silent fake player in testhost.exe media mode. Each run
 # publishes the fake player for a few seconds; while it exists it is Windows' current media
 # session (media keys and the Windows flyout point at it). No command can reach any other
 # session: the mod refuses every app id but RACING_MASTER_MOD_TEST_MEDIA_APP in the test host.

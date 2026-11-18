@@ -1,6 +1,6 @@
 #pragma once
 
-// "Other app" as the panel sees it: the real media remote (src/remote), or, in the developer
+// "Other app" as the panel sees it: the real media remote (src/music/remote), or, in the developer
 // test host, an example app inside the mod.
 //
 // Why the example: the real remote reads every media session on the PC, so a panel test would
@@ -12,7 +12,7 @@
 //
 // Threads: Start from the worker or on the player's action; the rest from the frame thread.
 
-#include "../remote/remote.h"
+#include "../music/remote/remote.h"
 
 namespace other_app {
 

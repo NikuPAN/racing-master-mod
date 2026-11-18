@@ -1,8 +1,8 @@
-// The names the panel shows for other apps (src\remote\app_names.*). No media session is read:
+// The names the panel shows for other apps (src\music\remote\app_names.*). No media session is read:
 // these are the ids Windows gives real players, typed in, plus the two lookups on this PC's files.
 #include "musictest.h"
 
-#include "remote/app_names.h"
+#include "music/remote/app_names.h"
 
 #include <windows.h>
 

@@ -11,7 +11,7 @@
 #      program that merely imports version.dll gets no extra DLL loaded. Only the DLLs in
 #      $delayLoads may be delay-loaded, and each of them must actually appear: an empty or
 #      unreadable dump, or a build that lost the music engine or the panel, fails instead of
-#      passing. The media remote (src\remote) resolves combase, shell32 and advapi32 with
+#      passing. The media remote (src\music\remote) resolves combase, shell32 and advapi32 with
 #      GetProcAddress at run time for the same reason; calling one of their functions directly
 #      would fail this gate.
 #   2. No "%ls" under src\: log lines are UTF-8 and wide strings go through LogUtf8().
@@ -59,7 +59,7 @@ $env:INCLUDE = @(
     (Join-Path $sdkInclude.FullName 'ucrt'),
     (Join-Path $sdkInclude.FullName 'um'),
     (Join-Path $sdkInclude.FullName 'shared'),
-    # Raw WinRT ABI headers (windows.media.control.h) for src\remote. Not cppwinrt: C++/WinRT
+    # Raw WinRT ABI headers (windows.media.control.h) for src\music\remote. Not cppwinrt: C++/WinRT
     # needs C++ exceptions, and the mod is built without them.
     (Join-Path $sdkInclude.FullName 'winrt')
 ) -join ';'
@@ -235,8 +235,8 @@ $loaderSources = @(
     'src\core\game_close.cpp',
     'src\core\present_probe.cpp',
     'src\core\worker.cpp',
-    'src\remote\remote.cpp',
-    'src\remote\app_names.cpp'
+    'src\music\remote\remote.cpp',
+    'src\music\remote\app_names.cpp'
 )
 # The music engine (src\music\engine). The worker starts it and the panel calls it.
 $musicSources = @(
@@ -378,7 +378,7 @@ Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'bystander.exe')", '/SUBSY
 # a sound device (see tools\testhost\musictest.cpp). Same flags as the mod, so the STL is built the
 # same way on both sides. Media Foundation is imported normally here: a test program on this PC.
 # One file per area of the engine; each registers its own cases (see musictest.h). It also links
-# the media remote's app names (src\remote\app_names.cpp: plain functions, no Windows media calls).
+# the media remote's app names (src\music\remote\app_names.cpp: plain functions, no Windows media calls).
 $musicTestSources = @(
     'tools\testhost\musictest.cpp',
     'tools\testhost\musictest_fixtures.cpp',

@@ -23,7 +23,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   after the 0.3.0 game run of 15:40 (`design-decisions.md` 14-16): six places, each flush with the
   screen edges (top centre added); a compact one-row panel (`[panel] compact=`); the panel as two
   windows so the bar never moves; times never cut off and centred on the bar's line; other apps
-  by a readable name (`src/remote/app_names.cpp`; "Chrome", never "Chrome.UserData.Profile1");
+  by a readable name (`src/music/remote/app_names.cpp`; "Chrome", never "Chrome.UserData.Profile1");
   the test's fake media players ignored outside the test host, and `tools\run-host-test.ps1`
   refusing to start while the game runs (the owner's panel had followed a suite's fake players).
   Details: `music-panel.md`, `media-remote-design.md`, `test-host.md` item 15. Later on the same
@@ -59,7 +59,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   line before `[music]`.
 - **Version 0.3.0 on main (integrated on branch `integrate`, fast-forwarded to main on
   2026-11-15), test host only.** The music panel (`src/ui`), the music engine (`src/music/engine`) and the media remote
-  (`src/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
+  (`src/music/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
   `tools\run-host-test.ps1`, including two end-to-end runs (40 "My files", 41 "Other app" against
   the silent fake player). How the parts are wired: "How the parts are wired" below and
   `docs/agent-notes/integration.md`. **Not in the real game yet**: the owner tries it on the
@@ -81,7 +81,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   Swap chain: 2558x1360, DXGI format 24 (R10G10B10A2_UNORM), 2 buffers, swap effect 4
   (FLIP_DISCARD), windowed. The game's own log shows no reaction. This does not rule out a ban
   issued later.
-- **Media remote built and verified in the test host only** (`src/remote`, branch
+- **Media remote built and verified in the test host only** (`src/music/remote`, branch
   `music/remote`, 2026-11-14): reads Windows media sessions and sends play, pause, stop,
   next, previous and loop to other apps, tested against a silent fake player (runs 15-22 of
   `tools\run-host-test.ps1`). Whether it works from the elevated game is open
@@ -305,7 +305,7 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   messages the window procedure hands to the worker, and the bounded wait for the final save),
   `present_probe` (the `[debug] present_probe` diagnostic: interlocked tables on the presenting
   threads, the block written by the worker).
-- `src/remote/` — remote control of other music apps through Windows media sessions.
+- `src/music/remote/` — remote control of other music apps through Windows media sessions.
   `remote.h` is the panel's interface (plain types; `Snapshot` with a `Message` id for
   translation); `remote.cpp` is the only file that includes the WinRT ABI headers;
   `app_names.cpp` turns Windows' app ids into the names the panel shows (also linked into
@@ -454,7 +454,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
 - **"My files" = the real music engine** (`src/music/engine`, `media_api.h` includes its headers).
   The panel's own test runs give it generated tone WAVs in the run's music folder
   (`docs/agent-notes/test-host.md`, item 9); in the test host it plays through the null device.
-- **"Other app" = the real media remote** (`src/remote`), reached only through `other_app.cpp`.
+- **"Other app" = the real media remote** (`src/music/remote`), reached only through `other_app.cpp`.
   `other_app::Start()` (one log line) runs from the worker at start-up when "Other app" was the
   saved choice, and from the panel when the player picks it; nothing else starts it in the game.
   With `RACING_MASTER_MOD_TEST_REMOTE=real` in the test host it follows only the app in

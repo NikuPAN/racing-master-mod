@@ -4,7 +4,7 @@ description: How the in-game music panel (src/ui) was built on 2026-11-14, where
 type: decision
 ---
 
-Built on branch `music/panel`, on top of the media remote (`src/remote`), against a stand-in
+Built on branch `music/panel`, on top of the media remote (`src/music/remote`), against a stand-in
 music player while the engine was built in parallel. Since the merge on branch `integrate`
 (2026-11-15, `integration.md`) "My files" is the real music engine and the stand-in is gone;
 "Other app" uses the real remote through `other_app.cpp`, with an example app in the test host

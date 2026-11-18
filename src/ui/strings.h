@@ -336,7 +336,7 @@ inline const char* LanguageName(Language language) {
     return language == Language::ChineseTraditional ? "繁體中文" : "English";
 }
 
-// The media remote's status lines (remote::Message in src/remote/remote.h), by its numeric
+// The media remote's status lines (remote::Message in src/music/remote/remote.h), by its numeric
 // value, so the panel can show them in its own language. {app} is replaced by the app's name.
 // English is the remote's own wording. The Chinese column is a *** DRAFT *** like the one above.
 // The order must match remote::Message exactly; panel.cpp checks the count.

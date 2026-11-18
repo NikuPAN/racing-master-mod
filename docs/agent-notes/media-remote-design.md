@@ -1,10 +1,10 @@
 ---
 name: media-remote-design
-description: How src/remote controls other music apps through Windows media sessions, and the choices in it that must not be undone
+description: How src/music/remote controls other music apps through Windows media sessions, and the choices in it that must not be undone
 type: decision
 ---
 
-`src/remote` lets the panel show and control whatever other app is playing (Spotify, a browser,
+`src/music/remote` lets the panel show and control whatever other app is playing (Spotify, a browser,
 any player) through Windows' media sessions (`Windows.Media.Control`). Built 2026-11-14 from
 the verified design brief (machine-local: `docs/agent-notes/local/design/media-session-remote.md`
 in the main checkout, including its "Checker notes"). Verified only in the test host.
