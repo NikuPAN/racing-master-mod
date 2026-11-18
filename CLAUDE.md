@@ -27,7 +27,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   while the last song plays so rounds never open with the same song. Button after Repeat, F10,
   `[music] shuffle`. Spotify's Smart Shuffle adds recommended songs; that needs the internet,
   which this mod never uses. Details: `music-engine-playlist-table.md`, `music-panel.md`.
-- **Smooth Motion fix (branch `fix/smooth-motion`, not merged; needs the owner's game test):**
+- **Smooth Motion fix (branch `fix/smooth-motion`, not merged):** in the owner's game run of
+  2026-11-18 23:22 the fix was active and every present had the panel drawn, and the owner still
+  saw some flickering; the cause of the rest is open (`present-probe.md`, the 2026-11-18 entries
+  and the proposed second probe). What the fix does:
   the 0.4.0 game runs showed every frame presented by NVIDIA's thread (`NvPresent64.dll`) and
   the panel drawn there while the game draws on its own thread, so the two collided on the
   immediate context (the blink, and a crash risk). With Smooth Motion seen, the panel now takes

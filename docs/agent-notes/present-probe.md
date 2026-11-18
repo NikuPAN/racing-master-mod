@@ -114,6 +114,38 @@ chain with real and generated frames, and the panel was drawn on all of them. Th
 from the panel drawing on NVIDIA's thread while the game draws on its own thread, both on the
 same device's immediate context (finding 1's danger, through the wrapper of finding 3).
 
+**2026-11-18 23:22, the first game run of the fix** (0.4.0 from `fix/smooth-motion`, probe on, Smooth
+Motion on; a run at 22:48 the same evening still had the old 0.3.2 DLL in the game folder and says
+nothing about the fix). The log shows the fix active: "the panel takes turns with the game" with
+Direct3D's lock "was off and is now on" (read on the game's thread, before NVIDIA's thread took
+over). As before, every present came from `NvPresent64.dll`: about 60 a second on the game's
+thread for the first 27 s, then 115 a second on NVIDIA's thread, one swap chain, never two threads
+inside the hook at once, flags ALLOW_TEARING, sync interval 0, Windows' count equal to the hook's.
+With the panel open, all 3,778 presents of NVIDIA's thread in the second block had the panel drawn.
+**The owner still sees some flickering.** So the collision on the drawing context was not the whole
+cause, and the log cannot say what the rest is: it only knows what the mod drew, not what reached
+the screen.
+
+What other overlays report (read 2026-11-18, none of it verified for this game): RTSS 7.3.7's
+release notes say it fixed "overlay flickering in Direct3D11 applications when Smooth Motion frame
+generation is enabled" by switching its hook to Microsoft Detours for any process that loads
+`nvpresent64.dll` ("to improve compatibility with hooks installed by Smooth Motion runtime"), and
+that it now ignores presents for invisible windows, also for Smooth Motion in Direct3D 11.
+DLSS5-Feeder's README says Smooth Motion adds its own D3D11 device and an invisible proxy swap chain
+(window class `InvisibleWindowClassNvPresent`). Dalamud (PR 2881, after 2849) builds its ImGui frame
+once per game frame on the game's thread and only replays the stored draw data from NVIDIA's
+presents; a commenter there still reported trouble on driver 610.62. Read together: NVIDIA's runtime
+has hooks of its own around Present, and where an overlay's hook sits relative to them matters.
+
+Next step (proposed to the owner, not built): a second probe that answers what the log cannot.
+Three small squares beside the panel while the probe is on (one drawn on every present, one only
+on even presents, one only on odd), so the owner's eyes tell whether every present reaches the
+screen with the mod's drawing; and log lines for whether dxgi's Present starts with a jump into
+another module (an inline hook below the mod's), which device the swap chain belongs to on each
+thread, the lock's state per block, and the gaps between presents. If one parity never shows, the
+generated frames are made below the mod's hook and only drawing into the game's own frame (before
+NVIDIA's wrapper) can cure it.
+
 **The fix (branch `fix/smooth-motion`, the owner's choice "take turns"):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
 and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in
@@ -121,7 +153,7 @@ and holds it from its first state swap until the game's state is back (`TakeTurn
 for Smooth Motion (goatcorp/Dalamud#2849). The test host's K6 (run 46) reproduces the owner's
 case: the host thread keeps setting and reading its state without presenting while the mod draws
 on the second thread; before the fix 9,379 of its readings saw the panel's state in 2 s, after it
-0 of 2.37 million. Not verified yet: the game with the fix. If the panel still blinks there,
+0 of 2.37 million. In the game (2026-11-18 23:22) the owner still saw some flickering with the fix active (above). If it is NVIDIA's own work,
 NVIDIA's own GPU work is covering it and the next step is drawing before NVIDIA's layer (find the
 wrapper; much harder). The owner's `settings.ini` has `[debug] present_probe=1` for these runs
 (backup from before: `%TEMP%\rmm-settings-before-probe.ini`); remove it once the fix is confirmed.
