@@ -1,13 +1,13 @@
-// OGG Vorbis through stb_vorbis's pull API (src\music\source_vorbis.cpp).
+// OGG Vorbis through stb_vorbis's pull API (src\music\engine\source_vorbis.cpp).
 //
 // Windows has no Vorbis encoder, so the fixture is made at test time with Xiph's reference
 // encoder (libvorbis 1.3.7, fetched and hash-checked by build\fetch-deps.ps1, linked into this
 // test program only). The mod itself decodes with stb_vorbis and never contains libvorbis.
 #include "musictest.h"
 
-#include "music/source.h"
-#include "music/tag_reader.h"
-#include "music/text.h"
+#include "music/engine/source.h"
+#include "music/engine/tag_reader.h"
+#include "music/engine/text.h"
 
 #include <ogg/ogg.h>
 #include <vorbis/vorbisenc.h>

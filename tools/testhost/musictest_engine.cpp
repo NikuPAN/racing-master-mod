@@ -1,12 +1,12 @@
-// The engine end to end (src\music\player.cpp, audio_output.cpp): the real player thread, ring,
+// The engine end to end (src\music\engine\player.cpp, audio_output.cpp): the real player thread, ring,
 // converter and audio callback. Manual output: the test pulls audio through the callback as fast
 // as it likes and checks the samples. One case runs miniaudio's null device in real time.
 // Nothing opens a sound device.
 #include "musictest.h"
 
-#include "music/player.h"
-#include "music/playlist_store.h"
-#include "music/testing.h"
+#include "music/engine/player.h"
+#include "music/engine/playlist_store.h"
+#include "music/engine/testing.h"
 
 #include <windows.h>
 

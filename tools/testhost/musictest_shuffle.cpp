@@ -1,9 +1,9 @@
-// How shuffle orders a round (src\music\shuffle.cpp): every song once, songs not heard lately
+// How shuffle orders a round (src\music\engine\shuffle.cpp): every song once, songs not heard lately
 // first, the same artist never back-to-back where possible. Pure functions, fixed seeds.
 #include "musictest.h"
 
-#include "music/playlist_store.h"
-#include "music/shuffle.h"
+#include "music/engine/playlist_store.h"
+#include "music/engine/shuffle.h"
 
 #include <windows.h>
 

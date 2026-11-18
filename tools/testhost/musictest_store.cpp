@@ -1,8 +1,8 @@
-// playlist.tsv and the [music] section of settings.ini (src\music\playlist_store.*): format,
+// playlist.tsv and the [music] section of settings.ini (src\music\engine\playlist_store.*): format,
 // round trip, and the rule that a file cut short never loads as a shorter list.
 #include "musictest.h"
 
-#include "music/playlist_store.h"
+#include "music/engine/playlist_store.h"
 
 #include <cstdio>
 

@@ -19,7 +19,7 @@
 #      would run inside every program that loads version.dll, not only inside the game.
 #
 # The music panel (src\ui) uses Dear ImGui (.deps\imgui-1.93.0, fetched by fetch-deps.ps1) and is
-# compiled against the real music engine (src\music\player.h, picker.h) and the real media remote.
+# compiled against the real music engine (src\music\engine\player.h, picker.h) and the real media remote.
 
 $ErrorActionPreference = 'Stop'
 
@@ -128,7 +128,7 @@ New-Item -ItemType Directory -Force $tpObj | Out-Null
 
 # miniaudio and stb_vorbis: one translation unit each, /W3 /WX (both are clean there).
 $miniaudioObject = Join-Path $tpObj 'miniaudio_impl.obj'
-Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $root 'src\music')", "/Fo$miniaudioObject",
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $root 'src\music\engine')", "/Fo$miniaudioObject",
                               (Join-Path $root 'src\third_party\miniaudio_impl.c')))
 $stbObject = Join-Path $tpObj 'stb_vorbis_impl.obj'
 Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\third_party\stb_vorbis_impl.c')))
@@ -238,22 +238,22 @@ $loaderSources = @(
     'src\remote\remote.cpp',
     'src\remote\app_names.cpp'
 )
-# The music engine (src\music). The worker starts it and the panel calls it.
+# The music engine (src\music\engine). The worker starts it and the panel calls it.
 $musicSources = @(
-    'src\music\player.cpp',
-    'src\music\audio_output.cpp',
-    'src\music\source.cpp',
-    'src\music\source_miniaudio.cpp',
-    'src\music\source_vorbis.cpp',
-    'src\music\source_opus.cpp',
-    'src\music\source_mf.cpp',
-    'src\music\tag_reader.cpp',
-    'src\music\loudness.cpp',
-    'src\music\shuffle.cpp',
-    'src\music\playlist_store.cpp',
-    'src\music\atomic_file.cpp',
-    'src\music\text.cpp',
-    'src\music\picker.cpp'
+    'src\music\engine\player.cpp',
+    'src\music\engine\audio_output.cpp',
+    'src\music\engine\source.cpp',
+    'src\music\engine\source_miniaudio.cpp',
+    'src\music\engine\source_vorbis.cpp',
+    'src\music\engine\source_opus.cpp',
+    'src\music\engine\source_mf.cpp',
+    'src\music\engine\tag_reader.cpp',
+    'src\music\engine\loudness.cpp',
+    'src\music\engine\shuffle.cpp',
+    'src\music\engine\playlist_store.cpp',
+    'src\music\engine\atomic_file.cpp',
+    'src\music\engine\text.cpp',
+    'src\music\engine\picker.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $musicObjects = @(Build-Objects $musicSources $musicIncludes)

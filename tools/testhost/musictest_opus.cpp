@@ -1,12 +1,12 @@
-// Opus in Ogg through libopusfile (src\music\source_opus.cpp). The fixture is made at test time
+// Opus in Ogg through libopusfile (src\music\engine\source_opus.cpp). The fixture is made at test time
 // with the libopus encoder (built from the same pinned opus release) and a small Ogg writer on
 // libogg: OpusHead, OpusTags with a Chinese title, then 20 ms packets, with the final granule
 // position set so the decoder trims the encoder's padding (RFC 7845).
 #include "musictest.h"
 
-#include "music/source.h"
-#include "music/tag_reader.h"
-#include "music/text.h"
+#include "music/engine/source.h"
+#include "music/engine/tag_reader.h"
+#include "music/engine/text.h"
 
 #include <ogg/ogg.h>
 #include <opus.h>

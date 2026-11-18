@@ -18,8 +18,8 @@
 // the new track is the audible one. Nothing waits for the device to run dry.
 #include "player.h"
 
-#include "../core/log.h"
-#include "../core/settings_file_lock.h"
+#include "../../core/log.h"
+#include "../../core/settings_file_lock.h"
 #include "atomic_file.h"
 #include "audio_output.h"
 #include "loudness.h"

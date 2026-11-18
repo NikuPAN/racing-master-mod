@@ -1,4 +1,4 @@
-// musictest.exe: silent tests for the music engine (src\music), run by tools\run-host-test.ps1.
+// musictest.exe: silent tests for the music engine (src\music\engine), run by tools\run-host-test.ps1.
 //
 // Usage:  musictest.exe <empty work folder> <repository folder>
 //

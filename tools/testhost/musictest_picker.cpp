@@ -1,10 +1,10 @@
-// The "Add files" / "Add folder" pickers (src\music\picker.cpp). The dialog is created and
+// The "Add files" / "Add folder" pickers (src\music\engine\picker.cpp). The dialog is created and
 // configured on its own STA thread exactly as in the game, but never shown: in test-host mode the
 // thread skips Show() and reports a cancel. What a person sees when it is shown (owner window,
 // focus, z-order) can only be checked in the game.
 #include "musictest.h"
 
-#include "music/picker.h"
+#include "music/engine/picker.h"
 
 #include <windows.h>
 

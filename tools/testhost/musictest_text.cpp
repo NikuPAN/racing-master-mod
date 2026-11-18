@@ -1,8 +1,8 @@
-// Text helpers (src\music\text.*) and crash-safe saves (src\music\atomic_file.*).
+// Text helpers (src\music\engine\text.*) and crash-safe saves (src\music\engine\atomic_file.*).
 #include "musictest.h"
 
-#include "music/atomic_file.h"
-#include "music/text.h"
+#include "music/engine/atomic_file.h"
+#include "music/engine/text.h"
 
 #include <windows.h>
 

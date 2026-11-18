@@ -1,10 +1,10 @@
-// WAV, FLAC and MP3 through miniaudio (src\music\source_miniaudio.cpp), the content sniffing
-// (src\music\source.cpp) and the files that must be refused cleanly. Fixtures live in a folder
+// WAV, FLAC and MP3 through miniaudio (src\music\engine\source_miniaudio.cpp), the content sniffing
+// (src\music\engine\source.cpp) and the files that must be refused cleanly. Fixtures live in a folder
 // whose name holds Chinese, a space, '#' and '%'; one more sits under a path longer than 260
 // characters.
 #include "musictest.h"
 
-#include "music/source.h"
+#include "music/engine/source.h"
 
 #include <windows.h>
 

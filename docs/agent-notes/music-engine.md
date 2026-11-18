@@ -1,12 +1,12 @@
 ---
 name: music-engine
-description: How the music engine in src/music is built - threads, data flow, gapless, the gate, files on disk, the public interface - and the rules that keep it safe inside the game
+description: How the music engine in src/music/engine is built - threads, data flow, gapless, the gate, files on disk, the public interface - and the rules that keep it safe inside the game
 type: reference
 ---
 
 The engine plays the player's own MP3, FLAC, WAV, OGG Vorbis, Opus and M4A/AAC files inside the
-game process. The public interface is `src/music/player.h` (`music::Player`, the panel codes
-against it) and `src/music/picker.h` (file and folder dialogs). The verified design brief is
+game process. The public interface is `src/music/engine/player.h` (`music::Player`, the panel codes
+against it) and `src/music/engine/picker.h` (file and folder dialogs). The verified design brief is
 machine-local: `docs/agent-notes/local/design/audio-engine.md` in the main repository.
 
 **Decoders** (`source*.cpp`, chosen by file content, then extension, never by trial and error):
@@ -83,7 +83,7 @@ to close (`integration.md`, "Shutdown"); musictest case 586.
 **Start-up:** `Start()` reads playlist and settings on the calling thread, restores the cued track
 and position stopped, starts the two threads, scans the drop-in folder. No device and no Media
 Foundation DLL until the first Play. The engine object is created on first use and never
-destroyed; nothing in `src/music` may have a start-up constructor (build gate 3).
+destroyed; nothing in `src/music/engine` may have a start-up constructor (build gate 3).
 
 **Why:** the frame thread must never wait on disk or device, a broken file must never take the
 game down or spin, and a crash at any moment must never lose or shorten the saved list.

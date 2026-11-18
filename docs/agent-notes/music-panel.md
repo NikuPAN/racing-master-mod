@@ -62,7 +62,7 @@ one consumer for the input queue).
   (I7 sends it that way). The compact panel has no shuffle button (owner's choice, to stay in the
   970 px strip). Layout file: `shuffle`. Minimal-mode test run maps it to F19 so the suite never
   registers a real F10 system-wide. How rounds are made: `music-engine-playlist-table.md`,
-  `src/music/shuffle.h`.
+  `src/music/engine/shuffle.h`.
 - **Two windows since 0.3.2** (the owner's decision 6): the bar alone (`###rmm_panel`, always
   three rows, also for "Other app" with nothing playing, so its height never changes), anchored at
   its place, and beside it, away from the screen edge, `###rmm_extras` with the status lines (the

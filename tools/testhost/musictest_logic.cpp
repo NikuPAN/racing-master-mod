@@ -1,9 +1,9 @@
-// The playlist state machine (src\music\playlist_logic.h): every row of the transition table in
+// The playlist state machine (src\music\engine\playlist_logic.h): every row of the transition table in
 // docs\agent-notes\music-engine-playlist-table.md, the invariant sweep from the design brief (273
 // states x 15 events x 7 arguments) and its named cases.
 #include "musictest.h"
 
-#include "music/playlist_logic.h"
+#include "music/engine/playlist_logic.h"
 
 #include <algorithm>
 #include <cstdio>

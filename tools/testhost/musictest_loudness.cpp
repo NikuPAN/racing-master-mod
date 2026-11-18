@@ -1,12 +1,12 @@
-// Even volume (0.3.2): the loudness meter (src\music\loudness.cpp) against the reference cases of
+// Even volume (0.3.2): the loudness meter (src\music\engine\loudness.cpp) against the reference cases of
 // EBU Tech 3341, the gain rule, the L lines in playlist.tsv, and the engine playing a loud and a
 // quiet song at the same level. Manual output: nothing makes a sound.
 #include "musictest.h"
 
-#include "music/loudness.h"
-#include "music/player.h"
-#include "music/playlist_store.h"
-#include "music/testing.h"
+#include "music/engine/loudness.h"
+#include "music/engine/player.h"
+#include "music/engine/playlist_store.h"
+#include "music/engine/testing.h"
 
 #include <windows.h>
 

@@ -1,6 +1,6 @@
 #include "picker.h"
 
-#include "../core/log.h"
+#include "../../core/log.h"
 
 #include <objbase.h>
 #include <shobjidl.h>

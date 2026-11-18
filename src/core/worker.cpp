@@ -6,7 +6,7 @@
 #include "present_probe.h"
 #include "settings.h"
 
-#include "../music/player.h"
+#include "../music/engine/player.h"
 #include "../remote/remote.h"
 #include "../ui/other_app.h"
 #include "../ui/overlay.h"

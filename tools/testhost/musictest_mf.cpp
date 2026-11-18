@@ -1,10 +1,10 @@
-// M4A / AAC through the Media Foundation Source Reader (src\music\source_mf.cpp) and the tag
+// M4A / AAC through the Media Foundation Source Reader (src\music\engine\source_mf.cpp) and the tag
 // reader built on Media Foundation's property store (title, artist, duration for MP3, FLAC, WAV,
 // M4A).
 #include "musictest.h"
 
-#include "music/source.h"
-#include "music/tag_reader.h"
+#include "music/engine/source.h"
+#include "music/engine/tag_reader.h"
 
 #include <cmath>
 #include <cstdio>

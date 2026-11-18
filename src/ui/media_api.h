@@ -2,12 +2,12 @@
 
 // The panel's one include for what it plays and controls:
 //
-//   music::Player and the file pickers: the music engine (src/music), "My files".
+//   music::Player and the file pickers: the music engine (src/music/engine), "My files".
 //   remote::Remote: the media remote (src/remote), "Other app", reached through other_app.h,
 //       which stands in an example app in the test host only.
 
-#include "../music/player.h"
-#include "../music/picker.h"
+#include "../music/engine/player.h"
+#include "../music/engine/picker.h"
 
 #include "../remote/remote.h"
 

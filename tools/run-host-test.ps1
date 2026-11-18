@@ -36,7 +36,7 @@
 #  22b. test player hidden     as in the game: a RacingMasterMod.TestHost. session is never listed,
 #                  followed or commanded (RACING_MASTER_MOD_TEST_HIDE_TEST_PLAYERS=1)
 #
-# Music engine (src\music):
+# Music engine (src\music\engine):
 #  23. musictest.exe               silent: decoding, playlist logic, gapless, persistence, picker.
 #                                  One check per PASS/FAIL line it prints; SKIPPED lines are listed
 #                                  with their reason and never count as passes.

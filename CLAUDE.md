@@ -58,7 +58,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   blinked as a whole (off: steady; no fault in about 8 min), and `settings.ini` lost the blank
   line before `[music]`.
 - **Version 0.3.0 on main (integrated on branch `integrate`, fast-forwarded to main on
-  2026-11-15), test host only.** The music panel (`src/ui`), the music engine (`src/music`) and the media remote
+  2026-11-15), test host only.** The music panel (`src/ui`), the music engine (`src/music/engine`) and the media remote
   (`src/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
   `tools\run-host-test.ps1`, including two end-to-end runs (40 "My files", 41 "Other app" against
   the silent fake player). How the parts are wired: "How the parts are wired" below and
@@ -86,7 +86,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   next, previous and loop to other apps, tested against a silent fake player (runs 15-22 of
   `tools\run-host-test.ps1`). Whether it works from the elevated game is open
   (`docs/agent-notes/media-remote-elevated-game.md`).
-- **Music engine built and tested silently** (branch `music/engine`): `src/music`,
+- **Music engine built and tested silently** (branch `music/engine`): `src/music/engine`,
   MP3/FLAC/WAV/OGG/Opus/M4A, gapless, playlist and settings saved crash-safe, drop-in folder,
   file picker. `tools\run-host-test.ps1` run 23 (`out\musictest.exe`) checks it with no sound and
   no window.
@@ -311,7 +311,7 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   `app_names.cpp` turns Windows' app ids into the names the panel shows (also linked into
   `musictest.exe`, cases 800-801). See
   `docs/agent-notes/media-remote-design.md`.
-- `src/music/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
+- `src/music/engine/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
   public interface the panel codes against, `picker.h` the file dialogs, `player.cpp` the threads
   and playback, `audio_output` the ring/callback/device, `source*.cpp` one file per decoder
   family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
@@ -385,7 +385,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   (a fault in the per-frame code, an ImGui assertion, or a fault in the window procedure, which
   also closes the panel) the worker pauses the music once (nothing could control it any more) and
   says why (`PanelSwitchedOff()`; runs 36, 43, 44).
-- `src/music/link_anchor.cpp` is gone: the engine is really called now, and gate 1 still sees its
+- `src/music/link_anchor.cpp` (the engine's old folder) is gone: the engine is really called now, and gate 1 still sees its
   DLLs.
 
 ## Gotchas
@@ -451,7 +451,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   the `ErrorCallback` is mandatory with the three recovery outputs off (else ImGui asserts every
   frame, in the game only). The test host sets `ConfigErrorRecoveryEnableAssert` so mistakes fail
   tests; every panel run checks its log for `IMGUI ASSERT` and "reported a mistake".
-- **"My files" = the real music engine** (`src/music`, `media_api.h` includes its headers).
+- **"My files" = the real music engine** (`src/music/engine`, `media_api.h` includes its headers).
   The panel's own test runs give it generated tone WAVs in the run's music folder
   (`docs/agent-notes/test-host.md`, item 9); in the test host it plays through the null device.
 - **"Other app" = the real media remote** (`src/remote`), reached only through `other_app.cpp`.

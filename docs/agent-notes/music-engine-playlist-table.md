@@ -1,6 +1,6 @@
 ---
 name: music-engine-playlist-table
-description: The 50-row transition table of the playlist state machine (src/music/playlist_logic.h), the rules it encodes, and where each row is tested
+description: The 50-row transition table of the playlist state machine (src/music/engine/playlist_logic.h), the rules it encodes, and where each row is tested
 type: reference
 ---
 

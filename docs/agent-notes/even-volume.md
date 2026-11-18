@@ -8,7 +8,7 @@ The owner (2026-11-15) asked for the whole list to play at about one level, "lik
 measuring every track once. The panel's settings row has the checkbox "Same volume for every song"
 (`[music] even_volume`, on by default; the engine owns it, the panel reads `Player::EvenVolume()`).
 
-**Measuring** (`src/music/loudness.cpp`): integrated loudness of ITU-R BS.1770-4 / EBU R128 plus
+**Measuring** (`src/music/engine/loudness.cpp`): integrated loudness of ITU-R BS.1770-4 / EBU R128 plus
 the sample peak. K-weighting designed per sample rate, 400 ms blocks every 100 ms, absolute gate
 -70 LUFS, relative gate -10 LU. A mono file counts twice (it plays on both speakers). Musictest
 case 380 runs EBU Tech 3341 cases 1-5 (all within 0.1 LU) at 48, 44.1 and 96 kHz.
