@@ -2,7 +2,7 @@
 
 #include "input_queue.h"   // SharedInput, Shared(), PostCommand
 
-#include "../core/log.h"
+#include "../../core/log.h"
 
 #include <windows.h>
 

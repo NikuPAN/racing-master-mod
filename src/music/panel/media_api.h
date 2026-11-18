@@ -6,10 +6,10 @@
 //   remote::Remote: the media remote (src/music/remote), "Other app", reached through other_app.h,
 //       which stands in an example app in the test host only.
 
-#include "../music/engine/player.h"
-#include "../music/engine/picker.h"
+#include "../engine/player.h"
+#include "../engine/picker.h"
 
-#include "../music/remote/remote.h"
+#include "../remote/remote.h"
 
 // Threads: the panel calls these from the thread that presents frames (buttons, hotkeys) and
 // calls music::Player::OnGameFocusChanged from the game's window thread. Each call must return

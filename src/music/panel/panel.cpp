@@ -21,7 +21,7 @@
 #include "ui_common.h"
 #include "ui_settings.h"
 
-#include "../core/log.h"
+#include "../../core/log.h"
 
 #include "imgui_internal.h"
 

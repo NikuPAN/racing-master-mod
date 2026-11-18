@@ -41,7 +41,7 @@
 #                                  One check per PASS/FAIL line it prints; SKIPPED lines are listed
 #                                  with their reason and never count as passes.
 #  24. ini with only [music]       the music engine's section is not reported as "changed nothing"
-# Music panel (src\ui), with an example "Other app" inside the mod (no real media session is read
+# Music panel (src\music\panel), with an example "Other app" inside the mod (no real media session is read
 # or sent anything). Screenshots are copied to out\screens before the temporary folder is removed.
 #  25. [panel] and [keys] values   good values accepted, bad ones refused with a reason, mod keeps running
 #  26. [keys] chosen by the player the panel uses them; an unknown key name keeps the default and says why

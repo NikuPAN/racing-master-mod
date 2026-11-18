@@ -1,7 +1,7 @@
 #include "ui_settings.h"
 
-#include "../core/log.h"
-#include "../core/settings_file_lock.h"
+#include "../../core/log.h"
+#include "../../core/settings_file_lock.h"
 
 #include <windows.h>
 

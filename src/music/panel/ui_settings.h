@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../core/settings.h"
+#include "../../core/settings.h"
 
 // Writes the values the player changes in the panel (language, text size, "pause music when the
 // game is not in focus", the chosen source and where the panel sits) back into the per-user

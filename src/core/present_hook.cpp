@@ -6,7 +6,7 @@
 #include "present_probe.h"
 #include "vtable_patch.h"
 
-#include "../ui/overlay.h"
+#include "../music/panel/overlay.h"
 
 #include <windows.h>
 

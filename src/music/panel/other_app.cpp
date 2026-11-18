@@ -2,8 +2,8 @@
 
 #include "other_app.h"
 
-#include "../core/log.h"
-#include "../core/worker.h"
+#include "../../core/log.h"
+#include "../../core/worker.h"
 
 #include <windows.h>
 

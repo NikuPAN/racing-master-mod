@@ -18,7 +18,7 @@
 #   3. No start-up constructor (dynamic initialiser) in the mod's own code: anything like that
 #      would run inside every program that loads version.dll, not only inside the game.
 #
-# The music panel (src\ui) uses Dear ImGui (.deps\imgui-1.93.0, fetched by fetch-deps.ps1) and is
+# The music panel (src\music\panel) uses Dear ImGui (.deps\imgui-1.93.0, fetched by fetch-deps.ps1) and is
 # compiled against the real music engine (src\music\engine\player.h, picker.h) and the real media remote.
 
 $ErrorActionPreference = 'Stop'
@@ -260,29 +260,29 @@ $musicObjects = @(Build-Objects $musicSources $musicIncludes)
 
 # The music panel and Dear ImGui. Same flags as the rest of the mod (so the standard library
 # types the panel shares with the engine and the remote are compiled the same way on both sides),
-# plus Dear ImGui's folders. IMGUI_USER_CONFIG selects src\ui\imconfig_mod.h for every file that
+# plus Dear ImGui's folders. IMGUI_USER_CONFIG selects src\music\panel\imconfig_mod.h for every file that
 # includes imgui.h (the angle-bracket form needs no quoting through PowerShell). Dear ImGui is
 # third-party code, but it compiles cleanly at /W4 /WX and is kept there.
 $imgui = Join-Path $deps 'imgui-1.93.0'
 if (-not (Test-Path (Join-Path $imgui 'imgui.h'))) {
     throw "Dear ImGui is missing from $imgui. Run build\fetch-deps.ps1."
 }
-$uiIncludes = @('/DIMGUI_USER_CONFIG=<imconfig_mod.h>', "/I$(Join-Path $root 'src\ui')", "/I$imgui",
+$uiIncludes = @('/DIMGUI_USER_CONFIG=<imconfig_mod.h>', "/I$(Join-Path $root 'src\music\panel')", "/I$imgui",
                 "/I$(Join-Path $imgui 'backends')")
 $imguiObjects = @(Build-Objects @('.deps\imgui-1.93.0\imgui.cpp', '.deps\imgui-1.93.0\imgui_draw.cpp',
                                   '.deps\imgui-1.93.0\imgui_tables.cpp', '.deps\imgui-1.93.0\imgui_widgets.cpp',
                                   '.deps\imgui-1.93.0\backends\imgui_impl_dx11.cpp') $uiIncludes)
 $uiSources = @(
-    'src\ui\imgui_errors.cpp',
-    'src\ui\fonts.cpp',
-    'src\ui\scale.cpp',
-    'src\ui\hotkeys.cpp',
-    'src\ui\input_wndproc.cpp',
-    'src\ui\global_hotkeys.cpp',
-    'src\ui\ui_settings.cpp',
-    'src\ui\other_app.cpp',
-    'src\ui\panel.cpp',
-    'src\ui\overlay.cpp'
+    'src\music\panel\imgui_errors.cpp',
+    'src\music\panel\fonts.cpp',
+    'src\music\panel\scale.cpp',
+    'src\music\panel\hotkeys.cpp',
+    'src\music\panel\input_wndproc.cpp',
+    'src\music\panel\global_hotkeys.cpp',
+    'src\music\panel\ui_settings.cpp',
+    'src\music\panel\other_app.cpp',
+    'src\music\panel\panel.cpp',
+    'src\music\panel\overlay.cpp'
 )
 $uiObjects = @(Build-Objects $uiSources $uiIncludes)
 

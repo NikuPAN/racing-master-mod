@@ -109,7 +109,7 @@ flags (`/EHs-c- /D_HAS_EXCEPTIONS=0`), so standard library types shared with the
 compiled one way; gate 3 also covers the panel's own objects (it caught a global `ImGuiStyle` in
 `scale.cpp`); the delay-load list is the union (USER32, ole32, SHELL32, MFPlat, MFReadWrite,
 d3dcompiler_47). The engine had to start in the merge commit itself: without the stand-in the
-panel's tests need a running engine. The stand-in (`src/ui/standalone`) was removed right after;
+panel's tests need a running engine. The stand-in (`src/ui/standalone`, in the panel's old folder) was removed right after;
 no test needed it.
 
 **Test-only hooks added:** `RACING_MASTER_MOD_TEST_PICKER_FILES` (a suppressed dialog reports

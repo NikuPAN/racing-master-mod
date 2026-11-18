@@ -58,7 +58,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   blinked as a whole (off: steady; no fault in about 8 min), and `settings.ini` lost the blank
   line before `[music]`.
 - **Version 0.3.0 on main (integrated on branch `integrate`, fast-forwarded to main on
-  2026-11-15), test host only.** The music panel (`src/ui`), the music engine (`src/music/engine`) and the media remote
+  2026-11-15), test host only.** The music panel (`src/music/panel`), the music engine (`src/music/engine`) and the media remote
   (`src/music/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
   `tools\run-host-test.ps1`, including two end-to-end runs (40 "My files", 41 "Other app" against
   the silent fake player). How the parts are wired: "How the parts are wired" below and
@@ -270,7 +270,7 @@ present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-pr
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)
-`corner` and (since 0.3.2) `compact` back to the per-user `settings.ini` when the player changes them (`src/ui/ui_settings.cpp`: own thread, every
+`corner` and (since 0.3.2) `compact` back to the per-user `settings.ini` when the player changes them (`src/music/panel/ui_settings.cpp`: own thread, every
 other line kept, written to `settings.ini.new` and swapped in). It never writes the ini beside the DLL.
 The engine's I/O thread rewrites `[music]` in the same file, so **both writers hold
 `SettingsFileLock`** (`src/core/settings_file_lock.h`) from reading the file until the new copy is
@@ -317,7 +317,7 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
   test-only hooks.
 - `src/music/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
-- `src/ui/` — the music panel. `overlay` (start-up, per-frame sequence inside a swapped device
+- `src/music/panel/` — the music panel. `overlay` (start-up, per-frame sequence inside a swapped device
   context state, input feed, fault latch, test layout file), `panel` (the only file that calls
   ImGui widgets: bar, list, settings row, notices, what hotkeys do), `input_wndproc` + `input_queue.h`
   (window-procedure subclass, lock-free hand-off), `hotkeys`, `fonts` (mapped Windows fonts),
@@ -325,7 +325,7 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   `[panel]` back), `imgui_errors` (assert and error policy), `imconfig_mod.h`, `media_api.h` (the
   panel's one include for the music engine and the media remote), `other_app` (the panel's way to
   the media remote, with an example app in the test host). The stand-in music player the panel
-  was first built against (`src/ui/standalone/`) was removed once the panel ran on the engine.
+  was first built against (`src/ui/standalone/`, in the panel's old folder) was removed once the panel ran on the engine.
 - `tools/testhost/` — `testhost.cpp`: Direct3D 11 program with a never-shown window that stands
   in for the game (game layout, worker render thread, checks T1-T8; `media` mode for the remote; `panel`
   mode with the scripts `shots`, `shot1`, `resize`, `fault`, `display`, `input`, `panel-off`, and the
@@ -428,7 +428,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `d3dcompiler_47.dll` is loaded by full path from System32 first, so a missing file is a log
   line, not a delay-load fault.
 
-## Music panel (src/ui)
+## Music panel (src/music/panel)
 
 - **Owner's rules the code follows, do not "fix" them back to the design brief:** clicks outside
   the panel go to the game (the brief's "panel owns the mouse" was turned down); keyboard is only

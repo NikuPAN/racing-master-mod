@@ -8,8 +8,8 @@
 
 #include "../music/engine/player.h"
 #include "../music/remote/remote.h"
-#include "../ui/other_app.h"
-#include "../ui/overlay.h"
+#include "../music/panel/other_app.h"
+#include "../music/panel/overlay.h"
 
 #include <cstdio>
 #include <string>

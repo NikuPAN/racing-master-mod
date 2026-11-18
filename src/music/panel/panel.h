@@ -6,7 +6,7 @@
 #include "hotkeys.h"
 #include "strings.h"
 
-#include "../core/settings.h"
+#include "../../core/settings.h"
 
 #include <windows.h>
 

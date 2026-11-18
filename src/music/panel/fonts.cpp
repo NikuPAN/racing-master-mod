@@ -2,7 +2,7 @@
 
 #include "ui_common.h"
 
-#include "../core/log.h"
+#include "../../core/log.h"
 
 #include <windows.h>
 

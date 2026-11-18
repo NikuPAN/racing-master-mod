@@ -41,8 +41,8 @@
 #include "media_api.h"
 #include "overlay.h"
 
-#include "../core/game_close.h"
-#include "../core/log.h"
+#include "../../core/game_close.h"
+#include "../../core/log.h"
 
 #include <windowsx.h>
 

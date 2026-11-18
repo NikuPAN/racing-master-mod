@@ -27,11 +27,11 @@
 #include "ui_common.h"
 #include "ui_settings.h"
 
-#include "../core/frame.h"
-#include "../core/log.h"
-#include "../core/present_hook.h"
-#include "../core/present_probe.h"
-#include "../core/settings.h"
+#include "../../core/frame.h"
+#include "../../core/log.h"
+#include "../../core/present_hook.h"
+#include "../../core/present_probe.h"
+#include "../../core/settings.h"
 
 #include "imgui_impl_dx11.h"
 #include "imgui_internal.h"

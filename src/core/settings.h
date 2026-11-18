@@ -2,7 +2,7 @@
 
 #include <windows.h>
 
-// Keys under [keys], in the order the panel's Command enum uses (src/ui/hotkeys.h).
+// Keys under [keys], in the order the panel's Command enum uses (src/music/panel/hotkeys.h).
 enum UiKey { UiKeyPanel = 0, UiKeyStop, UiKeyPrevious, UiKeyPlayPause, UiKeyNext, UiKeyLoop, UiKeyShuffle, UiKeyCount };
 
 // How much of the panel runs ([panel] mode). Value 1 was the old "display" test mode, removed for
@@ -14,7 +14,7 @@ enum UiMode : unsigned {
     // Minimal mode (0.3.2): the panel is drawn and the hotkeys work as GLOBAL hotkeys
     // (RegisterHotKey on the mod's own thread), but the mod never replaces the game window's
     // procedure. The smallest touch on the game while still showing a panel; for cautious players
-    // weighing ban risk. The panel cannot be clicked (keys only). See src/ui/global_hotkeys.h.
+    // weighing ban risk. The panel cannot be clicked (keys only). See src/music/panel/global_hotkeys.h.
     UiModeKeys = 3,
 };
 

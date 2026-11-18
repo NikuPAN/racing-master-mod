@@ -14,7 +14,7 @@
 
 #include "ui_common.h"
 
-#include "../core/log.h"
+#include "../../core/log.h"
 
 #include "imgui_internal.h"
 

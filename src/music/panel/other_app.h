@@ -12,7 +12,7 @@
 //
 // Threads: Start from the worker or on the player's action; the rest from the frame thread.
 
-#include "../music/remote/remote.h"
+#include "../remote/remote.h"
 
 namespace other_app {
 
