@@ -2468,6 +2468,24 @@ void ScriptMeters(Host& host) {
 
     int width = 0, height = 0;
     std::vector<Rgb8> screen;
+    if (expect == "perf") {
+        // The cost of the frame with the meters on or off: how long a present takes on average over 3 s, the
+        // host's own drawing and checks included (the same in every run, so only the difference means anything).
+        Pump(host, 120);
+        LARGE_INTEGER frequency, start, now;
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&start);
+        long frames = 0;
+        do {
+            PanelFrame(host, 0);
+            ++frames;
+            QueryPerformanceCounter(&now);
+        } while ((now.QuadPart - start.QuadPart) * 1000 < 3000 * frequency.QuadPart);
+        const double ms = static_cast<double>(now.QuadPart - start.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
+        printf("  perf: %ld frames in %.0f ms: %.4f ms per frame\n", frames, ms, ms / static_cast<double>(frames));
+        Check("Z0 the frame time was measured", frames > 100);
+        return;
+    }
     if (expect == "shot") {
         // Whatever the mod draws, saved as a PNG for a person to look at (the sample skins). The frames
         // pumped first give the skin time to load and appear.

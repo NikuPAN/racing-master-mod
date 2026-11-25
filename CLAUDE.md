@@ -15,12 +15,19 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
   files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
-  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel, the demo drive, the skin format with its loader
-  (`meters-skins.md`) and **skins drawn through the panel's ImGui frame** from the demo drive (`demo=1`), checked pixel by
-  pixel in the test host (runs 49-52). Not built: the screen reader (so with `demo=0` nothing is drawn and the log says
-  why), the settings row, hot reload. Two sample skins (`skins/classic`, `skins/digital`) are in the repository.
-  **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
-  meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
+  route: `docs/agent-notes/meters-research.md`. **Built (plan steps 0-4, runs 48-54, about 0.01 ms a frame):** the skeleton,
+  `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`), the lock-free reading channel, the demo drive, the
+  skin format with its loader (`meters-skins.md`), skins drawn through the panel's ImGui frame (checked pixel by pixel in the
+  host against the demo drive), and two sample skins (`skins/classic`, `skins/digital`). With `demo=1` a skin moves; with
+  `demo=0` nothing is drawn and the log says the game's own meter cannot be read yet. **Not in the real game yet.**
+  **Waiting on the owner:** (1) five or six race screenshots of the game's own meter (standing still, mid speed, near the
+  redline, each camera view, drifting): without them the screen reader (plan steps 6-9) cannot be designed; the in-race meter
+  has never been seen. (2) The meter settings row in the panel (plan step 5): a layout change, so the design needs the
+  owner's agreement; until then everything is set in `settings.ini`. (3) How skins reach players (release zip, install
+  line), and the README sentence that the mod reads the picture the game draws. (4) Calibration will want the mouse while
+  open, an exception to "clicks outside the panel go to the game": a marked mode with an always-clickable Cancel. The plan is
+  `~/.claude/plans/do-i-need-to-fluffy-scone.md`. The branch contains `fix/smooth-motion` (the owner's game test of that is
+  still pending) and is not merged.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
   asked for the repository to be laid out for more than one mod. Files moved only, one folder
   per commit (see "Layout"); after every move the DLL's code section had the same symbols at

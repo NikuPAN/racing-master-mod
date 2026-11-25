@@ -90,6 +90,11 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
   `scale` percent, in the `corner` with `margin` pixels to the screen edges it touches.
 - An element whose source has no reading is skipped; with no reading at all (the game's meter is not on screen, or
   `demo=0` while the screen reader is not built) nothing is drawn and no ImGui frame is made for it.
+- **Cost, measured 2026-11-25 in the test host** (`RACING_MASTER_MOD_TEST_METERS_EXPECT=perf`, a present every 0.1 ms, three
+  rounds each): 0.098-0.103 ms per present with the meters off, 0.102-0.107 ms with `classic` (6 elements) and 0.102-0.111 ms
+  with `digital` (5 elements): about **0.01 ms (10 microseconds) a frame** of CPU, against a budget of 0.3 ms. This is the
+  submission cost on the frame thread; the quads are small and the GPU time is not measured. Re-measure after a change to
+  `skin_draw.cpp` or the overlay seam.
 - Pictures are plain RGBA textures with no mip maps: a skin shown much smaller than its design size can look rough.
 
 ## Where skins live
