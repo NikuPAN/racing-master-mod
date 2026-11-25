@@ -1,0 +1,550 @@
+// skin.ini: text in, SkinDef and messages out (skin.h has the format and the rules for messages).
+
+#include "skin.h"
+
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace meters {
+
+namespace {
+
+// ---- messages -----------------------------------------------------------------------------------
+
+struct Sink {
+    std::vector<SkinMessage>* messages = nullptr;
+    bool fatal = false;
+
+    void Add(int line, bool isFatal, const char* format, ...) {
+        char body[640];
+        va_list args;
+        va_start(args, format);
+        vsnprintf(body, sizeof(body), format, args);
+        va_end(args);
+        SkinMessage message;
+        message.line = line;
+        message.fatal = isFatal;
+        char full[700];
+        if (line > 0) {
+            snprintf(full, sizeof(full), "skin.ini line %d: %s", line, body);
+        } else {
+            snprintf(full, sizeof(full), "skin.ini: %s", body);
+        }
+        message.text = full;
+        if (messages) messages->push_back(message);
+        if (isFatal) fatal = true;
+    }
+    void Fatal(int line, const char* format, ...) {
+        char body[640];
+        va_list args;
+        va_start(args, format);
+        vsnprintf(body, sizeof(body), format, args);
+        va_end(args);
+        Add(line, true, "%s", body);
+    }
+    void Warn(int line, const char* format, ...) {
+        char body[640];
+        va_list args;
+        va_start(args, format);
+        vsnprintf(body, sizeof(body), format, args);
+        va_end(args);
+        Add(line, false, "%s", body);
+    }
+};
+
+// A value as it should appear in a message: short, and never longer than a line.
+std::string Shown(const std::string& value) {
+    if (value.size() <= 48) return value;
+    return value.substr(0, 45) + "...";
+}
+
+// ---- small text helpers ---------------------------------------------------------------------------
+
+std::string Trim(const std::string& s) {
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) --b;
+    return s.substr(a, b - a);
+}
+
+std::string Lower(std::string s) {
+    for (char& c : s) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return s;
+}
+
+bool EqualsNoCase(const std::string& a, const char* b) {
+    return Lower(a) == b;
+}
+
+// Only digits, one sign, one dot and an exponent: no "inf", "nan" or hexadecimal, which strtod
+// would accept.
+bool ParseFloat(const std::string& text, float* out) {
+    if (text.empty() || text.size() > 24) return false;
+    for (char c : text) {
+        const bool ok = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E';
+        if (!ok) return false;
+    }
+    char* end = nullptr;
+    const double value = strtod(text.c_str(), &end);
+    if (end == text.c_str() || *end != '\0' || !std::isfinite(value) || std::fabs(value) > 1.0e6) return false;
+    *out = static_cast<float>(value);
+    return true;
+}
+
+bool ParseInt(const std::string& text, int* out) {
+    float f = 0.0f;
+    if (!ParseFloat(text, &f) || f != std::floor(f) || std::fabs(f) > 100000.0f) return false;
+    *out = static_cast<int>(f);
+    return true;
+}
+
+// "12,34" or "12, 34".
+bool ParsePair(const std::string& text, float* a, float* b) {
+    const size_t comma = text.find(',');
+    if (comma == std::string::npos) return false;
+    return ParseFloat(Trim(text.substr(0, comma)), a) && ParseFloat(Trim(text.substr(comma + 1)), b);
+}
+
+// "420x300".
+bool ParseSize(const std::string& text, int* w, int* h) {
+    size_t x = text.find('x');
+    if (x == std::string::npos) x = text.find('X');
+    if (x == std::string::npos) return false;
+    return ParseInt(Trim(text.substr(0, x)), w) && ParseInt(Trim(text.substr(x + 1)), h);
+}
+
+// A picture is a plain file name inside the skin's folder: no folders, no drive, no "..", and PNG.
+bool PlainPngName(const std::string& name) {
+    if (name.empty() || name.size() > 96 || name[0] == '.') return false;
+    for (char c : name) {
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' ||
+            static_cast<unsigned char>(c) < 32) {
+            return false;
+        }
+    }
+    const std::string lower = Lower(name);
+    return lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".png") == 0;
+}
+
+// ---- the file as sections of key=value lines --------------------------------------------------------
+
+struct RawKey {
+    std::string key;     // lower case
+    std::string value;
+    int line = 0;
+};
+
+struct RawSection {
+    std::string name;    // as written, trimmed
+    int line = 0;
+    std::vector<RawKey> keys;
+};
+
+// A comment starts with ; or # at the start of a line, or after a space or tab inside it.
+std::string StripComment(const std::string& line) {
+    if (!line.empty() && (line[0] == ';' || line[0] == '#')) return std::string();
+    for (size_t i = 1; i < line.size(); ++i) {
+        if ((line[i] == ';' || line[i] == '#') && (line[i - 1] == ' ' || line[i - 1] == '\t')) {
+            return line.substr(0, i);
+        }
+    }
+    return line;
+}
+
+void SplitSections(const char* text, size_t size, std::vector<RawSection>* sections, Sink* sink) {
+    size_t start = 0;
+    if (size >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        start = 3;   // a byte order mark
+    }
+    int lineNumber = 0;
+    bool beforeAnySectionWarned = false;
+    size_t pos = start;
+    while (pos <= size) {
+        size_t end = pos;
+        while (end < size && text[end] != '\n') ++end;
+        ++lineNumber;
+        std::string line = Trim(StripComment(Trim(std::string(text + pos, end - pos))));
+        pos = end + 1;
+        if (line.empty()) {
+            if (end >= size) break;
+            continue;
+        }
+        if (line[0] == '[') {
+            const size_t close = line.find(']');
+            if (close == std::string::npos) {
+                sink->Fatal(lineNumber, "\"%s\" starts a section but has no closing ]. Write it like [skin] or "
+                            "[element.speed_dial].", Shown(line).c_str());
+            } else {
+                RawSection section;
+                section.name = Trim(line.substr(1, close - 1));
+                section.line = lineNumber;
+                sections->push_back(section);
+            }
+        } else {
+            const size_t equals = line.find('=');
+            if (equals == std::string::npos) {
+                sink->Warn(lineNumber, "\"%s\" is not a key=value line and is ignored.", Shown(line).c_str());
+            } else if (sections->empty()) {
+                if (!beforeAnySectionWarned) {
+                    beforeAnySectionWarned = true;
+                    sink->Warn(lineNumber, "keys before the first [section] are ignored. Start with [skin].");
+                }
+            } else {
+                RawKey key;
+                key.key = Lower(Trim(line.substr(0, equals)));
+                key.value = Trim(line.substr(equals + 1));
+                key.line = lineNumber;
+                sections->back().keys.push_back(key);
+            }
+        }
+        if (end >= size) break;
+    }
+}
+
+// ---- the [skin] section -----------------------------------------------------------------------------------
+
+void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink* sink) {
+    for (const RawKey& k : section.keys) {
+        if (k.key == "name") {
+            def->name = k.value.substr(0, 60);
+        } else if (k.key == "author") {
+            def->author = k.value.substr(0, 60);
+        } else if (k.key == "description") {
+            // kept for people reading the file; nothing uses it
+        } else if (k.key == "size") {
+            int w = 0, h = 0;
+            if (!ParseSize(k.value, &w, &h) || w < 16 || h < 16 || w > kMaxPictureSide || h > kMaxPictureSide) {
+                sink->Fatal(k.line, "\"size=%s\" is not a width and height in pixels, each from 16 to %d. Write for "
+                            "example size=420x300.", Shown(k.value).c_str(), kMaxPictureSide);
+            } else {
+                def->width = w;
+                def->height = h;
+                *sizeSeen = true;
+            }
+        } else {
+            sink->Warn(k.line, "\"%s\" is not a key of [skin] and is ignored (the keys are name, author, description "
+                       "and size).", Shown(k.key).c_str());
+        }
+    }
+}
+
+// ---- an [element.<id>] section ------------------------------------------------------------------------------
+
+const char* const kImageKeys[] = {"type", "at", "picture"};
+const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
+                                 "min_value", "max_value", "min_angle", "max_angle"};
+const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing"};
+const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
+
+template <size_t N>
+bool Contains(const char* const (&keys)[N], const std::string& key) {
+    for (const char* k : keys) {
+        if (key == k) return true;
+    }
+    return false;
+}
+
+bool KeyBelongsTo(ElementType type, const std::string& key) {
+    switch (type) {
+        case ElementType::Image: return Contains(kImageKeys, key);
+        case ElementType::Dial: return Contains(kDialKeys, key);
+        case ElementType::Digits: return Contains(kDigitsKeys, key);
+        case ElementType::Bar: return Contains(kBarKeys, key);
+    }
+    return false;
+}
+
+const char* TypeName(ElementType type) {
+    switch (type) {
+        case ElementType::Image: return "image";
+        case ElementType::Dial: return "dial";
+        case ElementType::Digits: return "digits";
+        case ElementType::Bar: return "bar";
+    }
+    return "?";
+}
+
+bool PlainId(const std::string& id) {
+    if (id.empty() || id.size() > 40) return false;
+    for (char c : id) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+// One key whose value must be a picture file name; false (and a message) when it is not.
+bool TakePicture(const RawKey& k, std::string* out, Sink* sink) {
+    if (!PlainPngName(k.value)) {
+        sink->Fatal(k.line, "\"%s=%s\" is not a picture file name. It must be a .png file in the skin's own folder, "
+                    "written without any folder, for example %s=face.png.", k.key.c_str(), Shown(k.value).c_str(),
+                    k.key.c_str());
+        return false;
+    }
+    *out = k.value;
+    return true;
+}
+
+bool TakeNumber(const RawKey& k, float* out, const char* example, Sink* sink) {
+    if (!ParseFloat(k.value, out)) {
+        sink->Fatal(k.line, "\"%s=%s\" is not a number. Write for example %s=%s.", k.key.c_str(), Shown(k.value).c_str(),
+                    k.key.c_str(), example);
+        return false;
+    }
+    return true;
+}
+
+bool TakePoint(const RawKey& k, float* x, float* y, Sink* sink) {
+    if (!ParsePair(k.value, x, y)) {
+        sink->Fatal(k.line, "\"%s=%s\" is not two numbers (across, down) in pixels. Write for example %s=150,150.",
+                    k.key.c_str(), Shown(k.value).c_str(), k.key.c_str());
+        return false;
+    }
+    return true;
+}
+
+void InterpretElement(const RawSection& section, const std::string& id, std::vector<SkinElement>* elements, Sink* sink) {
+    // The type first: it says which keys belong.
+    const RawKey* typeKey = nullptr;
+    for (const RawKey& k : section.keys) {
+        if (k.key == "type") typeKey = &k;
+    }
+    if (!typeKey) {
+        sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits or "
+                    "type=bar.", id.c_str());
+        return;
+    }
+    SkinElement e;
+    e.id = id;
+    e.line = section.line;
+    if (EqualsNoCase(typeKey->value, "image")) e.type = ElementType::Image;
+    else if (EqualsNoCase(typeKey->value, "dial")) e.type = ElementType::Dial;
+    else if (EqualsNoCase(typeKey->value, "digits")) e.type = ElementType::Digits;
+    else if (EqualsNoCase(typeKey->value, "bar")) e.type = ElementType::Bar;
+    else {
+        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits or bar.",
+                    Shown(typeKey->value).c_str());
+        return;
+    }
+
+    bool sourceSeen = false, minAngleSeen = false, maxAngleSeen = false, maxValueSeen = false, digitsSeen = false;
+    bool cellSeen = false;
+    const bool before = sink->fatal;
+    sink->fatal = false;   // this element's own flag; merged back at the end
+    for (const RawKey& k : section.keys) {
+        if (k.key == "type") continue;
+        if (!KeyBelongsTo(e.type, k.key)) {
+            sink->Warn(k.line, "\"%s\" is not used by %s %s element and is ignored.", Shown(k.key).c_str(),
+                       e.type == ElementType::Image ? "an" : "a", TypeName(e.type));
+            continue;
+        }
+        if (k.key == "source") {
+            sourceSeen = true;
+            if (EqualsNoCase(k.value, "speed")) e.source = Source::Speed;
+            else if (EqualsNoCase(k.value, "rpm")) e.source = Source::Rpm;
+            else if (EqualsNoCase(k.value, "gear")) e.source = Source::Gear;
+            else sink->Fatal(k.line, "\"source=%s\" is not something the game shows. Use speed, rpm or gear.", Shown(k.value).c_str());
+        } else if (k.key == "unit") {
+            if (EqualsNoCase(k.value, "kph")) e.unit = SpeedUnit::Kph;
+            else if (EqualsNoCase(k.value, "mph")) e.unit = SpeedUnit::Mph;
+            else sink->Fatal(k.line, "\"unit=%s\" is not a speed unit. Use kph or mph.", Shown(k.value).c_str());
+        } else if (k.key == "at") {
+            if (TakePoint(k, &e.x, &e.y, sink)) e.hasAt = true;
+        } else if (k.key == "picture") {
+            TakePicture(k, &e.picture, sink);
+        } else if (k.key == "face") {
+            TakePicture(k, &e.picture, sink);
+        } else if (k.key == "atlas") {
+            TakePicture(k, &e.picture, sink);
+        } else if (k.key == "needle") {
+            TakePicture(k, &e.needle, sink);
+        } else if (k.key == "pivot") {
+            if (TakePoint(k, &e.pivotX, &e.pivotY, sink)) e.hasPivot = true;
+        } else if (k.key == "centre" || k.key == "center") {
+            if (TakePoint(k, &e.centreX, &e.centreY, sink)) e.hasCentre = true;
+        } else if (k.key == "min_value") {
+            TakeNumber(k, &e.minValue, "0", sink);
+        } else if (k.key == "max_value") {
+            if (TakeNumber(k, &e.maxValue, "300", sink)) maxValueSeen = true;
+        } else if (k.key == "min_angle") {
+            if (TakeNumber(k, &e.minAngle, "-135", sink)) minAngleSeen = true;
+        } else if (k.key == "max_angle") {
+            if (TakeNumber(k, &e.maxAngle, "135", sink)) maxAngleSeen = true;
+        } else if (k.key == "cell") {
+            if (ParseSize(k.value, &e.cellWidth, &e.cellHeight) && e.cellWidth >= 1 && e.cellHeight >= 1 &&
+                e.cellWidth <= 1024 && e.cellHeight <= 1024) {
+                cellSeen = true;
+            } else {
+                sink->Fatal(k.line, "\"cell=%s\" is not the size of one digit in pixels. Write for example cell=32x48.",
+                            Shown(k.value).c_str());
+            }
+        } else if (k.key == "digits") {
+            if (ParseInt(k.value, &e.digits) && e.digits >= 1 && e.digits <= 6) {
+                digitsSeen = true;
+            } else {
+                sink->Fatal(k.line, "\"digits=%s\" is not how many digit places to show, from 1 to 6. Write for example "
+                            "digits=3.", Shown(k.value).c_str());
+            }
+        } else if (k.key == "leading_zeros") {
+            if (k.value == "0" || k.value == "1") e.leadingZeros = k.value == "1";
+            else sink->Fatal(k.line, "\"leading_zeros=%s\" is not 0 or 1.", Shown(k.value).c_str());
+        } else if (k.key == "spacing") {
+            TakeNumber(k, &e.spacing, "2", sink);
+        } else if (k.key == "direction") {
+            if (EqualsNoCase(k.value, "right")) e.vertical = false;
+            else if (EqualsNoCase(k.value, "up")) e.vertical = true;
+            else sink->Fatal(k.line, "\"direction=%s\" is not a way a bar grows. Use right or up.", Shown(k.value).c_str());
+        }
+    }
+
+    // What each kind needs. Every message names the element, so a long skin.ini is easy to search.
+    const char* typeName = TypeName(e.type);
+    const char* id8 = id.c_str();
+    const int line = section.line;
+    auto need = [&](bool have, const char* what) {
+        if (!have) sink->Fatal(line, "[element.%s] is a %s and needs %s.", id8, typeName, what);
+    };
+    switch (e.type) {
+        case ElementType::Image:
+            need(!e.picture.empty(), "a picture, for example picture=logo.png");
+            need(e.hasAt, "a place, for example at=10,10");
+            break;
+        case ElementType::Dial:
+            need(sourceSeen, "a source: source=speed or source=rpm");
+            if (sourceSeen && e.source == Source::Gear) {
+                sink->Fatal(line, "[element.%s] is a dial and cannot show the gear. Dials show speed or rpm; use "
+                            "type=digits for the gear.", id8);
+            }
+            need(!e.needle.empty(), "a needle picture, for example needle=needle.png");
+            need(minAngleSeen && maxAngleSeen, "both angles, for example min_angle=-135 and max_angle=135 "
+                 "(degrees clockwise from straight up)");
+            if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the scale, for example max_value=300");
+            if (!e.picture.empty()) need(e.hasAt, "a place for its face, for example at=0,0");
+            if (e.picture.empty() && !e.hasCentre) {
+                sink->Fatal(line, "[element.%s] is a dial without a face, so it needs centre=x,y: where the needle turns "
+                            "on the skin, for example centre=150,150.", id8);
+            }
+            if (minAngleSeen && maxAngleSeen && (e.minAngle == e.maxAngle || std::fabs(e.minAngle) > 720.0f ||
+                                                 std::fabs(e.maxAngle) > 720.0f)) {
+                sink->Fatal(line, "[element.%s] has min_angle=%g and max_angle=%g. They must differ and each be within "
+                            "720 degrees.", id8, e.minAngle, e.maxAngle);
+            }
+            break;
+        case ElementType::Digits:
+            need(sourceSeen, "a source: source=speed or source=gear");
+            if (sourceSeen && e.source == Source::Rpm) {
+                sink->Fatal(line, "[element.%s] is digits and cannot show the rpm: the game's tachometer has no number. "
+                            "Use a dial or a bar for the rpm.", id8);
+            }
+            need(!e.picture.empty(), "an atlas picture, for example atlas=digits.png");
+            need(cellSeen, "the size of one digit, for example cell=32x48");
+            need(e.hasAt, "a place, for example at=10,10");
+            if (!digitsSeen) e.digits = e.source == Source::Gear ? 1 : 3;
+            break;
+        case ElementType::Bar:
+            need(sourceSeen, "a source: source=speed or source=rpm");
+            if (sourceSeen && e.source == Source::Gear) {
+                sink->Fatal(line, "[element.%s] is a bar and cannot show the gear. Bars show speed or rpm.", id8);
+            }
+            need(!e.picture.empty(), "a picture, for example picture=bar.png");
+            need(e.hasAt, "a place, for example at=10,10");
+            if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the bar, for example max_value=300");
+            break;
+    }
+    if ((e.type == ElementType::Dial || e.type == ElementType::Bar) && !(e.minValue < e.maxValue)) {
+        sink->Fatal(line, "[element.%s] has min_value=%g and max_value=%g. The minimum must be below the maximum.", id8,
+                    e.minValue, e.maxValue);
+    }
+    if (e.source != Source::Speed && e.source != Source::None) {
+        for (const RawKey& k : section.keys) {
+            if (k.key == "unit") sink->Warn(k.line, "unit only matters when the source is speed; it is ignored here.");
+        }
+    }
+
+    const bool thisFatal = sink->fatal;
+    sink->fatal = before || thisFatal;
+    if (!thisFatal) elements->push_back(e);
+}
+
+}  // namespace
+
+bool ParseSkinText(const char* text, size_t size, const std::string& folderName, SkinDef* out,
+                   std::vector<SkinMessage>* messages) {
+    Sink sink;
+    sink.messages = messages;
+    SkinDef def;
+    if (size > kMaxSkinIniBytes) {
+        sink.Fatal(0, "the file is %zu bytes; the most a skin.ini may be is %zu.", size, kMaxSkinIniBytes);
+        return false;
+    }
+    std::vector<RawSection> sections;
+    SplitSections(text, size, &sections, &sink);
+
+    bool skinSeen = false, sizeSeen = false;
+    std::vector<std::string> ids;
+    for (const RawSection& section : sections) {
+        const std::string lower = Lower(section.name);
+        if (lower == "skin") {
+            if (skinSeen) {
+                sink.Fatal(section.line, "a second [skin] section. There is only one, and it comes first.");
+                continue;
+            }
+            skinSeen = true;
+            InterpretSkin(section, &def, &sizeSeen, &sink);
+        } else if (lower.compare(0, 8, "element.") == 0) {
+            const std::string id = section.name.substr(8);
+            if (!PlainId(id)) {
+                sink.Fatal(section.line, "\"[%s]\" has no usable name after element. Use letters, digits, _ and -, up to "
+                           "40 of them, for example [element.speed_dial].", Shown(section.name).c_str());
+                continue;
+            }
+            bool duplicate = false;
+            for (const std::string& seen : ids) {
+                if (Lower(seen) == Lower(id)) duplicate = true;
+            }
+            if (duplicate) {
+                sink.Fatal(section.line, "[element.%s] appears twice. Each element needs its own name.", id.c_str());
+                continue;
+            }
+            ids.push_back(id);
+            if (static_cast<int>(def.elements.size()) >= kMaxElements) {
+                sink.Fatal(section.line, "more than %d elements; a skin may have at most %d.", kMaxElements, kMaxElements);
+                continue;
+            }
+            InterpretElement(section, id, &def.elements, &sink);
+        } else {
+            sink.Warn(section.line, "\"[%s]\" is not a section the meters know ([skin] and [element.<name>]); the lines "
+                      "under it are ignored.", Shown(section.name).c_str());
+        }
+    }
+    if (!skinSeen) {
+        sink.Fatal(0, "there is no [skin] section. Start the file with [skin] and a line size=420x300.");
+    } else if (!sizeSeen && !sink.fatal) {
+        sink.Fatal(0, "[skin] has no size. Add a line such as size=420x300: the area the skin fills, in pixels.");
+    }
+    if (def.elements.empty() && !sink.fatal) {
+        sink.Fatal(0, "the skin has no elements. Add at least one section such as [element.speed_dial].");
+    }
+    if (def.name.empty()) def.name = folderName.substr(0, 60);
+    if (sink.fatal) return false;
+    *out = def;
+    return true;
+}
+
+std::string JoinMessages(const std::vector<SkinMessage>& messages) {
+    std::string text;
+    for (const SkinMessage& m : messages) {
+        text += m.fatal ? "problem: " : "note: ";
+        text += m.text;
+        text += '\n';
+    }
+    return text;
+}
+
+}  // namespace meters

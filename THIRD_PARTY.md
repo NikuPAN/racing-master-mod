@@ -1,6 +1,6 @@
 # Third-party software
 
-The music engine and the in-game panel in `version.dll` are built from the libraries below.
+The music engine, the in-game panel and the meters' skin loader in `version.dll` are built from the libraries below.
 Each is fetched by `build\fetch-deps.ps1` from its publisher, pinned to one version and one
 SHA-256 per file, and never committed to this repository. When the DLL is published, this file
 goes with it: Dear ImGui's MIT licence and the three Xiph libraries' BSD licences require their
@@ -10,6 +10,7 @@ notices to travel with binaries.
 |---|---|---|---|
 | miniaudio | 0.11.26 (commit `877ea4a`) | WAV, FLAC and MP3 decoding; WASAPI shared-mode output; resampler; ring buffer | Public domain (Unlicense) or MIT No Attribution, the user's choice. This project takes the public-domain option. No notice is required. |
 | stb_vorbis | 1.24 (nothings/stb commit `9f755b6`) | OGG Vorbis decoding | Public domain (Unlicense) or MIT, the user's choice. This project takes the public-domain option. No notice is required. |
+| stb_image | 2.32 (nothings/stb commit `9f755b6`) | PNG decoding of the meters' skin pictures (PNG only, from memory) | Public domain (Unlicense) or MIT, the user's choice. This project takes the public-domain option. No notice is required. |
 | libogg | 1.3.6 | Ogg container for Opus | BSD 3-clause, notice below |
 | opus | 1.6.1 | Opus decoding | BSD 3-clause, notice below (with the royalty-free patent licences it names) |
 | opusfile | 0.12 | Opus file reading, seeking, gapless trimming | BSD 3-clause, notice below |

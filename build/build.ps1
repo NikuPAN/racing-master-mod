@@ -91,6 +91,7 @@ $rc = Join-Path $sdkBin 'rc.exe'
 $deps = Join-Path $root '.deps'
 $miniaudioDir = Join-Path $deps 'miniaudio-0.11.26'
 $stbDir = Join-Path $deps 'stb-9f755b6'
+$stbImageDir = Join-Path $deps 'stb-image-9f755b6'   # the meters' PNG decoder
 $oggDir = Join-Path $deps 'libogg-1.3.6'
 $opusDir = Join-Path $deps 'opus-1.6.1'
 $opusfileDir = Join-Path $deps 'opusfile-0.12'
@@ -132,6 +133,9 @@ Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $r
                               (Join-Path $root 'src\music\third_party\miniaudio_impl.c')))
 $stbObject = Join-Path $tpObj 'stb_vorbis_impl.obj'
 Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\music\third_party\stb_vorbis_impl.c')))
+# stb_image for the meters' skin pictures: PNG only, from memory (src\meters\third_party).
+$stbImageObject = Join-Path $tpObj 'stb_image_impl.obj'
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbImageDir", "/Fo$stbImageObject", (Join-Path $root 'src\meters\third_party\stb_image_impl.c')))
 
 # libogg, opus and opusfile: about 120 files, built into one static library, out\obj\xiph.lib.
 # The file lists come from opus's own *_sources.mk files, so they follow the pinned release.
@@ -259,10 +263,12 @@ $musicSources = @(
 # The meters mod (src\meters): custom speedometer and tachometer skins.
 $meterSources = @(
     'src\meters\meters.cpp',
-    'src\meters\demo_source.cpp'
+    'src\meters\demo_source.cpp',
+    'src\meters\skin_parse.cpp',
+    'src\meters\skin_load.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
-$meterObjects = @(Build-Objects $meterSources @())
+$meterObjects = @(Build-Objects $meterSources @("/I$stbImageDir")) + @($stbImageObject)
 $musicObjects = @(Build-Objects $musicSources $musicIncludes)
 
 # The music panel and Dear ImGui. Same flags as the rest of the mod (so the standard library
@@ -417,7 +423,10 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'musictest.exe')", '/SUBS
 $meterTestSources = @(
     'tools\testhost\meters\meterstest.cpp',
     'tools\testhost\meters\meterstest_telemetry.cpp',
-    'tools\testhost\meters\meterstest_demo.cpp'
+    'tools\testhost\meters\meterstest_demo.cpp',
+    'tools\testhost\meters\meterstest_png.cpp',
+    'tools\testhost\meters\meterstest_skin.cpp',
+    'tools\testhost\meters\meterstest_skin_load.cpp'
 )
 $meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")
 Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',

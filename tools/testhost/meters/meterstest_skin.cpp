@@ -1,0 +1,297 @@
+// skin.ini parsing (src\meters\skin_parse.cpp): what is accepted, and what each mistake says.
+#include "meterstest.h"
+
+#include "meters/skin.h"
+
+#include <cstdio>
+#include <cstring>
+
+namespace mtr {
+
+namespace {
+
+using meters::SkinDef;
+using meters::SkinElement;
+using meters::SkinMessage;
+
+struct Parsed {
+    bool ok = false;
+    SkinDef def;
+    std::vector<SkinMessage> messages;
+};
+
+Parsed Parse(const std::string& text, const char* folder = "folder-name") {
+    Parsed p;
+    p.ok = meters::ParseSkinText(text.data(), text.size(), folder, &p.def, &p.messages);
+    return p;
+}
+
+// True when some message contains `part`.
+bool Says(const Parsed& p, const char* part, int fatal = -1) {
+    for (const SkinMessage& m : p.messages) {
+        if (m.text.find(part) != std::string::npos && (fatal < 0 || m.fatal == (fatal != 0))) return true;
+    }
+    return false;
+}
+
+std::string Dump(const Parsed& p) {
+    return meters::JoinMessages(p.messages);
+}
+
+const char* const kFullSkin =
+    "[skin]\n"
+    "name=Night drive\n"
+    "author=Someone\n"
+    "size=420x300\n"
+    "\n"
+    "[element.speed_dial]\n"
+    "type=dial\n"
+    "source=speed\n"
+    "unit=mph\n"
+    "face=speed_face.png\n"
+    "at=0,0\n"
+    "needle=needle.png\n"
+    "pivot=12,150\n"
+    "centre=150,150\n"
+    "min_value=0\n"
+    "max_value=200\n"
+    "min_angle=-135\n"
+    "max_angle=135\n"
+    "\n"
+    "[element.rpm_dial]\n"
+    "type=dial\n"
+    "source=rpm\n"
+    "needle=needle.png\n"
+    "centre=330,100\n"
+    "min_angle=-120\n"
+    "max_angle=100\n"
+    "\n"
+    "[element.speed_digits]\n"
+    "type=digits\n"
+    "source=speed\n"
+    "atlas=digits.png\n"
+    "cell=32x48\n"
+    "at=100,200\n"
+    "leading_zeros=1\n"
+    "spacing=2\n"
+    "\n"
+    "[element.gear]\n"
+    "type=digits\n"
+    "source=gear\n"
+    "atlas=digits.png\n"
+    "cell=32x48\n"
+    "at=300,200\n"
+    "\n"
+    "[element.rpm_bar]\n"
+    "type=bar\n"
+    "source=rpm\n"
+    "picture=bar.png\n"
+    "at=10,260\n"
+    "direction=up\n"
+    "\n"
+    "[element.logo]\n"
+    "type=image\n"
+    "picture=logo.png\n"
+    "at=350,10\n";
+
+}  // namespace
+
+void TestSkinParse() {
+    // A whole skin with every kind of element.
+    {
+        const Parsed p = Parse(kFullSkin);
+        const bool shape = p.ok && p.def.name == "Night drive" && p.def.author == "Someone" && p.def.width == 420 &&
+                           p.def.height == 300 && p.def.elements.size() == 6;
+        Check(shape, "skin parse: a skin with a dial, a second dial, digits, a gear, a bar and an image reads whole",
+              "ok=%d elements=%zu\n%s", p.ok, p.def.elements.size(), Dump(p).c_str());
+        if (p.def.elements.size() == 6) {
+            const SkinElement& d = p.def.elements[0];
+            Check(d.id == "speed_dial" && d.type == meters::ElementType::Dial && d.source == meters::Source::Speed &&
+                      d.unit == meters::SpeedUnit::Mph && d.picture == "speed_face.png" && d.needle == "needle.png" &&
+                      d.hasPivot && d.pivotX == 12.0f && d.pivotY == 150.0f && d.hasCentre && d.centreX == 150.0f &&
+                      d.minValue == 0.0f && d.maxValue == 200.0f && d.minAngle == -135.0f && d.maxAngle == 135.0f &&
+                      d.line == 6,
+                  "skin parse: a speed dial's every field arrives (unit, pictures, pivot, centre, range, angles, line)");
+            const SkinElement& r = p.def.elements[1];
+            Check(r.source == meters::Source::Rpm && r.minValue == 0.0f && r.maxValue == 1.0f && !r.hasPivot &&
+                      r.picture.empty(),
+                  "skin parse: an rpm dial needs no max_value (the fraction is 0 to 1) and no face or pivot");
+            const SkinElement& s = p.def.elements[2];
+            const SkinElement& g = p.def.elements[3];
+            Check(s.digits == 3 && s.leadingZeros && s.spacing == 2.0f && s.cellWidth == 32 && s.cellHeight == 48 &&
+                      g.digits == 1 && !g.leadingZeros,
+                  "skin parse: digits default to 3 places for speed and 1 for the gear");
+            Check(p.def.elements[4].vertical && p.def.elements[4].type == meters::ElementType::Bar &&
+                      !p.def.elements[5].vertical && p.def.elements[5].type == meters::ElementType::Image,
+                  "skin parse: a bar can grow upwards; an image is a plain picture");
+        }
+    }
+
+    // Byte order mark, CR LF, comments, any letter case, spaces.
+    {
+        const std::string text = std::string("\xEF\xBB\xBF") +
+                                 "; a comment first\r\n"
+                                 "[Skin]   # a comment after the heading\r\n"
+                                 "  Size = 100 x 80  \r\n"
+                                 "# another\r\n"
+                                 "[ELEMENT.Logo]\r\n"
+                                 "TYPE=Image\r\n"
+                                 "Picture=logo.png ; trailing comment\r\n"
+                                 "At = 5 , 6\r\n";
+        const Parsed p = Parse(text);
+        Check(p.ok && p.def.width == 100 && p.def.height == 80 && p.def.elements.size() == 1 &&
+                  p.def.elements[0].picture == "logo.png" && p.def.elements[0].x == 5.0f && p.def.elements[0].y == 6.0f,
+              "skin parse: a byte order mark, CR LF, comments, upper case and spaces are all fine", "%s", Dump(p).c_str());
+        Check(p.def.name == "folder-name", "skin parse: a skin without a name is called by its folder");
+    }
+
+    // The two things every skin.ini needs first.
+    {
+        const Parsed none = Parse("[element.a]\ntype=image\npicture=a.png\nat=0,0\n");
+        Check(!none.ok && Says(none, "there is no [skin] section", 1), "skin parse: no [skin] section is refused and says so",
+              "%s", Dump(none).c_str());
+        const Parsed noSize = Parse("[skin]\nname=x\n[element.a]\ntype=image\npicture=a.png\nat=0,0\n");
+        Check(!noSize.ok && Says(noSize, "[skin] has no size", 1) && Says(noSize, "size=420x300"),
+              "skin parse: no size is refused, with an example", "%s", Dump(noSize).c_str());
+        const Parsed empty = Parse("[skin]\nsize=100x100\n");
+        Check(!empty.ok && Says(empty, "no elements", 1), "skin parse: a skin with no elements is refused");
+        const Parsed badSize = Parse("[skin]\nname=x\nsize=big\n");
+        Check(!badSize.ok && Says(badSize, "skin.ini line 3: \"size=big\" is not a width and height"),
+              "skin parse: a bad size names its line and value", "%s", Dump(badSize).c_str());
+        const Parsed hugeSize = Parse("[skin]\nsize=99999x100\n");
+        Check(!hugeSize.ok && Says(hugeSize, "\"size=99999x100\""), "skin parse: a size beyond the limit is refused");
+    }
+
+    // Mistakes in an element: each message names the element and what to write.
+    {
+        const std::string head = "[skin]\nsize=300x300\n";
+        const Parsed noType = Parse(head + "[element.x]\npicture=a.png\n");
+        Check(!noType.ok && Says(noType, "[element.x] has no type") && Says(noType, "type=dial"),
+              "skin parse: an element without a type is refused and told the choices", "%s", Dump(noType).c_str());
+        const Parsed badType = Parse(head + "[element.x]\ntype=gauge\n");
+        Check(!badType.ok && Says(badType, "\"type=gauge\" is not a kind of element"),
+              "skin parse: an unknown type is refused");
+        const Parsed dial = Parse(head + "[element.d]\ntype=dial\nsource=speed\n");
+        Check(!dial.ok && Says(dial, "[element.d] is a dial and needs a needle picture") &&
+                  Says(dial, "both angles") && Says(dial, "max_value=300") && Says(dial, "centre=x,y"),
+              "skin parse: a dial missing its needle, angles, scale end and centre gets one message for each",
+              "%s", Dump(dial).c_str());
+        const Parsed gearDial = Parse(head + "[element.d]\ntype=dial\nsource=gear\nneedle=n.png\ncentre=1,1\n"
+                                             "min_angle=0\nmax_angle=90\n");
+        Check(!gearDial.ok && Says(gearDial, "cannot show the gear") && Says(gearDial, "type=digits"),
+              "skin parse: a dial for the gear is refused and pointed to digits");
+        const Parsed rpmDigits = Parse(head + "[element.d]\ntype=digits\nsource=rpm\natlas=d.png\ncell=8x8\nat=0,0\n");
+        Check(!rpmDigits.ok && Says(rpmDigits, "cannot show the rpm") && Says(rpmDigits, "tachometer has no number"),
+              "skin parse: digits for the rpm are refused (the game's tachometer shows no number)");
+        const Parsed bar = Parse(head + "[element.b]\ntype=bar\nsource=speed\npicture=b.png\nat=0,0\n");
+        Check(!bar.ok && Says(bar, "max_value=300"), "skin parse: a speed bar needs the speed at its end");
+        const Parsed image = Parse(head + "[element.i]\ntype=image\n");
+        Check(!image.ok && Says(image, "picture=logo.png") && Says(image, "at=10,10"),
+              "skin parse: an image needs a picture and a place");
+        const Parsed faceNoAt = Parse(head + "[element.d]\ntype=dial\nsource=rpm\nface=f.png\nneedle=n.png\n"
+                                             "min_angle=0\nmax_angle=90\n");
+        Check(!faceNoAt.ok && Says(faceNoAt, "a place for its face"), "skin parse: a dial face needs its place");
+    }
+
+    // Values: numbers, points, switches, names.
+    {
+        const std::string head = "[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=rpm\nneedle=n.png\ncentre=1,1\n";
+        const Parsed text = Parse(head + "min_angle=0\nmax_angle=abc\n");
+        Check(!text.ok && Says(text, "skin.ini line 9: \"max_angle=abc\" is not a number. Write for example max_angle=135"),
+              "skin parse: a word where a number belongs names the line, the value and an example", "%s", Dump(text).c_str());
+        for (const char* bad : {"inf", "nan", "0x10", "1e999", "--5", "1,5", ""}) {
+            const Parsed p = Parse(head + "min_angle=0\nmax_angle=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: max_angle=%s is not accepted as a number", bad);
+            Check(!p.ok && Says(p, "is not a number"), name, "%s", Dump(p).c_str());
+        }
+        const Parsed point = Parse("[skin]\nsize=300x300\n[element.i]\ntype=image\npicture=a.png\nat=12\n");
+        Check(!point.ok && Says(point, "\"at=12\" is not two numbers"), "skin parse: a single number where a point belongs");
+        const Parsed same = Parse(head + "min_angle=45\nmax_angle=45\n");
+        Check(!same.ok && Says(same, "must differ"), "skin parse: equal angles are refused");
+        const Parsed range = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=1,1\n"
+                                   "min_angle=0\nmax_angle=90\nmin_value=300\nmax_value=300\n");
+        Check(!range.ok && Says(range, "minimum must be below the maximum"), "skin parse: an empty value range is refused");
+        const Parsed switchValue = Parse("[skin]\nsize=300x300\n[element.d]\ntype=digits\nsource=speed\natlas=a.png\n"
+                                         "cell=8x8\nat=0,0\nleading_zeros=yes\n");
+        Check(!switchValue.ok && Says(switchValue, "\"leading_zeros=yes\" is not 0 or 1"), "skin parse: a switch is 0 or 1");
+        const Parsed places = Parse("[skin]\nsize=300x300\n[element.d]\ntype=digits\nsource=speed\natlas=a.png\n"
+                                    "cell=8x8\nat=0,0\ndigits=9\n");
+        Check(!places.ok && Says(places, "from 1 to 6"), "skin parse: digits=9 is outside 1 to 6");
+        const Parsed unit = Parse(head + "min_angle=0\nmax_angle=90\nunit=knots\n");
+        Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown unit is refused");
+        const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=boost\nneedle=n.png\ncentre=1,1\n"
+                                    "min_angle=0\nmax_angle=90\n");
+        Check(!source.ok && Says(source, "\"source=boost\" is not something the game shows"),
+              "skin parse: a source the game does not show is refused");
+    }
+
+    // Picture names stay inside the skin's folder.
+    {
+        const std::string head = "[skin]\nsize=300x300\n[element.i]\ntype=image\nat=0,0\n";
+        for (const char* bad : {"..\\x.png", "../x.png", "C:\\x.png", "sub\\x.png", "x.jpg", "x", ".png", ".hidden.png", "a|b.png"}) {
+            const Parsed p = Parse(head + "picture=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: the picture name \"%s\" is refused", bad);
+            Check(!p.ok && Says(p, "is not a picture file name") && Says(p, "without any folder"), name, "%s", Dump(p).c_str());
+        }
+        const Parsed ok = Parse(head + "picture=\xE6\xB8\xAC\xE8\xA9\xA6.png\n");   // 測試.png
+        Check(ok.ok, "skin parse: a picture named in Chinese is fine", "%s", Dump(ok).c_str());
+    }
+
+    // Typos that do not stop the skin: said, but the skin loads.
+    {
+        const Parsed p = Parse("[skin]\nsize=300x300\ncolour=red\n[element.d]\ntype=dial\nsource=rpm\nneedle=n.png\n"
+                               "centre=1,1\nmin_angle=0\nmax_angel=90\nmax_angle=90\npicture=zz.png\n[extra]\nx=1\nstray\n");
+        Check(p.ok, "skin parse: unknown keys and sections do not stop a skin that is otherwise complete", "%s", Dump(p).c_str());
+        Check(Says(p, "\"colour\" is not a key of [skin]", 0) && Says(p, "\"max_angel\" is not used by a dial element", 0) &&
+                  Says(p, "\"picture\" is not used by a dial element", 0) && Says(p, "\"[extra]\" is not a section", 0) &&
+                  Says(p, "\"stray\" is not a key=value line", 0),
+              "skin parse: each typo is named as a note, with its place", "%s", Dump(p).c_str());
+        const Parsed unitRpm = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=rpm\nunit=mph\nneedle=n.png\n"
+                                     "centre=1,1\nmin_angle=0\nmax_angle=90\n");
+        Check(unitRpm.ok && Says(unitRpm, "unit only matters when the source is speed", 0),
+              "skin parse: a unit on an rpm dial is a note, not an error");
+    }
+
+    // Structure.
+    {
+        const Parsed twice = Parse("[skin]\nsize=100x100\n[element.A]\ntype=image\npicture=a.png\nat=0,0\n"
+                                   "[element.a]\ntype=image\npicture=b.png\nat=0,0\n");
+        Check(!twice.ok && Says(twice, "[element.a] appears twice"), "skin parse: two elements with one name (any letter case) are refused");
+        const Parsed second = Parse("[skin]\nsize=100x100\n[skin]\nsize=200x200\n");
+        Check(!second.ok && Says(second, "a second [skin] section"), "skin parse: a second [skin] is refused");
+        const Parsed open = Parse("[skin\nsize=100x100\n");
+        Check(!open.ok && Says(open, "no closing ]"), "skin parse: a heading without ] is refused");
+        const Parsed badId = Parse("[skin]\nsize=100x100\n[element.]\ntype=image\n[element.a b]\ntype=image\n");
+        Check(!badId.ok && Says(badId, "no usable name after element"), "skin parse: an element with no usable name is refused");
+        std::string many = "[skin]\nsize=100x100\n";
+        for (int i = 0; i < 65; ++i) {
+            char section[160];
+            snprintf(section, sizeof(section), "[element.e%d]\ntype=image\npicture=a.png\nat=0,0\n", i);
+            many += section;
+        }
+        const Parsed tooMany = Parse(many);
+        Check(!tooMany.ok && Says(tooMany, "more than 64 elements"), "skin parse: a 65th element is refused");
+        const Parsed big = Parse(std::string(70 * 1024, ';'));
+        Check(!big.ok && Says(big, "most a skin.ini may be"), "skin parse: a skin.ini over 64 KB is refused");
+        const Parsed before = Parse("size=100x100\n[skin]\nsize=100x100\n[element.i]\ntype=image\npicture=a.png\nat=0,0\n");
+        Check(before.ok && Says(before, "keys before the first [section] are ignored", 0),
+              "skin parse: a stray line before the first section is a note");
+        const Parsed longName = Parse("[skin]\nname=" + std::string(200, 'n') + "\nsize=100x100\n[element.i]\ntype=image\n"
+                                      "picture=a.png\nat=0,0\n");
+        Check(longName.ok && longName.def.name.size() == 60, "skin parse: a very long name is cut to 60 characters");
+    }
+
+    // Several mistakes at once are all reported, in file order.
+    {
+        const Parsed p = Parse("[skin]\nsize=nope\n[element.a]\ntype=gauge\n[element.b]\ntype=dial\nsource=gear\n");
+        int fatalCount = 0;
+        for (const SkinMessage& m : p.messages) fatalCount += m.fatal ? 1 : 0;
+        Check(!p.ok && fatalCount >= 3 && p.messages.size() >= 3 && p.messages[0].line == 2 && p.messages[1].line == 4,
+              "skin parse: every mistake is reported in one go, in the order of the file", "%d fatal\n%s", fatalCount,
+              Dump(p).c_str());
+    }
+}
+
+}  // namespace mtr

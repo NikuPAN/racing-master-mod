@@ -15,7 +15,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
   files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
-  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel and the demo drive.
+  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel, the demo drive and the skin format with its loader (`meters-skins.md`).
   **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
   meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
@@ -205,7 +205,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 51 hidden runs, 524 checks (2026-11-25), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 51 hidden runs, 603 checks (2026-11-25), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -402,7 +402,11 @@ names and the notes in `docs/agent-notes/local/` use those names.
   worker after the panel (`MetersStart`), `telemetry.h` is the reading type (`Reading`: speed, rpm fraction,
   gear, which fields are valid) and `Channel`, a lock-free one-writer channel (sequence counter around plain
   words; no lock, no allocation, safe for the frame thread), `demo_source` a made-up drive that is a pure
-  function of time (six gears, 40 s lap). Planned inside it: `readout` (reads the game's
+  function of time (six gears, 40 s lap), `skin.h` + `skin_parse.cpp` + `skin_load.cpp` the skin
+  format (a folder with `skin.ini` and PNGs; every mistake is reported with its line, in plain words;
+  fatal problems stop the skin, notes do not; strict limits on sizes and memory; picture names stay
+  inside the skin's folder; `docs/agent-notes/meters-skins.md`), `third_party/stb_image_impl.c` the PNG
+  decoder (PNG only, from memory). Planned inside it: `readout` (reads the game's
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
   the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).

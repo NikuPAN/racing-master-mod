@@ -1,0 +1,131 @@
+#pragma once
+
+// A meter skin: a folder with skin.ini and PNG pictures, made by a person with an image editor and a
+// text editor. This file is the data model and the loader's interface; skin_parse.cpp reads the
+// text, skin_load.cpp reads the folder and the pictures. Drawing a loaded skin is the renderer's job
+// (a later commit): nothing here touches Direct3D, so all of it is tested without a GPU.
+//
+// The format, by example (every key is explained in docs/agent-notes/meters-skins.md):
+//
+//   [skin]
+//   name=Night drive
+//   author=Someone
+//   size=420x300                 ; the area the skin fills, in pixels at 100 %
+//
+//   [element.speed_dial]
+//   type=dial                    ; image, dial, digits or bar
+//   source=speed                 ; speed, rpm or gear
+//   face=speed_face.png
+//   at=0,0                       ; top-left of the face
+//   needle=needle.png
+//   pivot=12,150                 ; where the needle turns, in the needle picture
+//   centre=150,150               ; where that point sits on the skin (default: the middle of the face)
+//   min_value=0
+//   max_value=300                ; km/h (or mph with unit=mph)
+//   min_angle=-135               ; degrees clockwise from straight up
+//   max_angle=135
+//
+// A skin only re-draws what the game already shows: the sources are the game's own speed, the
+// game's tachometer fraction and the game's gear, and nothing else.
+//
+// Messages are for the person who made the skin: they name the line, the key and an example. A
+// message that is "fatal" stops the skin from loading; a warning (a key that is not used, a picture
+// that sticks out of the skin's area) lets it load.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace meters {
+
+constexpr int kMaxElements = 64;
+constexpr int kMaxPictureSide = 4096;                // pixels, either way
+constexpr size_t kMaxSkinIniBytes = 64 * 1024;
+constexpr size_t kMaxPictureFileBytes = 16u * 1024 * 1024;
+constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures together, as 8-bit RGBA
+
+enum class ElementType { Image, Dial, Digits, Bar };
+enum class Source { None, Speed, Rpm, Gear };
+enum class SpeedUnit { Kph, Mph };
+
+struct SkinElement {
+    std::string id;                       // from [element.<id>]
+    int line = 0;                         // the section's line in skin.ini (for messages)
+    ElementType type = ElementType::Image;
+    Source source = Source::None;         // dial, digits, bar
+    SpeedUnit unit = SpeedUnit::Kph;      // when the source is speed
+    float x = 0.0f, y = 0.0f;             // `at`: top-left on the skin (image, bar, digits, a dial's face)
+    bool hasAt = false;
+
+    // Pictures by file name (plain names inside the skin's folder), and by index into
+    // LoadedSkin::pictures once loaded (-1 = none).
+    std::string picture;                  // image, bar; the dial's face; the digits' atlas
+    int pictureIndex = -1;
+    std::string needle;                   // dial
+    int needleIndex = -1;
+
+    // Dial.
+    float pivotX = 0.0f, pivotY = 0.0f;   // in the needle picture (default: its middle)
+    bool hasPivot = false;
+    float centreX = 0.0f, centreY = 0.0f; // on the skin (default: the middle of the face)
+    bool hasCentre = false;
+    float minAngle = 0.0f, maxAngle = 0.0f;   // degrees clockwise from straight up
+
+    // Dial and bar: the value range the needle or the fill covers (km/h or mph for speed, 0 to 1 for
+    // the tachometer's fraction).
+    float minValue = 0.0f, maxValue = 1.0f;
+
+    // Digits: a row of equal cells, 0 to 9 (and N, R for gear), `digits` of them shown right-aligned.
+    int cellWidth = 0, cellHeight = 0;
+    int digits = 0;
+    bool leadingZeros = false;
+    float spacing = 0.0f;                 // extra pixels between two digits
+
+    // Bar: grows to the right, or upwards.
+    bool vertical = false;
+};
+
+struct SkinDef {
+    std::string name;
+    std::string author;
+    int width = 0, height = 0;            // the skin's area in pixels at 100 %
+    std::vector<SkinElement> elements;
+};
+
+struct SkinMessage {
+    int line = 0;                         // 0 = about the file or the folder as a whole
+    bool fatal = true;
+    std::string text;                     // already complete, e.g. `line 12: "max_angle=abc" is not ...`
+};
+
+// Reads skin.ini's text (UTF-8, with or without a byte order mark, any line ending). `folderName`
+// is the skin's name when [skin] has none. True when the skin may load (no fatal message); the
+// messages (warnings too) are appended to *messages. *out is only meaningful when true.
+bool ParseSkinText(const char* text, size_t size, const std::string& folderName, SkinDef* out,
+                   std::vector<SkinMessage>* messages);
+
+struct Picture {
+    std::string file;
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;            // width * height * 4, straight (not premultiplied) alpha
+};
+
+struct LoadedSkin {
+    SkinDef def;
+    std::vector<Picture> pictures;
+};
+
+// Reads <folder>\skin.ini and every picture it names, checks the two against each other (a needle's
+// pivot inside its picture, an atlas that is a whole number of cells wide, sizes and memory within
+// the limits above) and fills in the defaults a drawing needs. True when the skin may be drawn.
+// Worker or loader thread only: it reads files and allocates.
+bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<SkinMessage>* messages);
+
+// The names of the folders under `root` that hold a skin.ini, sorted. Empty when the root is missing.
+std::vector<std::wstring> ListSkinFolders(const std::wstring& root);
+
+// The text of the messages, one per line, for the log and the settings window.
+std::string JoinMessages(const std::vector<SkinMessage>& messages);
+
+}  // namespace meters

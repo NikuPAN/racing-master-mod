@@ -49,5 +49,7 @@ int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
     mtr::TestTelemetry();
     mtr::TestDemo();
+    mtr::TestSkinParse();
+    mtr::TestSkinLoad();
     return mtr::Summary() == 0 ? 0 : 1;
 }
