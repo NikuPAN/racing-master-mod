@@ -77,11 +77,26 @@ PNG only, decoded with stb_image from memory (`src/meters/third_party/stb_image_
 domain, pinned in `fetch-deps.ps1`). Pixels come back as 8-bit RGBA with **straight alpha** (not
 multiplied in). Pictures are looked at by file name, once each, even when several elements use them.
 
-## Where skins live (not built yet)
+## Drawing (src/meters/skin_draw.cpp)
+
+- A **needle picture points straight up** at angle 0; it turns clockwise about its pivot, which sits on the dial's `centre`.
+  The angle runs from `min_angle` at `min_value` to `max_angle` at `max_value`, and stays at the ends beyond them.
+- **Digits** are the speed rounded to a whole number (in the element's `unit`), right-aligned in `digits` places; a place
+  in front of the number is left blank unless `leading_zeros=1`; a speed too big for the places shows the largest
+  number they can. The gear shows its number, cell 10 (N) for 0 and cell 11 (R) for -1, in the last place only.
+- A **bar** shows the *clipped* part of its picture, not a squashed one: growing right it reveals the left part, growing
+  up it reveals the bottom part (so a strip at the bar's start stays the same size as the bar fills).
+- Everything is drawn behind the music panel, never clickable (a click on a skin goes to the game), at
+  `scale` percent, in the `corner` with `margin` pixels to the screen edges it touches.
+- An element whose source has no reading is skipped; with no reading at all (the game's meter is not on screen, or
+  `demo=0` while the screen reader is not built) nothing is drawn and no ImGui frame is made for it.
+- Pictures are plain RGBA textures with no mip maps: a skin shown much smaller than its design size can look rough.
+
+## Where skins live
 
 `%LOCALAPPDATA%\RacingMasterMod\skins\<name>\skin.ini` and the pictures; `ListSkinFolders` lists the
-folders that hold a `skin.ini`. The two sample skins and how they get there (written out on first
-start, like the music folder) are decided with the drawing.
+folders that hold a `skin.ini`; `[meters] skin=<name>` chooses one (`demo=1` to see it move, until the screen reader
+exists). Sample skins and how they reach the player are not decided yet.
 
 **Why:** skin makers are not programmers; a skin that silently draws wrong is worse than one that
 refuses with the line number. The limits keep a bad or hostile skin from using the game's memory.

@@ -21,6 +21,9 @@ void TestDemo();
 void TestSkinParse();
 void TestSkinLoad();
 
+// meterstest_fixture.cpp: writes the pixel test skin (test_skin.h) or a broken one into `folder`. 0 = written.
+int WriteTestSkin(const std::wstring& folder, bool bad);
+
 // ---- helpers (meterstest_png.cpp) ----
 // A PNG file of `rgba` (width * height * 4 bytes, straight alpha), written with stored (uncompressed)
 // deflate blocks: no encoder library needed, and any PNG reader can open it.

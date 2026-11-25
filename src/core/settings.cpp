@@ -70,6 +70,25 @@ char* Trim(char* text) {
 
 enum class Section { Mod, Panel, Keys, Music, Debug, Meters, Other };
 
+// The six places a panel or a skin can sit, in UiCorner order. "bottom-center" and "top-center" are
+// accepted too.
+bool ParseCorner(const char* value, unsigned* out) {
+    static const char* const kCorners[UiCornerCount] = {"top-left",     "top-right",     "bottom-left",
+                                                        "bottom-right", "bottom-centre", "top-centre"};
+    int index = MatchWord(value, kCorners, UiCornerCount);
+    if (index < 0 && _stricmp(value, "bottom-center") == 0) {
+        index = UiCornerBottomCentre;
+    }
+    if (index < 0 && _stricmp(value, "top-center") == 0) {
+        index = UiCornerTopCentre;
+    }
+    if (index < 0) {
+        return false;
+    }
+    *out = static_cast<unsigned>(index);
+    return true;
+}
+
 // [meters]: the speedometer and tachometer skins (src/meters).
 void ApplyMetersKey(const char* key, const char* value, const char* path8, MeterSettings* meters) {
     static const char* const kModes[] = {"off", "on"};
@@ -79,6 +98,52 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
             meters->enabled = index == 1;
         } else {
             Log("settings: \"mode=%s\" under [meters] is not off or on (in %s); the meters stay off", value, path8);
+        }
+    } else if (_stricmp(key, "skin") == 0) {
+        // The name of a folder under skins\: plain, so a settings file can never point the meters at
+        // another place on the disk.
+        bool plain = *value != '\0' && strlen(value) < sizeof(meters->skin) && value[0] != '.';
+        for (const char* p = value; plain && *p; ++p) {
+            if (*p == '\\' || *p == '/' || *p == ':' || *p == '*' || *p == '?' || *p == '"' || *p == '<' || *p == '>' ||
+                *p == '|' || static_cast<unsigned char>(*p) < 32) {
+                plain = false;
+            }
+        }
+        if (plain) {
+            strcpy_s(meters->skin, sizeof(meters->skin), value);
+        } else {
+            Log("settings: \"skin=%s\" under [meters] is not the name of a skin folder (in %s); write only the folder's "
+                "name, for example skin=night-drive. No skin is chosen.",
+                value, path8);
+        }
+    } else if (_stricmp(key, "demo") == 0) {
+        if (!ParseSwitch(value, &meters->demo)) {
+            Log("settings: \"demo=%s\" under [meters] is not 0 or 1 (in %s); the demo drive stays off", value, path8);
+        }
+    } else if (_stricmp(key, "corner") == 0) {
+        unsigned corner = 0;
+        if (ParseCorner(value, &corner)) {
+            meters->corner = corner;
+        } else {
+            Log("settings: \"corner=%s\" under [meters] is not top-left, top-centre, top-right, bottom-left, "
+                "bottom-centre or bottom-right (in %s); using bottom-left",
+                value, path8);
+        }
+    } else if (_stricmp(key, "scale") == 0) {
+        unsigned percent = 0;
+        if (ParseNumber(value, &percent) && percent >= 25 && percent <= 400) {
+            meters->scalePercent = percent;
+        } else {
+            Log("settings: \"scale=%s\" under [meters] is not a percentage from 25 to 400 (in %s); using 100", value,
+                path8);
+        }
+    } else if (_stricmp(key, "margin") == 0) {
+        unsigned pixels = 0;
+        if (ParseNumber(value, &pixels) && pixels <= 500) {
+            meters->margin = pixels;
+        } else {
+            Log("settings: \"margin=%s\" under [meters] is not a number of pixels from 0 to 500 (in %s); using 24", value,
+                path8);
         }
     } else {
         Log("settings: unknown key \"%s\" under [meters] is ignored (in %s)", key, path8);
@@ -101,9 +166,6 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
 void ApplyPanelKey(const char* key, const char* value, const char* path8, UiSettings* ui) {
     static const char* const kLanguages[] = {"auto", "en", "zh-TW"};
     static const char* const kSizes[] = {"small", "medium", "large"};
-    // In UiCorner order. "bottom-center" and "top-center" are accepted too.
-    static const char* const kCorners[UiCornerCount] = {"top-left",     "top-right",     "bottom-left",
-                                                        "bottom-right", "bottom-centre", "top-centre"};
     static const char* const kModes[] = {"off", "on", "keys"};
     static const unsigned kModeValues[] = {UiModeOff, UiModeOn, UiModeKeys};
     static const char* const kSources[] = {"my_files", "other_app"};
@@ -147,15 +209,9 @@ void ApplyPanelKey(const char* key, const char* value, const char* path8, UiSett
                 value, path8);
         }
     } else if (_stricmp(key, "corner") == 0) {
-        int index = MatchWord(value, kCorners, UiCornerCount);
-        if (index < 0 && _stricmp(value, "bottom-center") == 0) {
-            index = UiCornerBottomCentre;
-        }
-        if (index < 0 && _stricmp(value, "top-center") == 0) {
-            index = UiCornerTopCentre;
-        }
-        if (index >= 0) {
-            ui->corner = static_cast<unsigned>(index);
+        unsigned corner = 0;
+        if (ParseCorner(value, &corner)) {
+            ui->corner = corner;
         } else {
             Log("settings: \"corner=%s\" is not top-left, top-centre, top-right, bottom-left, bottom-centre or "
                 "bottom-right (in %s); using bottom-centre",

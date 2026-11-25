@@ -74,6 +74,31 @@ unsigned g_consecutiveFailures = 0;
 UINT g_failedWidth = 0, g_failedHeight = 0;
 bool g_failureLogged = false;
 
+// Other mods that draw through this frame (OverlayClient). Added by the worker before the frame hook
+// exists, read by the frame thread after it: no lock. Plain data, constant-initialised.
+constexpr int kMaxClients = 4;
+OverlayClient g_clients[kMaxClients] = {};
+int g_clientCount = 0;
+
+void ClientsDeviceChanged(ID3D11Device* device) {
+    for (int i = 0; i < g_clientCount; ++i) {
+        if (g_clients[i].deviceChanged) g_clients[i].deviceChanged(device);
+    }
+}
+
+bool ClientsWantFrame(ULONGLONG now) {
+    for (int i = 0; i < g_clientCount; ++i) {
+        if (g_clients[i].wantsFrame && g_clients[i].wantsFrame(now)) return true;
+    }
+    return false;
+}
+
+void ClientsDraw(float displayWidth, float displayHeight) {
+    for (int i = 0; i < g_clientCount; ++i) {
+        if (g_clients[i].draw) g_clients[i].draw(displayWidth, displayHeight);
+    }
+}
+
 // NVIDIA Smooth Motion (PanelSmoothMotionSeen): set by the worker, read by the frame thread.
 std::atomic<bool> g_smoothMotion{false};
 bool g_turnsLogged = false;    // frame thread
@@ -251,6 +276,7 @@ bool InitOnFrameThread(IDXGISwapChain* swapChain, FrameRefs& refs) {
         ImGui::DestroyContext();
         return false;
     }
+    ClientsDeviceChanged(refs.device);
     QueryPerformanceFrequency(&g_frequency);
     QueryPerformanceCounter(&g_lastFrameTime);
 
@@ -548,12 +574,14 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     if (refs.device != g_device) {
         // The game created a new device: the panel's device objects move to it.
         Log("panel: the game changed its Direct3D device; the panel follows it");
+        ClientsDeviceChanged(nullptr);   // what the clients made on the old device goes first
         ReleaseDeviceObjects();
         if (!CreateDeviceObjects(refs.device)) {
             g_init = InitState::Unavailable;
             Shared().enabled.store(false);
             return false;
         }
+        ClientsDeviceChanged(refs.device);
     }
     hr = swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&refs.backBuffer));
     if (FAILED(hr)) {
@@ -631,6 +659,7 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     }
     info.exclusiveFullscreen = g_exclusiveFullscreen;
     BuildPanel(info, panelOpen);
+    ClientsDraw(io.DisplaySize.x, io.DisplaySize.y);
     ImGui::Render();
 
     RECT client = {};
@@ -830,7 +859,7 @@ bool PanelOnFrame(IDXGISwapChain* swapChain, UINT presentFlags, FrameRefs& refs)
     }
 
     const ULONGLONG now = GetTickCount64();
-    if (!PanelWantsFrame(open, now)) {
+    if (!PanelWantsFrame(open, now) && !ClientsWantFrame(now)) {
         if (g_wasDrawing) {
             ClearRects();
             g_wasDrawing = false;
@@ -884,4 +913,13 @@ void PanelSmoothMotionSeen() {
 
 bool PanelSwitchedOff() {
     return g_dead.load(std::memory_order_relaxed) || WindowProcedureFaulted();
+}
+
+bool OverlayAddClient(const OverlayClient& client) {
+    if (g_clientCount >= kMaxClients) {
+        return false;
+    }
+    g_clients[g_clientCount] = client;
+    ++g_clientCount;   // after the entry is in: a reader that sees the new count sees the entry
+    return true;
 }

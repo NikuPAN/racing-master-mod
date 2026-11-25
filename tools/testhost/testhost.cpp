@@ -37,9 +37,13 @@
 #include <wincodec.h>
 
 #include "fake_layer.h"
+#include "meters/test_skin.h"
+#include "meters/demo_source.h"
 #include "music/fake_player.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -2403,6 +2407,186 @@ void ScriptLayer(Host& host) {
           WaitForModLog(host, "the game's own frames reach the mod through another program's layer", 3000));
 }
 
+// ---- the meters (runs 49-52) ---------------------------------------------------------------------------------
+//
+// The pixel test skin (tools\testhost\meters\test_skin.h) is drawn by the mod through the panel's frame
+// from the demo drive frozen at RACING_MASTER_MOD_TEST_DEMO_TIME. The host reads the finished frame
+// back and checks what the skin must look like for exactly those numbers: the needle's direction, how far
+// the bars are filled, which digits (as colours) stand in which places, where the skin sits and how big it is.
+
+struct Rgb8 {
+    int r = 0, g = 0, b = 0;
+};
+
+// The frame as the game would show it, after the mod drew on it (the host's read-back rule).
+bool ReadScreen(Host& host, int* width, int* height, std::vector<Rgb8>* pixels) {
+    PanelFrame(host, 0);
+    PanelFrame(host, DXGI_PRESENT_DO_NOT_SEQUENCE);
+    ID3D11Texture2D* buffer = nullptr;
+    if (FAILED(host.chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&buffer)))) return false;
+    D3D11_TEXTURE2D_DESC desc = {};
+    buffer->GetDesc(&desc);
+    const std::vector<uint32_t> raw = ReadTexture(host, buffer);
+    buffer->Release();
+    if (raw.empty()) return false;
+    *width = static_cast<int>(desc.Width);
+    *height = static_cast<int>(desc.Height);
+    pixels->assign(raw.size(), Rgb8());
+    const bool r10 = desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM;
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const uint32_t v = raw[i];
+        Rgb8& p = (*pixels)[i];
+        if (r10) {
+            p.r = static_cast<int>(((v & 1023) * 255 + 511) / 1023);
+            p.g = static_cast<int>((((v >> 10) & 1023) * 255 + 511) / 1023);
+            p.b = static_cast<int>((((v >> 20) & 1023) * 255 + 511) / 1023);
+        } else {
+            p.b = static_cast<int>(v & 255);
+            p.g = static_cast<int>((v >> 8) & 255);
+            p.r = static_cast<int>((v >> 16) & 255);
+        }
+    }
+    return true;
+}
+
+bool Near(const Rgb8& p, int r, int g, int b, int tolerance = 3) {
+    return std::abs(p.r - r) <= tolerance && std::abs(p.g - g) <= tolerance && std::abs(p.b - b) <= tolerance;
+}
+
+std::string EnvText(const char* name, const char* fallback) {
+    char text[64] = "";
+    const DWORD n = GetEnvironmentVariableA(name, text, sizeof(text));
+    return n > 0 && n < sizeof(text) ? std::string(text) : std::string(fallback);
+}
+
+void ScriptMeters(Host& host) {
+    const std::string expect = EnvText("RACING_MASTER_MOD_TEST_METERS_EXPECT", "good");
+    const double demoTime = atof(EnvText("RACING_MASTER_MOD_TEST_DEMO_TIME", "20").c_str());
+    const double scale = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_SCALE", "100").c_str()) / 100.0;
+    const std::string corner = EnvText("RACING_MASTER_MOD_TEST_METERS_CORNER", "top-left");
+    const double margin = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_MARGIN", "0").c_str());
+
+    int width = 0, height = 0;
+    std::vector<Rgb8> screen;
+    if (expect != "good") {
+        // Nothing may be drawn at all: every pixel is the host's own background.
+        Pump(host, 60);
+        const bool read = ReadScreen(host, &width, &height, &screen);
+        long long different = -1;
+        if (read) {
+            different = 0;
+            for (const Rgb8& p : screen) {
+                if (!Near(p, screen[0].r, screen[0].g, screen[0].b, 2)) ++different;
+            }
+        }
+        printf("  pixels that are not the host's background: %lld\n", different);
+        Check("Z0 nothing of the meters is drawn (every pixel is the game's own background)", read && different == 0);
+        return;
+    }
+
+    // The skin's place on the screen, and where a point of the skin lands.
+    const double w = testskin::kWidth * scale, h = testskin::kHeight * scale;
+    const meters::Reading reading = meters::DemoReading(demoTime);
+    double originX = margin, originY = margin;
+    bool ready = false;
+    for (int attempt = 0; attempt < 400 && !ready; ++attempt) {
+        if (!ReadScreen(host, &width, &height, &screen)) continue;
+        const bool right = corner.find("right") != std::string::npos;
+        originX = right ? width - margin - w : margin;
+        originY = corner.find("bottom") != std::string::npos ? height - margin - h : margin;
+        const int px = static_cast<int>(originX + (testskin::kWidth - 10) * scale);
+        const int py = static_cast<int>(originY + (testskin::kHeight - 10) * scale);
+        ready = px >= 0 && py >= 0 && px < width && py < height &&
+                Near(screen[static_cast<size_t>(py) * width + px], testskin::kBgR, testskin::kBgG, testskin::kBgB);
+        if (!ready) Pump(host, 2);
+    }
+    Check("Z0 the skin appears on the frame within a few seconds of the panel being ready", ready);
+    if (!ready) return;
+    auto pixel = [&](double x, double y) {
+        const int px = static_cast<int>(std::lround(originX + x * scale));
+        const int py = static_cast<int>(std::lround(originY + y * scale));
+        if (px < 0 || py < 0 || px >= width || py >= height) return Rgb8{-100, -100, -100};
+        return screen[static_cast<size_t>(py) * width + px];
+    };
+    printf("  skin at %.0f,%.0f, scale %.2f; demo %.1f s: speed %.2f km/h, rpm %.3f, gear %d\n", originX, originY, scale,
+           demoTime, static_cast<double>(reading.speedKph), static_cast<double>(reading.rpmFraction), reading.gear);
+
+    using namespace testskin;
+    Check("Z1 the skin's own background fills its area and the face sits on it",
+          Near(pixel(390, 290), kBgR, kBgG, kBgB) && Near(pixel(6, 196), kFaceR, kFaceG, kFaceB) &&
+              Near(pixel(300, 150), kBgR, kBgG, kBgB));
+    // Beside the skin the frame is untouched: the host's grey. Sampled on the right and, when there is room, to the left.
+    const Rgb8 grey{115, 115, 115};   // kPanelClearColour (0.45) as the 8-bit value the frame holds
+    // A point beyond the screen's edge reads as -100: nothing to check there.
+    auto greyOrOffScreen = [&](double x, double y) {
+        const Rgb8 p = pixel(x, y);
+        return p.r == -100 || Near(p, grey.r, grey.g, grey.b, 4);
+    };
+    const bool outside = greyOrOffScreen(kWidth + 6, 20) && greyOrOffScreen(-6, 20) && greyOrOffScreen(20, -6) &&
+                         greyOrOffScreen(20, kHeight + 6) && greyOrOffScreen(kWidth + 6, kHeight + 6);
+    Check("Z2 nothing is drawn beside the skin's area", outside);
+
+    // The needle points along the angle the demo's speed asks for, from the centre, and not the other way.
+    const double speedShare = std::min(1.0, static_cast<double>(reading.speedKph) / kMaxSpeed);
+    const double angle = (kMinAngle + (kMaxAngle - kMinAngle) * speedShare) * 3.14159265358979 / 180.0;
+    const double dx = std::sin(angle), dy = -std::cos(angle);
+    bool along = true, opposite = true, beside = true;
+    for (int r : {20, 40, 60, 80}) {
+        along = along && Near(pixel(kCentreX + dx * r, kCentreY + dy * r), kNeedleR, kNeedleG, kNeedleB);
+        opposite = opposite && Near(pixel(kCentreX - dx * r, kCentreY - dy * r), kFaceR, kFaceG, kFaceB);
+        beside = beside && Near(pixel(kCentreX + dx * r - dy * 12, kCentreY + dy * r + dx * 12), kFaceR, kFaceG, kFaceB);
+    }
+    const bool endsAt90 = !Near(pixel(kCentreX + dx * 96, kCentreY + dy * 96), kNeedleR, kNeedleG, kNeedleB);
+    printf("  needle angle %.1f degrees from straight up, clockwise\n", angle * 180.0 / 3.14159265358979);
+    Check("Z3 the needle lies along the angle the speed asks for (clockwise from straight up)", along);
+    Check("Z4 nothing of the needle is on the opposite side, beside it, or past its length", opposite && beside && endsAt90);
+
+    // The bars: how far they are filled.
+    const int tachoEdge = static_cast<int>(kTachoWidth * reading.rpmFraction);
+    // The strip at the left (10 px) shows when the picture is clipped, not squashed; the right part of the picture
+    // (not the left) is what shows next to it.
+    const bool tacho = Near(pixel(tachoEdge - 6, kTachoY + 10), kTachoR, kTachoG, kTachoB) &&
+                       Near(pixel(tachoEdge + 6, kTachoY + 10), kBgR, kBgG, kBgB) &&
+                       Near(pixel(5, kTachoY + 10), kTachoStripR, kTachoStripG, kTachoStripB) &&
+                       Near(pixel(15, kTachoY + 10), kTachoR, kTachoG, kTachoB);
+    printf("  rpm bar edge at %d\n", tachoEdge);
+    Check("Z5 the rpm bar is filled from the left as far as the rpm says", tacho);
+    const int vTop = kVBarY + kVBarHeight - static_cast<int>(kVBarHeight * speedShare);
+    // A near-empty bar (a few pixels) is checked only for what it must not show: yellow ten pixels above the bottom.
+    const bool vbar = speedShare < 0.1 ? Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 12), kBgR, kBgG, kBgB)
+                                       : Near(pixel(kVBarX + 10, vTop + 6), kVBarR, kVBarG, kVBarB) &&
+                                             Near(pixel(kVBarX + 10, vTop - 6), kBgR, kBgG, kBgB) &&
+                                             Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 4), kVBarStripR, kVBarStripG, kVBarStripB) &&
+                                             Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 15), kVBarR, kVBarG, kVBarB);
+    printf("  speed bar top at %d\n", vTop);
+    Check("Z6 the speed bar is filled from the bottom as far as the speed says", vbar);
+
+    // Digits: each place is a colour; a leading zero place is blank (the skin's background).
+    const int number = static_cast<int>(std::lround(reading.speedKph));
+    bool digits = true;
+    int power = 1;
+    for (int place = 0; place < 3; ++place) {
+        const double x = kSpeedX + (2 - place) * (kCellWidth + kCellSpacing) + kCellWidth / 2.0;
+        const double y = kSpeedY + kCellHeight / 2.0;
+        const bool leading = place > 0 && number < power;
+        int r, g, b;
+        if (leading) {
+            r = kBgR; g = kBgG; b = kBgB;
+        } else {
+            DigitColour((number / power) % 10, &r, &g, &b);
+        }
+        digits = digits && Near(pixel(x, y), r, g, b);
+        power *= 10;
+    }
+    printf("  speed shown as %d\n", number);
+    Check("Z7 the speed digits show the speed, right-aligned, with blank places in front", digits);
+    int gr, gg, gb;
+    DigitColour(reading.gear > 0 ? reading.gear : 10, &gr, &gg, &gb);
+    printf("  gear shown as %d\n", reading.gear);
+    Check("Z8 the gear digit shows the gear (N when it is 0)",
+          Near(pixel(kGearX + kCellWidth / 2.0, kGearY + kCellHeight / 2.0), gr, gg, gb));
+}
+
 void RunPanel(Host& host, const char* outputFolder, int seconds, const char* script, const char* name) {
     // The mod notes every swap chain made after its start (the game makes its own seconds after
     // the mod has loaded). The host is quicker than a game, so it waits for the mod to say so.
@@ -2436,6 +2620,7 @@ void RunPanel(Host& host, const char* outputFolder, int seconds, const char* scr
         else if (what == "panel-off") ScriptPanelOff(host);
         else if (what == "concurrent") ScriptConcurrent(host);
         else if (what == "layer") ScriptLayer(host);
+        else if (what == "meters") ScriptMeters(host);
         else Check("known panel script", false);
     }
     printf("  game pipeline state checked after %d presents, %d differed\n", g_stateChecks, g_stateFailures);

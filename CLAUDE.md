@@ -15,7 +15,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
   files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
-  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel, the demo drive and the skin format with its loader (`meters-skins.md`).
+  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel, the demo drive, the skin format with its loader
+  (`meters-skins.md`) and **skins drawn through the panel's ImGui frame** from the demo drive (`demo=1`), checked pixel by
+  pixel in the test host (runs 49-52). Not built: the screen reader (so with `demo=0` nothing is drawn and the log says
+  why), the settings row, sample skins, hot reload.
   **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
   meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
@@ -205,7 +208,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 51 hidden runs, 603 checks (2026-11-25), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 55 hidden runs, 626 checks (2026-11-25), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -313,6 +316,13 @@ present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-pr
 [meters]
 mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
                      ; they stay off, with one log line saying why, when [panel] mode=off.
+skin=                ; the name of a folder under %LOCALAPPDATA%\RacingMasterMod\skins (plain name, no path; a bad one
+                     ; is refused with a reason). Empty: none chosen, the log says how to choose one.
+demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the game's own
+                     ; meter, which this build cannot read yet. For skin makers; the log says it is on.
+corner=bottom-left   ; the same six places as [panel] corner
+scale=100            ; 25 to 400: the skin's size in percent of its design size
+margin=24            ; 0 to 500 pixels from the screen edges the place touches
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)
@@ -406,7 +416,11 @@ names and the notes in `docs/agent-notes/local/` use those names.
   format (a folder with `skin.ini` and PNGs; every mistake is reported with its line, in plain words;
   fatal problems stop the skin, notes do not; strict limits on sizes and memory; picture names stay
   inside the skin's folder; `docs/agent-notes/meters-skins.md`), `third_party/stb_image_impl.c` the PNG
-  decoder (PNG only, from memory). Planned inside it: `readout` (reads the game's
+  decoder (PNG only, from memory), `skin_draw.cpp` the drawing: it registers with the panel's frame as an
+  `OverlayClient` (`src/music/panel/overlay.h`: device changed, wants a frame, draw), uploads each picture to the GPU
+  once per skin and device on the frame thread, and draws dials (a needle turned about its pivot), digit atlases and
+  bars with ImGui's background draw list (behind the panel, never clickable). A skin shows only while there is a
+  reading (the demo, later the screen reader): no reading, no ImGui frame, no cost. Planned inside it: `readout` (reads the game's
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
   the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
@@ -443,6 +457,12 @@ call it again while still using a reference from an earlier call.
 
 Details and the reasons: `docs/agent-notes/integration.md`.
 
+- **Other mods draw through the panel's frame** (2026-11-25): `OverlayClient` in `overlay.h` is the seam. The overlay calls
+  `ClientsDeviceChanged` (at start-up and whenever the game changes its Direct3D device, null first so a client lets go),
+  `ClientsWantFrame` (every present, in the "does the panel need a frame" decision) and `ClientsDraw` (after the panel's
+  widgets, before `ImGui::Render`). Clients are added by the worker before the frame hook (`MetersStart`) and never
+  removed (4 at most). A client draws only with the background draw list, holds no back buffer, and follows the frame
+  rules; a fault in it is the frame guard's fault. Moving the overlay out of `src/music/panel` stays deferred.
 - `ModThread`: identity line, settings, stage checks, `InstallCreationWatch` (before the game has
   its window, so the game's own swap chain is seen as it is made), wait for the game window, `PanelStart`
   (hotkeys, shader compiler, delay-load resolution, settings writer), then `StartMusicParts`:
@@ -578,7 +598,10 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `_TEST_FAKE_PLAYER_ID` (the fake player's app id, new for every run; see the media gotcha below),
   `_TEST_EXIT_AFTER_CLOSE=1` (the host ends its process straight after closing its window),
   `_TEST_HIDE_TEST_PLAYERS=1` (the remote hides the fake players as it does in the game, run 22b),
-  `_TEST_LAYER=1` (the host puts its stand-in layer into DXGI's factory table) with
+  `_TEST_DEMO_TIME=<seconds>` (freezes the meters' demo drive at that moment), `_TEST_METERS_SCALE`, `_TEST_METERS_CORNER`,
+  `_TEST_METERS_MARGIN`, `_TEST_METERS_EXPECT=good|nothing` (what the host's `meters` script expects; the host reads them
+  too, to know where the skin must be),
+`_TEST_LAYER=1` (the host puts its stand-in layer into DXGI's factory table) with
   `_TEST_CREATION_GATE=<event name>` (the mod waits up to 10 s for that event before its creation
   watch, so the stand-in is in place first; the host sets it),
   `_TEST_PROBE_SECONDS` (the present probe's block interval) and `_TEST_SMOOTH_MOTION_DLL` (the

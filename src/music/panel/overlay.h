@@ -35,6 +35,29 @@ bool PanelOnFrame(IDXGISwapChain* swapChain, UINT presentFlags, FrameRefs& refs)
 // (the owner's game run of 2026-11-18), and the context is not safe from two threads at once.
 void PanelSmoothMotionSeen();
 
+// ---- other mods drawing through the panel's frame ---------------------------------------------------
+//
+// The meters (src/meters) draw their skins in the same Dear ImGui frame as the panel, behind its
+// windows: one device state swap, one render, one place that knows about Smooth Motion, faults and
+// the game's device changing. A client is three plain functions; none may keep a reference to the
+// back buffer, and all run on the frame thread inside the fault guard, under the frame rules (no
+// waiting, no file work, no logging beyond a one-off line).
+//
+// Clients are added by the worker thread before the frame hook exists and never removed.
+struct ID3D11Device;
+struct OverlayClient {
+    // The panel's Direct3D device is new, has changed, or is gone (null): create or release what
+    // was made on the device. Called on the frame thread, before the frame that uses it.
+    void (*deviceChanged)(ID3D11Device* device);
+    // True when this present has something of the client's to draw even though the panel is closed.
+    // Called every present, so it must be a few loads.
+    bool (*wantsFrame)(unsigned long long nowMs);
+    // Inside the ImGui frame, after the panel's own widgets were added: draw with ImGui's background
+    // draw list (behind the panel's windows, and never clickable). The size is the back buffer's.
+    void (*draw)(float displayWidth, float displayHeight);
+};
+bool OverlayAddClient(const OverlayClient& client);   // false when the table (4 clients) is full
+
 // From the fault handler, after the game's pipeline state was put back, and from PanelOnFrame
 // after an ImGui assertion or a fault in the window procedure. Sets atomics only: no ImGui, no
 // Direct3D, no allocation.

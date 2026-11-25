@@ -9,6 +9,9 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+
+#include <windows.h>
 
 namespace mtr {
 
@@ -45,8 +48,17 @@ int Summary() {
 
 }  // namespace mtr
 
-int main() {
+int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc >= 3 && strcmp(argv[1], "--write-test-skin") == 0) {
+        // Fixture mode for the host runs of the suite: write a skin and stop.
+        wchar_t folder[MAX_PATH];
+        MultiByteToWideChar(CP_ACP, 0, argv[2], -1, folder, MAX_PATH);
+        const bool bad = argc >= 4 && strcmp(argv[3], "bad") == 0;
+        const int result = mtr::WriteTestSkin(folder, bad);
+        printf("test skin (%s) %s\n", bad ? "bad" : "good", result == 0 ? "written" : "NOT written");
+        return result;
+    }
     mtr::TestTelemetry();
     mtr::TestDemo();
     mtr::TestSkinParse();

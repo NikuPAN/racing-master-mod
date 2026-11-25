@@ -260,15 +260,17 @@ $musicSources = @(
     'src\music\engine\text.cpp',
     'src\music\engine\picker.cpp'
 )
-# The meters mod (src\meters): custom speedometer and tachometer skins.
-$meterSources = @(
-    'src\meters\meters.cpp',
+# The meters mod (src\meters): custom speedometer and tachometer skins. The pure logic (the demo drive,
+# the skin format and its loader, with stb_image) is built here and also linked into meterstest.exe; the
+# drawing glue (meters.cpp, skin_draw.cpp: Direct3D and Dear ImGui) is built after the panel's include
+# folders are known, and goes into the DLL only.
+$meterLogicSources = @(
     'src\meters\demo_source.cpp',
     'src\meters\skin_parse.cpp',
     'src\meters\skin_load.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
-$meterObjects = @(Build-Objects $meterSources @("/I$stbImageDir")) + @($stbImageObject)
+$meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)
 $musicObjects = @(Build-Objects $musicSources $musicIncludes)
 
 # The music panel and Dear ImGui. Same flags as the rest of the mod (so the standard library
@@ -298,6 +300,14 @@ $uiSources = @(
     'src\music\panel\overlay.cpp'
 )
 $uiObjects = @(Build-Objects $uiSources $uiIncludes)
+
+# The meters' drawing glue: it registers with the panel's frame (overlay.h) and draws with Dear ImGui.
+$meterGlueSources = @(
+    'src\meters\meters.cpp',
+    'src\meters\skin_draw.cpp'
+)
+$meterGlueObjects = @(Build-Objects $meterGlueSources $uiIncludes)
+$meterObjects = $meterLogicObjects + $meterGlueObjects
 
 $asmObject = Join-Path $obj 'proxy_exports.obj'
 Invoke-Tool $ml64 @('/nologo', '/c', "/Fo$asmObject", (Join-Path $root 'src\loader\proxy_exports.asm'))
@@ -374,7 +384,8 @@ if ($initialisers.Count) {
 $hostFlags = @('/nologo', '/c', '/std:c++20', '/O2', '/W4', '/WX', '/EHsc', '/MT', '/DUNICODE', '/D_UNICODE',
     '/DNOMINMAX', '/D_CRT_SECURE_NO_WARNINGS')
 $hostObject = Join-Path $obj 'testhost.obj'
-Invoke-Tool $cl ($hostFlags + @("/Fo$hostObject", (Join-Path $root 'tools\testhost\testhost.cpp')))
+# /I src: testhost.cpp reads the meters' demo drive (src\meters\demo_source.h) to know what a skin must show.
+Invoke-Tool $cl ($hostFlags + @("/I$(Join-Path $root 'src')", "/Fo$hostObject", (Join-Path $root 'tools\testhost\testhost.cpp')))
 # The silent fake media player for the remote-control tests (runtimeobject.lib and shell32.lib
 # come in through #pragma comment in fake_player.cpp). The panel's screenshots need
 # windowscodecs and ole32, its pipeline-state check d3dcompiler.
@@ -385,7 +396,7 @@ Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testho
 $layerObject = Join-Path $obj 'fake_layer.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$layerObject", (Join-Path $root 'tools\testhost\fake_layer.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'testhost.exe')", '/SUBSYSTEM:CONSOLE', $hostObject, $fakeObject,
-    $layerObject, 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
+    $layerObject, (Join-Path $obj 'demo_source.obj'), 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
 
 $bystanderObject = Join-Path $obj 'bystander.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$bystanderObject", (Join-Path $root 'tools\testhost\bystander.cpp')))
@@ -426,12 +437,13 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest_demo.cpp',
     'tools\testhost\meters\meterstest_png.cpp',
     'tools\testhost\meters\meterstest_skin.cpp',
-    'tools\testhost\meters\meterstest_skin_load.cpp'
+    'tools\testhost\meters\meterstest_skin_load.cpp',
+    'tools\testhost\meters\meterstest_fixture.cpp'
 )
 $meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")
 Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
     "/PDB:$(Join-Path $obj 'meterstest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $meterTestObjects +
-    $meterObjects + @((Join-Path $obj 'log.obj')))
+    $meterLogicObjects)
 
 Write-Host ''
 Write-Host "Built: $dll"

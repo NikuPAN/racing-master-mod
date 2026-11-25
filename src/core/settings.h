@@ -49,6 +49,14 @@ struct UiSettings {
 // nothing until the player switches it on.
 struct MeterSettings {
     bool enabled = false;
+    // The skin: the name of a folder under %LOCALAPPDATA%\RacingMasterMod\skins. Empty = none chosen.
+    char skin[64] = "";
+    // Show the demo drive (src/meters/demo_source.h) instead of the game's own numbers: lets a skin
+    // maker see a skin move without racing.
+    bool demo = false;
+    unsigned corner = UiCornerBottomLeft;   // the same six places as the panel's
+    unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
+    unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
 };
 
 struct Settings {

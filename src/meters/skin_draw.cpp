@@ -1,0 +1,325 @@
+#include "skin_draw.h"
+
+#include "demo_source.h"
+#include "../core/log.h"
+
+#include <windows.h>
+
+#include <d3d11.h>
+
+#include <atomic>
+#include <cmath>
+
+#include "imgui.h"
+
+namespace meters {
+
+namespace {
+
+constexpr int kMaxPictures = kMaxElements * 2;   // an element names at most two pictures
+constexpr float kMphPerKph = 0.621371f;
+constexpr float kPi = 3.14159265358979f;
+
+// ---- shared with the worker ---------------------------------------------------------------------------
+
+std::atomic<LoadedSkin*> g_mailbox{nullptr};   // a skin waiting for the frame thread
+MeterSettings g_settings;                      // written before the frame hook exists, read-only after
+const Channel* g_channel = nullptr;            // the same
+double g_fixedDemoSeconds = -1.0;              // the same
+
+// ---- frame thread only ----------------------------------------------------------------------------------
+
+LoadedSkin* g_skin = nullptr;                              // the skin on screen
+ID3D11ShaderResourceView* g_views[kMaxPictures] = {};      // one per picture of g_skin, null when not made
+ID3D11Device* g_device = nullptr;                          // the panel's device, not AddRef'd here
+bool g_viewsReady = false;                                 // every picture of g_skin has its view
+bool g_uploadFailedLogged = false;
+bool g_firstDrawLogged = false;
+ULONGLONG g_demoStart = 0;
+
+void ReleaseViews() {
+    for (int i = 0; i < kMaxPictures; ++i) {
+        if (g_views[i]) {
+            g_views[i]->Release();
+            g_views[i] = nullptr;
+        }
+    }
+    g_viewsReady = false;
+}
+
+// One picture to a texture the shader can read. Immutable: it is never written again.
+ID3D11ShaderResourceView* MakeView(ID3D11Device* device, const Picture& picture) {
+    D3D11_TEXTURE2D_DESC desc = {};
+    desc.Width = static_cast<UINT>(picture.width);
+    desc.Height = static_cast<UINT>(picture.height);
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data = {};
+    data.pSysMem = picture.rgba.data();
+    data.SysMemPitch = static_cast<UINT>(picture.width) * 4;
+    ID3D11Texture2D* texture = nullptr;
+    if (FAILED(device->CreateTexture2D(&desc, &data, &texture)) || !texture) {
+        return nullptr;
+    }
+    ID3D11ShaderResourceView* view = nullptr;
+    if (FAILED(device->CreateShaderResourceView(texture, nullptr, &view))) {
+        view = nullptr;
+    }
+    texture->Release();
+    return view;
+}
+
+void MakeViews() {
+    ReleaseViews();
+    if (!g_skin || !g_device) {
+        return;
+    }
+    const size_t count = g_skin->pictures.size();
+    if (count > static_cast<size_t>(kMaxPictures)) {
+        return;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        g_views[i] = MakeView(g_device, g_skin->pictures[i]);
+        if (!g_views[i]) {
+            ReleaseViews();
+            if (!g_uploadFailedLogged) {
+                g_uploadFailedLogged = true;
+                Log("meters: the skin's pictures could not be sent to the graphics card; nothing is drawn");
+            }
+            return;
+        }
+    }
+    g_viewsReady = true;
+}
+
+// Takes a waiting skin, if there is one, and makes its textures.
+void TakeMailbox() {
+    LoadedSkin* incoming = g_mailbox.exchange(nullptr, std::memory_order_acquire);
+    if (!incoming) {
+        return;
+    }
+    ReleaseViews();
+    delete g_skin;
+    g_skin = incoming;
+    g_firstDrawLogged = false;
+    g_uploadFailedLogged = false;
+    MakeViews();
+}
+
+// ---- reading what to show -----------------------------------------------------------------------------
+
+bool CurrentReading(Reading* out) {
+    if (g_settings.demo) {
+        double seconds = g_fixedDemoSeconds;
+        if (seconds < 0.0) {
+            if (g_demoStart == 0) {
+                g_demoStart = GetTickCount64();
+            }
+            seconds = static_cast<double>(GetTickCount64() - g_demoStart) / 1000.0;
+        }
+        *out = DemoReading(seconds);
+        return true;
+    }
+    return g_channel && g_channel->Read(out);
+}
+
+// ---- drawing --------------------------------------------------------------------------------------------
+
+ImTextureID TextureOf(int pictureIndex) {
+    return static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(g_views[pictureIndex]));
+}
+
+float Clamp01(float v) {
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+// The value a source means, in the unit the element asked for. False when the reading lacks it.
+bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
+    switch (e.source) {
+        case Source::Speed:
+            if (!(r.valid & kHasSpeed)) return false;
+            *value = e.unit == SpeedUnit::Mph ? r.speedKph * kMphPerKph : r.speedKph;
+            return true;
+        case Source::Rpm:
+            if (!(r.valid & kHasRpm)) return false;
+            *value = r.rpmFraction;
+            return true;
+        case Source::Gear:
+            if (!(r.valid & kHasGear)) return false;
+            *value = static_cast<float>(r.gear);
+            return true;
+        case Source::None:
+            return false;
+    }
+    return false;
+}
+
+struct Placement {
+    ImVec2 origin;   // top-left of the skin on the screen
+    float scale;
+};
+
+ImVec2 At(const Placement& p, float x, float y) {
+    return ImVec2(p.origin.x + x * p.scale, p.origin.y + y * p.scale);
+}
+
+void DrawImage(ImDrawList* list, const Placement& p, const SkinElement& e) {
+    const Picture& picture = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+    list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y), At(p, e.x + picture.width, e.y + picture.height));
+}
+
+void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
+    if (e.pictureIndex >= 0) {
+        DrawImage(list, p, e);
+    }
+    const Picture& needle = g_skin->pictures[static_cast<size_t>(e.needleIndex)];
+    const float t = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+    const float angle = (e.minAngle + (e.maxAngle - e.minAngle) * t) * kPi / 180.0f;   // clockwise from up
+    const float c = std::cos(angle), s = std::sin(angle);
+    const ImVec2 centre = At(p, e.centreX, e.centreY);
+    // The needle's corners from its pivot, turned clockwise (screen y points down).
+    const float x0 = -e.pivotX * p.scale, x1 = (needle.width - e.pivotX) * p.scale;
+    const float y0 = -e.pivotY * p.scale, y1 = (needle.height - e.pivotY) * p.scale;
+    auto turn = [&](float x, float y) { return ImVec2(centre.x + x * c - y * s, centre.y + x * s + y * c); };
+    list->AddImageQuad(TextureOf(e.needleIndex), turn(x0, y0), turn(x1, y0), turn(x1, y1), turn(x0, y1));
+}
+
+// Cell `index` of a one-row atlas.
+void DrawCell(ImDrawList* list, const Placement& p, const SkinElement& e, int index, float x) {
+    const Picture& atlas = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+    const float u0 = static_cast<float>(index * e.cellWidth) / atlas.width;
+    const float u1 = static_cast<float>((index + 1) * e.cellWidth) / atlas.width;
+    const float v1 = static_cast<float>(e.cellHeight) / atlas.height;
+    list->AddImage(TextureOf(e.pictureIndex), At(p, x, e.y), At(p, x + e.cellWidth, e.y + e.cellHeight), ImVec2(u0, 0.0f),
+                   ImVec2(u1, v1));
+}
+
+void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
+    const float step = e.cellWidth + e.spacing;
+    if (e.source == Source::Gear) {
+        // Only the last place shows the gear: its number, N for neutral, R for reverse.
+        const int gear = static_cast<int>(std::lround(value));
+        const int index = gear > 0 ? (gear > 9 ? 9 : gear) : (gear == 0 ? 10 : 11);
+        DrawCell(list, p, e, index, e.x + (e.digits - 1) * step);
+        return;
+    }
+    int number = static_cast<int>(std::lround(value < 0.0f ? 0.0f : value));
+    int limit = 1;
+    for (int i = 0; i < e.digits; ++i) limit *= 10;
+    if (number >= limit) number = limit - 1;   // a speed beyond the places shows its largest
+    int power = 1;
+    for (int place = 0; place < e.digits; ++place) {
+        const int digit = (number / power) % 10;
+        const bool leading = place > 0 && number < power;
+        if (!leading || e.leadingZeros) {
+            DrawCell(list, p, e, digit, e.x + (e.digits - 1 - place) * step);
+        }
+        power *= 10;
+    }
+}
+
+void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
+    const Picture& picture = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+    const float f = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+    if (f <= 0.0f) {
+        return;
+    }
+    const float w = static_cast<float>(picture.width), h = static_cast<float>(picture.height);
+    if (e.vertical) {
+        list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y + h * (1.0f - f)), At(p, e.x + w, e.y + h),
+                       ImVec2(0.0f, 1.0f - f), ImVec2(1.0f, 1.0f));
+    } else {
+        list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y), At(p, e.x + w * f, e.y + h), ImVec2(0.0f, 0.0f),
+                       ImVec2(f, 1.0f));
+    }
+}
+
+Placement Place(float displayWidth, float displayHeight) {
+    Placement p;
+    p.scale = static_cast<float>(g_settings.scalePercent) / 100.0f;
+    const float w = g_skin->def.width * p.scale, h = g_skin->def.height * p.scale;
+    const float margin = static_cast<float>(g_settings.margin);
+    const bool right = g_settings.corner == UiCornerTopRight || g_settings.corner == UiCornerBottomRight;
+    const bool centre = g_settings.corner == UiCornerTopCentre || g_settings.corner == UiCornerBottomCentre;
+    const bool bottom = g_settings.corner == UiCornerBottomLeft || g_settings.corner == UiCornerBottomRight ||
+                        g_settings.corner == UiCornerBottomCentre;
+    p.origin.x = centre ? (displayWidth - w) * 0.5f : (right ? displayWidth - margin - w : margin);
+    p.origin.y = bottom ? displayHeight - margin - h : margin;
+    return p;
+}
+
+}  // namespace
+
+void DrawConfigure(const MeterSettings& settings, const Channel* channel, double fixedDemoSeconds) {
+    g_settings = settings;
+    g_channel = channel;
+    g_fixedDemoSeconds = fixedDemoSeconds;
+}
+
+void DrawSetSkin(LoadedSkin* skin) {
+    LoadedSkin* waiting = g_mailbox.exchange(skin, std::memory_order_release);
+    delete waiting;   // one the frame thread never took
+}
+
+void DrawDeviceChanged(ID3D11Device* device) {
+    ReleaseViews();
+    g_device = device;   // null: the device is gone
+    if (device) {
+        MakeViews();
+    }
+}
+
+bool DrawWantsFrame(unsigned long long) {
+    if (!g_settings.enabled) {
+        return false;
+    }
+    if (!g_skin && !g_mailbox.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    Reading reading;
+    return CurrentReading(&reading);
+}
+
+void DrawFrame(float displayWidth, float displayHeight) {
+    if (!g_settings.enabled) {
+        return;
+    }
+    TakeMailbox();
+    if (!g_skin || !g_viewsReady) {
+        return;
+    }
+    Reading reading;
+    if (!CurrentReading(&reading)) {
+        return;   // the game's own meter is not on screen: nothing to show
+    }
+    const Placement placement = Place(displayWidth, displayHeight);
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    for (const SkinElement& e : g_skin->def.elements) {
+        float value = 0.0f;
+        switch (e.type) {
+            case ElementType::Image:
+                DrawImage(list, placement, e);
+                break;
+            case ElementType::Dial:
+                if (ValueOf(reading, e, &value)) DrawDial(list, placement, e, value);
+                break;
+            case ElementType::Digits:
+                if (ValueOf(reading, e, &value)) DrawDigits(list, placement, e, value);
+                break;
+            case ElementType::Bar:
+                if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
+                break;
+        }
+    }
+    if (!g_firstDrawLogged) {
+        g_firstDrawLogged = true;
+        Log("meters: the skin \"%s\" is on screen (%.0f%%, %zu elements)", g_skin->def.name.c_str(),
+            static_cast<double>(g_settings.scalePercent), g_skin->def.elements.size());
+    }
+}
+
+}  // namespace meters

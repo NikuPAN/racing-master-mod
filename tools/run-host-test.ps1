@@ -90,6 +90,10 @@
 #                                  every frame twice: the mod attaches to the layer, draws the panel
 #                                  in the game's own frame on the game's thread (Y0-Y8) and passes the
 #                                  layer's presents on untouched, taking no turns
+#  49-52. meters through the panel   the pixel test skin from the demo drive, read back from the frame: needle
+#                                  direction, bars, digits, place and size (100 % top left, 200 % bottom
+#                                  right); a skin with mistakes is refused and draws nothing; demo off
+#                                  draws nothing
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -642,10 +646,11 @@ try {
     # --- integration ------------------------------------------------------------------------------
     # 39. [panel] mode=off: the loader alone, as in 0.2.0. Nothing of the music parts starts.
     $offRoot = Join-Path $work 'lad-ini-panel-off'
-    Write-Ini (Join-Path $offRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'mode=off', 'source=other_app') 'utf8'
+    Write-Ini (Join-Path $offRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'mode=off', 'source=other_app', '[meters]', 'mode=on', 'skin=pixel') 'utf8'
     $run = Invoke-Run '39. [panel] mode=off: no panel, no music player, no other-app control' (Join-Path $work 'testhost.exe') @('quick', $work, '2') $flag $offRoot
     $log = Read-Log $run.Log
     Record 'mode=off: the loader still runs (hook attached, detection marker shown) and the log says why nothing of the music started' (($run.Lines -match '^marker: found').Count -eq 1 -and $log.Contains('panel: off ([panel] mode=off)') -and $log.Contains('music: neither your own songs nor other music apps are started, because the panel is off ([panel] mode=off)'))
+    Record 'mode=off: the meters, switched on, say once that they need the panel and stay off' ($log.Contains('meters: switched on in settings, but the meters are drawn through the panel and [panel] mode is off, so they stay off') -and -not $log.Contains('meters: the skin'))
     Record 'mode=off: no music player, no other-app control, no window procedure, no music folder' (-not $log.Contains('the player for your own songs has started') -and -not $log.Contains('other app:') -and -not $log.Contains('music apps:') -and -not $log.Contains('watching the game window') -and -not (Test-Path (Join-Path $offRoot 'RacingMasterMod\music')))
 
     # 40. End to end, "My files": the panel driving the real music engine inside version.dll, with
@@ -757,6 +762,39 @@ try {
     Record 'layer: the probe shows the panel drawn on the game''s thread and the layer''s presents passed on from another' ($mainThread -and $layer -match ('threads:.* ' + $mainThread + ' x\d+ \(panel drawn \d+[^)]*\)') -and $layer -match 'threads:.* \d+ x\d+ \(shown by the layer below with the panel already in it \d+\)')
     Record 'layer: the probe names the layer''s object as one the mod is attached to' ($layer -match '(?i)present probe: swap chain [0-9a-f]+, \d+ presents: its function table is in testhost\.exe \(another program''s layer, which the mod is attached to as well\), and its Present entry points into version\.dll')
     Record 'layer: the Smooth Motion line says the panel is in the game''s own frame, and the mod takes no turns' ($layer.Contains('The game hands its frames to NVIDIA''s layer and the mod draws the music panel into the game''s own frame') -and -not $layer.Contains('takes turns with the game while it draws') -and -not $layer.Contains('frame code failed'))
+
+    # --- meters through the panel's frame (runs 49-52) ----------------------------------------------------
+    # The pixel test skin (tools\testhost\meters\test_skin.h, written by meterstest.exe --write-test-skin)
+    # is drawn from the demo drive frozen at one moment; the host reads the frame back and checks the
+    # needle's direction, the bars, the digits and the skin's place and size for exactly those numbers.
+    function Write-TestSkin([string]$Title, [string]$Name, [string]$Kind) {
+        $dir = Join-Path (Join-Path $work ('lad-panel-' + ($Title -replace '[^A-Za-z0-9]+', '-'))) "RacingMasterMod\skins\$Name"
+        New-Item -ItemType Directory -Force (Split-Path -Parent $dir) | Out-Null
+        & $metersTestExe '--write-test-skin' $dir $Kind | Out-Null
+    }
+    $title = '49. meters: the pixel test skin, 100 percent, top left'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=top-left', 'margin=0', 'scale=100')
+    $meterLog = $panelRun.Log
+    Record 'meters: the skin loaded with its six elements and six pictures, and says nothing else about the file' ($meterLog.Contains('meters: the skin "Pixel test" loaded (6 elements, 6 pictures)') -and -not $meterLog.Contains('meters: problem:') -and -not $meterLog.Contains('meters: note:'))
+    Record 'meters: the demo drive says it is on, and the first drawn frame is logged once' ($meterLog.Contains('meters: the demo drive is on: the skin shows a made-up drive, not the game''s numbers') -and ([regex]::Matches($meterLog, 'meters: the skin "Pixel test" is on screen \(100%, 6 elements\)')).Count -eq 1)
+    Record 'meters: no fault in the frame code' (-not $meterLog.Contains('frame code failed'))
+
+    $title = '50. meters: the pixel test skin, 200 percent, bottom right'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '3'; RACING_MASTER_MOD_TEST_METERS_SCALE = '200'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'bottom-right'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '10' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=bottom-right', 'margin=10', 'scale=200')
+    Record 'meters: at 200 percent the skin is drawn at that size and says so' ($panelRun.Log.Contains('meters: the skin "Pixel test" is on screen (200%, 6 elements)'))
+
+    $title = '51. meters: a skin with mistakes is refused and nothing is drawn'
+    Write-TestSkin $title 'broken' 'bad'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=broken', 'demo=1')
+    $meterLog = $panelRun.Log
+    Record 'meters: a broken skin.ini is refused with every mistake named, in file order, and the log says nothing is drawn' ($meterLog -match 'meters: problem: skin\.ini line 3: "size=big" is not a width and height' -and $meterLog -match 'meters: problem: skin\.ini line 6: "type=gauge" is not a kind of element' -and $meterLog -match 'meters: problem: skin\.ini line 8: \[element\.b\] is a dial and needs a needle picture' -and $meterLog.Contains('meters: the skin "broken" did not load, so nothing is drawn') -and -not $meterLog.Contains('is on screen'))
+
+    $title = '52. meters: with the demo off nothing is drawn (the game''s meter cannot be read yet)'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
+    Record 'meters: with the demo off the log explains that the game''s own meter cannot be read in this build, and what to write to see the skin' ($panelRun.Log.Contains('meters: the skin will follow the game''s own meter on screen, which this build cannot read yet. Under [meters] write demo=1') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
 
     Write-Host ''
     Write-Host 'Summary'
