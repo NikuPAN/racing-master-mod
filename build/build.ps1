@@ -1,4 +1,4 @@
-# Builds out\version.dll (the mod), out\testhost.exe, out\bystander.exe and out\musictest.exe
+# Builds out\version.dll (the mod), out\testhost.exe, out\bystander.exe, out\musictest.exe and out\meterstest.exe
 # (developer test programs).
 #
 # Needs: Visual Studio with the C++ compiler (any edition, 2022 or newer). The Windows SDK and the
@@ -258,7 +258,8 @@ $musicSources = @(
 )
 # The meters mod (src\meters): custom speedometer and tachometer skins.
 $meterSources = @(
-    'src\meters\meters.cpp'
+    'src\meters\meters.cpp',
+    'src\meters\demo_source.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $meterObjects = @(Build-Objects $meterSources @())
@@ -411,8 +412,21 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'musictest.exe')", '/SUBS
     "/PDB:$(Join-Path $obj 'musictest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $musicLibs +
     $musicTestObjects + @((Join-Path $obj 'log.obj'), (Join-Path $obj 'app_names.obj')) + $engineObjects + @($miniaudioObject, $stbObject, $xiphLib, $vorbisLib))
 
+# meterstest.exe: silent tests for the meters mod's pure logic (no window, no GPU, no game). It links the
+# same meter objects that go into version.dll and the log, with the mod's own flags.
+$meterTestSources = @(
+    'tools\testhost\meters\meterstest.cpp',
+    'tools\testhost\meters\meterstest_telemetry.cpp',
+    'tools\testhost\meters\meterstest_demo.cpp'
+)
+$meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")
+Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
+    "/PDB:$(Join-Path $obj 'meterstest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $meterTestObjects +
+    $meterObjects + @((Join-Path $obj 'log.obj')))
+
 Write-Host ''
 Write-Host "Built: $dll"
 Write-Host "Built: $(Join-Path $out 'testhost.exe')"
 Write-Host "Built: $(Join-Path $out 'bystander.exe')"
 Write-Host "Built: $(Join-Path $out 'musictest.exe')"
+Write-Host "Built: $(Join-Path $out 'meterstest.exe')"

@@ -1,0 +1,107 @@
+#pragma once
+
+// What a meter shows, and how it travels from whoever measured it to whoever draws it.
+//
+// The numbers are the game's own meter as read from the finished frame (src/meters/readout, not
+// built yet) or a made-up drive (demo_source.h). Nothing here knows which.
+//
+// Rules of this mod's frame code apply: no allocation, no lock, no log, no exception. Constant
+// initialisation only (build gate 3: no start-up constructors).
+
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+
+namespace meters {
+
+// A field of Reading means something only when its bit is set in `valid`.
+enum ReadingBits : uint32_t {
+    kHasSpeed = 1,
+    kHasRpm = 2,
+    kHasGear = 4,
+};
+
+struct Reading {
+    float speedKph = 0.0f;     // kHasSpeed
+    // kHasRpm: 0 at the empty end of the game's tachometer, 1 at its full end. The game's own scale,
+    // not a number of revolutions: a skin maps it to its own dial.
+    float rpmFraction = 0.0f;
+    int32_t gear = 0;          // kHasGear: 0 neutral, -1 reverse, 1 and up forward
+    uint32_t valid = 0;
+    uint64_t tickMs = 0;       // GetTickCount64 when it was measured
+};
+
+// One writer thread, any number of readers, no lock: a sequence counter around plain words (the
+// writer makes it odd while it writes; a reader that saw an odd counter, or a different one before
+// and after, tries again). A reader never sees half of one reading and half of another.
+class Channel {
+public:
+    // Writer thread only.
+    void Publish(const Reading& reading) {
+        uint32_t words[kWords];
+        Pack(reading, words);
+        const uint32_t start = seq_.load(std::memory_order_relaxed);
+        seq_.store(start + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_release);
+        for (int i = 0; i < kWords; ++i) {
+            words_[i].store(words[i], std::memory_order_relaxed);
+        }
+        seq_.store(start + 2, std::memory_order_release);
+        published_.store(1, std::memory_order_relaxed);
+    }
+
+    // Writer thread only: nothing valid right now (the game's own meter is not on screen). Readers
+    // then get false until the next Publish.
+    void Clear() {
+        Reading empty;
+        Publish(empty);
+    }
+
+    // Any thread. False when nothing valid has been published (never, or cleared since).
+    bool Read(Reading* out) const {
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const uint32_t before = seq_.load(std::memory_order_acquire);
+            if (before & 1u) {
+                continue;
+            }
+            uint32_t words[kWords];
+            for (int i = 0; i < kWords; ++i) {
+                words[i] = words_[i].load(std::memory_order_relaxed);
+            }
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (seq_.load(std::memory_order_relaxed) != before) {
+                continue;
+            }
+            Reading reading;
+            Unpack(words, &reading);
+            *out = reading;
+            return published_.load(std::memory_order_relaxed) != 0 && reading.valid != 0;
+        }
+        return false;   // the writer was busy every time: the caller draws the next frame
+    }
+
+private:
+    static constexpr int kWords = 6;
+
+    static void Pack(const Reading& r, uint32_t* w) {
+        std::memcpy(&w[0], &r.speedKph, 4);
+        std::memcpy(&w[1], &r.rpmFraction, 4);
+        w[2] = static_cast<uint32_t>(r.gear);
+        w[3] = r.valid;
+        w[4] = static_cast<uint32_t>(r.tickMs & 0xFFFFFFFFu);
+        w[5] = static_cast<uint32_t>(r.tickMs >> 32);
+    }
+    static void Unpack(const uint32_t* w, Reading* r) {
+        std::memcpy(&r->speedKph, &w[0], 4);
+        std::memcpy(&r->rpmFraction, &w[1], 4);
+        r->gear = static_cast<int32_t>(w[2]);
+        r->valid = w[3];
+        r->tickMs = (static_cast<uint64_t>(w[5]) << 32) | w[4];
+    }
+
+    std::atomic<uint32_t> seq_{0};
+    std::atomic<uint32_t> published_{0};
+    std::atomic<uint32_t> words_[kWords] = {};
+};
+
+}  // namespace meters

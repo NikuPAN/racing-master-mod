@@ -90,6 +90,8 @@
 #                                  every frame twice: the mod attaches to the layer, draws the panel
 #                                  in the game's own frame on the game's thread (Y0-Y8) and passes the
 #                                  layer's presents on untouched, taking no turns
+#  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
+#                                  no torn reading) and demo drive; no window, no GPU
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1
 # Exit code 0 = every check passed; 3 = not started because the game is running.
@@ -117,7 +119,8 @@ $dll = Join-Path $root 'out\version.dll'
 $hostExe = Join-Path $root 'out\testhost.exe'
 $bystanderExe = Join-Path $root 'out\bystander.exe'
 $musicTestExe = Join-Path $root 'out\musictest.exe'
-foreach ($file in $dll, $hostExe, $bystanderExe, $musicTestExe) {
+$metersTestExe = Join-Path $root 'out\meterstest.exe'
+foreach ($file in $dll, $hostExe, $bystanderExe, $musicTestExe, $metersTestExe) {
     if (-not (Test-Path $file)) {
         throw 'Build first: powershell -ExecutionPolicy Bypass -File build\build.ps1'
     }
@@ -514,6 +517,16 @@ try {
     $appsLine = [regex]::Match($run.Text, 'music apps: Windows answered in \d+ ms; [^\r\n]*').Value
     Record 'media hidden: the log says once that the test player is ignored, and it is not among the apps found' ($run.Exit -eq 0 -and ([regex]::Matches($run.Text, 'music apps: ignoring ' + [regex]::Escape($run.Id) + ', a silent player of the mod''s own developer test')).Count -eq 1 -and $appsLine -and -not $appsLine.Contains($run.Id))
     Record 'media hidden: the picked test player never appears, play finds no app, nothing reaches it' ($run.Text.Contains('the test player did not appear') -and $run.Text -match 'step 1 "play": no session' -and $run.Text.Contains('step 2 "read": state: waiting for the app;') -and $run.Received -eq 'nothing')
+
+    # --- meters --------------------------------------------------------------------------------------
+    # 48. The meters mod's own test program: the lock-free reading channel and the demo drive. No window,
+    # no GPU, no game; it links the same objects as version.dll.
+    $run = Invoke-Run '48. meterstest.exe: the meters mod, silent' $metersTestExe @() @{} (Join-Path $work 'lad-meters')
+    foreach ($line in $run.Lines) {
+        if ($line -match '^PASS (.+)$') { Record "meters: $($Matches[1])" $true }
+        elseif ($line -match '^FAIL (.+)$') { Record "meters: $($Matches[1])" $false }
+    }
+    Record 'meters: the test program ran to the end and reported its total, nothing failed' (@($run.Lines -match '^meterstest: \d+ passed, 0 failed').Count -eq 1 -and $run.Exit -eq 0)
 
     # --- music engine ---------------------------------------------------------------------------------
     # 23. The engine's own test program: no sound device (manual and null output only), no window,

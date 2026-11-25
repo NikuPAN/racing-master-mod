@@ -15,7 +15,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
   files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
-  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton and `[meters]` settings.
+  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel and the demo drive.
   **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
   meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
@@ -204,8 +204,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 ## Commands
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 50 hidden runs, 506 checks (2026-11-19), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 51 hidden runs, 524 checks (2026-11-25), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -399,10 +399,13 @@ names and the notes in `docs/agent-notes/local/` use those names.
   object of its own, hands out a hidden back buffer, and shows every frame twice through the real
   swap chain from its own thread (run 47). Nothing of NVIDIA's is used.
 - `src/meters/` — the meters mod (`docs/agent-notes/meters-research.md`): `meters.h/.cpp` start it from the
-  worker after the panel (`MetersStart`; skeleton so far). Planned inside it: `readout` (reads the game's
+  worker after the panel (`MetersStart`), `telemetry.h` is the reading type (`Reading`: speed, rpm fraction,
+  gear, which fields are valid) and `Channel`, a lock-free one-writer channel (sequence counter around plain
+  words; no lock, no allocation, safe for the frame thread), `demo_source` a made-up drive that is a pure
+  function of time (six gears, 40 s lap). Planned inside it: `readout` (reads the game's
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
-  the demo and the screen reader. Test files go in `tools/testhost/meters/`.
+  the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).
