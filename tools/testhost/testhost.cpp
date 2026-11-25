@@ -2468,6 +2468,26 @@ void ScriptMeters(Host& host) {
 
     int width = 0, height = 0;
     std::vector<Rgb8> screen;
+    if (expect == "shot") {
+        // Whatever the mod draws, saved as a PNG for a person to look at (the sample skins). The frames
+        // pumped first give the skin time to load and appear.
+        Pump(host, 90);
+        const std::string shotName = EnvText("RACING_MASTER_MOD_TEST_METERS_SHOT", "meters");
+        const ShotResult shot = Shoot(host, shotName.c_str());
+        printf("  screenshot %s: %s\n", shotName.c_str(), shot.saved ? "saved" : "NOT saved");
+        Check("Z0 a screenshot of the meters was saved", shot.saved);
+        // And something was drawn: pixels that are not the host's own background.
+        long long drawn = -1;
+        if (ReadScreen(host, &width, &height, &screen)) {
+            drawn = 0;
+            for (const Rgb8& p : screen) {
+                if (!Near(p, 115, 115, 115, 4)) ++drawn;
+            }
+        }
+        printf("  pixels drawn over the background: %lld\n", drawn);
+        Check("Z1 the skin drew a good many pixels over the host's background (more than 5,000)", drawn > 5000);
+        return;
+    }
     if (expect != "good") {
         // Nothing may be drawn at all: every pixel is the host's own background.
         Pump(host, 60);

@@ -96,7 +96,7 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
 
 `%LOCALAPPDATA%\RacingMasterMod\skins\<name>\skin.ini` and the pictures; `ListSkinFolders` lists the
 folders that hold a `skin.ini`; `[meters] skin=<name>` chooses one (`demo=1` to see it move, until the screen reader
-exists). Sample skins and how they reach the player are not decided yet.
+exists). Two sample skins live in the repository (`skins/classic`, `skins/digital`), drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by runs 53-54 (their screenshots land in `outscreens`). How they reach a player (the release zip, an install line) is not decided yet.
 
 **Why:** skin makers are not programmers; a skin that silently draws wrong is worse than one that
 refuses with the line number. The limits keep a bad or hostile skin from using the game's memory.

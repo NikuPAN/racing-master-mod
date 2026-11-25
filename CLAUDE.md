@@ -18,7 +18,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton, `[meters]` settings, the lock-free reading channel, the demo drive, the skin format with its loader
   (`meters-skins.md`) and **skins drawn through the panel's ImGui frame** from the demo drive (`demo=1`), checked pixel by
   pixel in the test host (runs 49-52). Not built: the screen reader (so with `demo=0` nothing is drawn and the log says
-  why), the settings row, sample skins, hot reload.
+  why), the settings row, hot reload. Two sample skins (`skins/classic`, `skins/digital`) are in the repository.
   **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
   meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
@@ -208,7 +208,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 55 hidden runs, 626 checks (2026-11-25), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 57 hidden runs, 636 checks (2026-11-25), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -424,6 +424,9 @@ names and the notes in `docs/agent-notes/local/` use those names.
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
   the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
+- `skins/` — the two sample meter skins (PNGs and `skin.ini`), made by `tools/make-sample-skins.ps1` with System.Drawing:
+  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-54 load
+  them and save screenshots (`out/screens/meters-*.png`) for the owner to look at.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).

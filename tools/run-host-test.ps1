@@ -94,6 +94,7 @@
 #                                  direction, bars, digits, place and size (100 % top left, 200 % bottom
 #                                  right); a skin with mistakes is refused and draws nothing; demo off
 #                                  draws nothing
+#  53-54. the sample skins           skins\classic and skins\digital load without a note and draw; screenshots in out\screens
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -795,6 +796,18 @@ try {
     Write-TestSkin $title 'pixel' 'good'
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
     Record 'meters: with the demo off the log explains that the game''s own meter cannot be read in this build, and what to write to see the skin' ($panelRun.Log.Contains('meters: the skin will follow the game''s own meter on screen, which this build cannot read yet. Under [meters] write demo=1') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
+    # 53-54. The two sample skins in the repository (skins\classic, skins\digital) load without a single note and draw;
+    # their screenshots (at 20 s and at 3 s into the demo drive) go to out\screens with the panel's.
+    foreach ($sample in 'classic', 'digital') {
+        $title = "5$(if ($sample -eq 'classic') { 3 } else { 4 }). meters: the sample skin $sample"
+        $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+        New-Item -ItemType Directory -Force $skinRoot | Out-Null
+        Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
+        $counts = if ($sample -eq 'classic') { '6 elements, 8 pictures' } else { '5 elements, 5 pictures' }
+        $panelRun = Invoke-PanelRun $title 'meters' "meters-$sample-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = "meters-$sample" } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0')
+        $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
+        Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
+    }
 
     Write-Host ''
     Write-Host 'Summary'
