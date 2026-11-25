@@ -256,7 +256,12 @@ $musicSources = @(
     'src\music\engine\text.cpp',
     'src\music\engine\picker.cpp'
 )
+# The meters mod (src\meters): custom speedometer and tachometer skins.
+$meterSources = @(
+    'src\meters\meters.cpp'
+)
 $loaderObjects = Build-Objects $loaderSources @()
+$meterObjects = @(Build-Objects $meterSources @())
 $musicObjects = @(Build-Objects $musicSources $musicIncludes)
 
 # The music panel and Dear ImGui. Same flags as the rest of the mod (so the standard library
@@ -314,7 +319,7 @@ Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$dll",
     '/DEBUG', "/PDB:$(Join-Path $out 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $out 'version.map')",
     '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
     ($delayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib') +
-    $loaderObjects + $dllMusic + $dllPanel + @($asmObject, $resObject))
+    $loaderObjects + $meterObjects + $dllMusic + $dllPanel + @($asmObject, $resObject))
 
 # --- gate 1: static imports are KERNEL32.dll only; delay-loads are the allowed list -------------------
 # link.exe /DUMP is dumpbin; the fetched SDK has no dumpbin.exe of its own.
@@ -351,7 +356,7 @@ Write-Host "version.dll static imports: $($eager -join ', '); delay-loaded: $($d
 # --- gate 3: no start-up constructors in the mod's own code -------------------------------------------
 # The compiler names a dynamic initialiser "??__E<name>"; the map file lists the object it came from.
 # The panel's own files are checked too; Dear ImGui's are not (third-party code).
-$ownObjects = @($loaderObjects + $musicObjects + $uiObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
+$ownObjects = @($loaderObjects + $meterObjects + $musicObjects + $uiObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
 $initialisers = @(Get-Content (Join-Path $out 'version.map') | Where-Object { $_ -match '\?\?__E' } |
     Where-Object { $line = $_; $ownObjects | Where-Object { $line -match [regex]::Escape($_) } })
 if ($initialisers.Count) {

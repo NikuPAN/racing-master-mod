@@ -68,7 +68,22 @@ char* Trim(char* text) {
     return text;
 }
 
-enum class Section { Mod, Panel, Keys, Music, Debug, Other };
+enum class Section { Mod, Panel, Keys, Music, Debug, Meters, Other };
+
+// [meters]: the speedometer and tachometer skins (src/meters).
+void ApplyMetersKey(const char* key, const char* value, const char* path8, MeterSettings* meters) {
+    static const char* const kModes[] = {"off", "on"};
+    if (_stricmp(key, "mode") == 0) {
+        const int index = MatchWord(value, kModes, 2);
+        if (index >= 0) {
+            meters->enabled = index == 1;
+        } else {
+            Log("settings: \"mode=%s\" under [meters] is not off or on (in %s); the meters stay off", value, path8);
+        }
+    } else {
+        Log("settings: unknown key \"%s\" under [meters] is ignored (in %s)", key, path8);
+    }
+}
 
 // [debug]: diagnostics for a developer or for the owner's test runs; nothing a player needs.
 void ApplyDebugKey(const char* key, const char* value, const char* path8, Settings* settings) {
@@ -230,9 +245,11 @@ bool ApplyIniFile(const wchar_t* path, Settings* settings) {
                 section = Section::Music;   // the music engine reads and writes it itself
             } else if (_stricmp(name, "debug") == 0) {
                 section = Section::Debug;
+            } else if (_stricmp(name, "meters") == 0) {
+                section = Section::Meters;
             } else {
                 section = Section::Other;
-                Log("settings: the heading [%s] is not one the mod knows ([mod], [panel], [keys], [music] or [debug]); "
+                Log("settings: the heading [%s] is not one the mod knows ([mod], [panel], [keys], [music], [meters] or [debug]); "
                     "the lines under it are ignored (in %s)",
                     name, path8);
             }
@@ -267,6 +284,10 @@ bool ApplyIniFile(const wchar_t* path, Settings* settings) {
         }
         if (section == Section::Debug) {
             ApplyDebugKey(key, value, path8, settings);
+            continue;
+        }
+        if (section == Section::Meters) {
+            ApplyMetersKey(key, value, path8, &settings->meters);
             continue;
         }
         unsigned number = 0;

@@ -8,8 +8,16 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 @docs/agent-notes/README.md
 
-## Current state (2026-11-18)
+## Current state (2026-11-25)
 
+- **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
+  speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
+  owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
+  files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
+  the game's own meter left in place and the skin shown elsewhere. Research and every rejected
+  route: `docs/agent-notes/meters-research.md`. Built so far: the skeleton and `[meters]` settings.
+  **Blocked for the reader (plan steps 6-9) until the owner sends race screenshots**: the in-race
+  meter has never been seen. The plan is in `~/.claude/plans/do-i-need-to-fluffy-scone.md`.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
   asked for the repository to be laid out for more than one mod. Files moved only, one folder
   per commit (see "Layout"); after every move the DLL's code section had the same symbols at
@@ -302,6 +310,9 @@ media_keys=1         ; the keyboard's media keys, only while "My files" is the s
 [debug]
 present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-probe.md): a block of
                      ; "present probe" lines in mod.log every 30 s. Diagnostic for the owner's runs only.
+[meters]
+mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
+                     ; they stay off, with one log line saying why, when [panel] mode=off.
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)
@@ -331,7 +342,8 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
 
 **One folder per mod** (the owner, 2026-11-18: the repository is "Racing Master Mod", not one
 mod, so the source is grouped by topic). What every mod shares is in `src/loader/` and
-`src/core/`; everything of the music player is under `src/music/`; DLSS arrives as `src/dlss/`
+`src/core/`; everything of the music player is under `src/music/`; the meters are `src/meters/`;
+DLSS arrives as `src/dlss/`
 when its branch merges. A new mod gets `src/<name>/` and its test files `tools/testhost/<name>/`.
 The restructure moved files only: `src/core/worker.cpp` and `src/core/present_hook.cpp` still
 call the music player by name, and all mods are still linked into the one `version.dll` (the
@@ -386,6 +398,11 @@ names and the notes in `docs/agent-notes/local/` use those names.
   frames (NVIDIA Smooth Motion's shape): answers the host's request for a swap chain with an
   object of its own, hands out a hidden back buffer, and shows every frame twice through the real
   swap chain from its own thread (run 47). Nothing of NVIDIA's is used.
+- `src/meters/` — the meters mod (`docs/agent-notes/meters-research.md`): `meters.h/.cpp` start it from the
+  worker after the panel (`MetersStart`; skeleton so far). Planned inside it: `readout` (reads the game's
+  meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
+  loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
+  the demo and the screen reader. Test files go in `tools/testhost/meters/`.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).

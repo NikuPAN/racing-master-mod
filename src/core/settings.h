@@ -45,12 +45,19 @@ struct UiSettings {
     char keys[UiKeyCount][32] = {"Insert", "F5", "F6", "F7", "F8", "F9", "F10"};
 };
 
+// The meters mod's settings: the [meters] section (src/meters). Off by default: a new feature does
+// nothing until the player switches it on.
+struct MeterSettings {
+    bool enabled = false;
+};
+
 struct Settings {
     // 0 = off (do nothing), 1 = on (default). A file's stage=2 is read as 1 (see settings.cpp).
     unsigned stage = 1;
     // [debug] present_probe=1: the present probe (present_probe.h), a diagnostic; off by default.
     bool presentProbe = false;
     UiSettings ui;
+    MeterSettings meters;
 };
 
 // Reads %LOCALAPPDATA%\RacingMasterMod\settings.ini first, then racing-master-mod.ini next to

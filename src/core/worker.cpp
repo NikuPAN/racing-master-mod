@@ -7,6 +7,7 @@
 #include "present_probe.h"
 #include "settings.h"
 
+#include "../meters/meters.h"
 #include "../music/engine/player.h"
 #include "../music/remote/remote.h"
 #include "../music/panel/other_app.h"
@@ -570,6 +571,7 @@ DWORD WINAPI ModThread(LPVOID) {
     GameCloseInit();
     PanelStart(settings.ui, g_testHost);
     const bool musicStarted = StartMusicParts(settings.ui);
+    MetersStart(settings.meters, settings.ui.mode != UiModeOff);
 
     PresentHookOptions options;
     options.acceptHiddenWindow = g_testHost;
