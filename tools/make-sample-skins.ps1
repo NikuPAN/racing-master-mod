@@ -1,4 +1,4 @@
-# Draws the two sample meter skins into skins\classic and skins\digital with System.Drawing (GDI+),
+# Draws the sample meter skin into skins\classic with System.Drawing (GDI+),
 # so the PNG files in the repository can be remade at any time and nothing in them is anyone's art.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\make-sample-skins.ps1
@@ -103,19 +103,6 @@ function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$F
     Save-Canvas $c $Path
 }
 
-function Draw-GradientBar([string]$Path, [int]$Width, [int]$Height) {
-    $c = New-Canvas $Width $Height
-    $g = $c.Graphics
-    $rect = New-Object System.Drawing.Rectangle(0, 0, $Width, $Height)
-    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, (Color 60 200 120), (Color 235 70 60), [System.Drawing.Drawing2D.LinearGradientMode]::Horizontal)
-    $blend = New-Object System.Drawing.Drawing2D.ColorBlend(3)
-    $blend.Colors = [System.Drawing.Color[]]@((Color 60 200 120), (Color 240 200 60), (Color 235 70 60))
-    $blend.Positions = [single[]]@(0.0, 0.7, 1.0)
-    $brush.InterpolationColors = $blend
-    $g.FillRectangle($brush, $rect)
-    Save-Canvas $c $Path
-}
-
 # A round hub cap for the middle of a dial: drawn after the needle so the needle seems to turn under it.
 function Draw-Cap([string]$Path, [int]$Size) {
     $c = New-Canvas $Size $Size
@@ -123,21 +110,6 @@ function Draw-Cap([string]$Path, [int]$Size) {
     $g.FillEllipse((New-Object System.Drawing.SolidBrush((Color 60 66 80))), 1, 1, ($Size - 2), ($Size - 2))
     $g.FillEllipse((New-Object System.Drawing.SolidBrush((Color 18 20 26))), 4, 4, ($Size - 8), ($Size - 8))
     $g.DrawEllipse((New-Object System.Drawing.Pen((Color 120 126 140), 1.5)), 1, 1, ($Size - 2), ($Size - 2))
-    Save-Canvas $c $Path
-}
-
-function Draw-Plate([string]$Path, [int]$Width, [int]$Height, [int]$Radius, $Fill) {
-    $c = New-Canvas $Width $Height
-    $g = $c.Graphics
-    $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $d = $Radius * 2
-    $shape.AddArc(1, 1, $d, $d, 180, 90)
-    $shape.AddArc($Width - $d - 2, 1, $d, $d, 270, 90)
-    $shape.AddArc($Width - $d - 2, $Height - $d - 2, $d, $d, 0, 90)
-    $shape.AddArc(1, $Height - $d - 2, $d, $d, 90, 90)
-    $shape.CloseFigure()
-    $g.FillPath((New-Object System.Drawing.SolidBrush($Fill)), $shape)
-    $g.DrawPath((New-Object System.Drawing.Pen((Color 90 96 110), 2)), $shape)
     Save-Canvas $c $Path
 }
 
@@ -208,55 +180,5 @@ cell=30x44
 at=405,190
 '@
 Set-Content -Path (Join-Path $classic 'skin.ini') -Value $ini -Encoding utf8
-
-# ---- digital: a number, a gear and a bar --------------------------------------------------------------------
-$digital = Join-Path $out 'digital'
-Draw-Plate (Join-Path $digital 'plate.png') 380 130 14 (Color 16 18 24 225)
-Draw-Atlas (Join-Path $digital 'digits_speed.png') 52 78 'Segoe UI' (Color 240 242 248)
-Draw-Atlas (Join-Path $digital 'digits_gear.png') 40 60 'Segoe UI' (Color 250 205 80)
-Draw-GradientBar (Join-Path $digital 'rpm_bar.png') 340 14
-$unit = New-Canvas 60 24
-$unitFont = New-Object System.Drawing.Font('Segoe UI Semibold', 18, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-$unit.Graphics.DrawString('km/h', $unitFont, (New-Object System.Drawing.SolidBrush((Color 170 176 190))), 0, 1)
-Save-Canvas $unit (Join-Path $digital 'unit.png')
-$ini = @'
-[skin]
-name=Digital
-author=Racing Master Mod
-description=A big number, the gear and a bar that fills with the tachometer.
-size=380x130
-
-[element.plate]
-type=image
-picture=plate.png
-at=0,0
-
-[element.speed_number]
-type=digits
-source=speed
-atlas=digits_speed.png
-cell=52x78
-at=14,12
-digits=3
-
-[element.unit]
-type=image
-picture=unit.png
-at=176,66
-
-[element.gear]
-type=digits
-source=gear
-atlas=digits_gear.png
-cell=40x60
-at=300,20
-
-[element.rpm_bar]
-type=bar
-source=rpm
-picture=rpm_bar.png
-at=20,104
-'@
-Set-Content -Path (Join-Path $digital 'skin.ini') -Value $ini -Encoding utf8
 
 Write-Host "Sample skins written to $out"

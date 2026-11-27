@@ -92,7 +92,7 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
   `demo=0` while the screen reader is not built) nothing is drawn and no ImGui frame is made for it.
 - **Cost, measured 2026-11-25 in the test host** (`RACING_MASTER_MOD_TEST_METERS_EXPECT=perf`, a present every 0.1 ms, three
   rounds each): 0.098-0.103 ms per present with the meters off, 0.102-0.107 ms with `classic` (6 elements) and 0.102-0.111 ms
-  with `digital` (5 elements): about **0.01 ms (10 microseconds) a frame** of CPU, against a budget of 0.3 ms. This is the
+  with a second sample skin that has since been dropped (5 elements): about **0.01 ms (10 microseconds) a frame** of CPU, against a budget of 0.3 ms. This is the
   submission cost on the frame thread; the quads are small and the GPU time is not measured. Re-measure after a change to
   `skin_draw.cpp` or the overlay seam.
 - Pictures are plain RGBA textures with no mip maps: a skin shown much smaller than its design size can look rough.
@@ -101,7 +101,7 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
 
 `%LOCALAPPDATA%\RacingMasterMod\skins\<name>\skin.ini` and the pictures; `ListSkinFolders` lists the
 folders that hold a `skin.ini`; `[meters] skin=<name>` chooses one (`demo=1` to see it move, until the screen reader
-exists). Two sample skins live in the repository (`skins/classic`, `skins/digital`), drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by runs 53-54 (their screenshots land in `outscreens`). How they reach a player (the release zip, an install line) is not decided yet.
+exists). One sample skin lives in the repository (`skins/classic`; a second, `digital`, was dropped on the owner's say-so, 2026-11-27: the game's own meter is already digital), drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by run 53 (its screenshot lands in `outscreens`). How they reach a player (the release zip, an install line) is not decided yet.
 
 **Why:** skin makers are not programmers; a skin that silently draws wrong is worse than one that
 refuses with the line number. The limits keep a bad or hostile skin from using the game's memory.

@@ -18,7 +18,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   route: `docs/agent-notes/meters-research.md`. **Built (plan steps 0-4, runs 48-54, about 0.01 ms a frame):** the skeleton,
   `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`), the lock-free reading channel, the demo drive, the
   skin format with its loader (`meters-skins.md`), skins drawn through the panel's ImGui frame (checked pixel by pixel in the
-  host against the demo drive), and two sample skins (`skins/classic`, `skins/digital`). With `demo=1` a skin moves; with
+  host against the demo drive), and a sample skin (`skins/classic`). With `demo=1` a skin moves; with
   `demo=0` nothing is drawn and the log says the game's own meter cannot be read yet. **Not in the real game yet.**
   **The owner sent eight race screenshots (2026-11-27); measured in `meters-hud.md`:** the game shows speed (km/h, three digits,
   dim leading zeros), the gear and an rpm bar (white fill from the left, all red at the redline) at the top centre in every
@@ -216,7 +216,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 57 hidden runs, 636 checks (2026-11-25), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 56 hidden runs, 631 checks (2026-11-25), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -432,9 +432,9 @@ names and the notes in `docs/agent-notes/local/` use those names.
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
   the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
-- `skins/` — the two sample meter skins (PNGs and `skin.ini`), made by `tools/make-sample-skins.ps1` with System.Drawing:
-  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-54 load
-  them and save screenshots (`out/screens/meters-*.png`) for the owner to look at.
+- `skins/` — the sample meter skin (PNGs and `skin.ini`), made by `tools/make-sample-skins.ps1` with System.Drawing:
+  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Run 53 loads
+  it and saves a screenshot (`out/screens/meters-classic.png`) for the owner to look at.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).
