@@ -24,3 +24,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [meters-research.md](meters-research.md) — the meter skins investigation (2026-11-25): where speed and RPM could come from, what is verified, what was decided and why every other source was set aside
 - [meters-skins.md](meters-skins.md) — the meter skin format (skin.ini and PNGs): every key, the checks and limits the loader applies, and the rules for adding a key
 - [meters-hud.md](meters-hud.md) — the game's own in-race meter measured from the owner's screenshots (2026-11-27): where speed, gear and the rpm bar sit, their colours and states, and what the screen reader can rely on
+- [meters-memory.md](meters-memory.md) — how the meters mod reads the player's car from the game's memory: the layout verified on the installed build, the log lines the first real run must show, what to do after a game update (gamecheck.exe)

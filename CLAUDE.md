@@ -25,14 +25,22 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   camera view, so the screen reader (plan steps 6-9) is unblocked. Still unseen: reverse and neutral, mph, other window sizes.
   **Rpm numbers (owner, 2026-11-27):** a skin may give the tachometer real revolutions (`unit=rpm`: the bar's fill times the car's rev limit)
   and draw a red `zone` at the limit; the owner approved this as an exception to "a skin only re-draws what the game already shows". The limit is typed
-  by the player (`[meters] rev_limit=`, 1000-20000; none given: the element stays hidden and the log says so; the demo pretends 8500).
-  **The meters mod may read the game's memory (owner, 2026-11-27):** the "no game memory" promise is the music player's, not the
-  meters'. The rev limit (and, if it proves better than the screen reader, speed, rpm and gear) is to be read from the game's own
-  data inside the DLL. **Not started**; the plan and what stays fixed are in `meters-research.md` ("Decision of 2026-11-27").
-  **Waiting on the owner:** (1) the meter settings row in the panel (plan step 5): a layout change, so the design needs the
-  owner's agreement; until then everything is set in `settings.ini`. (2) How skins reach players (release zip, install
-  line), and the README sentence that the mod reads the picture the game draws. (3) Calibration will want the mouse while
-  open, an exception to "clicks outside the panel go to the game": a marked mode with an always-clickable Cancel. The plan is
+  by the game (the car's own rev limit); the typed `[meters] rev_limit=` (1000-20000) is the fallback; with neither the element stays hidden and the log says so; the demo pretends 8500.
+  **The meters mod reads the game's memory (owner, 2026-11-27; built the same day, `src/meters/gamemem`, notes `meters-memory.md`):** the "no game
+  memory" promise is the music player's, not the meters'. With `demo=0` a thread finds Unreal's name and object tables in the executable's data,
+  finds the car's five native getters (`GetEngineRPM`, `GetEngineRevLimitRate`, `GetSpeedKPH`, `GetCurrentGear`, `IsPlayer`) and decodes from their code
+  where each number lives (so a game update that only moves a field is followed), picks the player's car by the game's own `IsPlayer` test and
+  publishes speed, rpm, the car's own rev limit and gear about 120 times a second. Read only: no write, no hook, no game code runs. The typed
+  `rev_limit` is only the fallback. Tests: a stand-in game in `tools/testhost/meters/fake_game` (run 55, `meterstest` cases) and
+  `out\gamecheck.exe`, which runs the getter search on the installed executable's file without starting the game (5 of 5 recognised on
+  build `43bf8d49b58`). **Not yet run inside the real game**: the Unreal table layouts, the gear numbering (reverse = 10 is known, the rest is
+  assumed) and which car `IsPlayer` flags are only confirmed by the owner's first run on the throwaway account; read the `meters:` lines of `mod.log`.
+  The screen reader of the original plan (steps 6-9: capture ring, digit learning, calibration window) is no longer needed and is not built;
+  it would only come back as a fallback if a game update broke the memory route.
+  **Waiting on the owner:** (1) the in-game test on the throwaway account (steps handed over; the `meters:` lines of `mod.log` are the
+  next input). (2) the meter settings row in the panel (plan step 5): a layout change, so the design needs the owner's agreement; until
+  then everything is set in `settings.ini`. (3) How skins reach players (release zip, install line), and the README: its "never reads
+  game memory" line is untrue for a DLL that contains the meters, so its wording is the owner's to decide before any release. The plan is
   `~/.claude/plans/do-i-need-to-fluffy-scone.md`. The branch contains `fix/smooth-motion` (the owner's game test of that is
   still pending) and is not merged.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
@@ -223,8 +231,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 ## Commands
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 57 hidden runs, 661 checks (2026-11-27), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe, gamecheck.exe
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 58 hidden runs, 703 checks (2026-11-28), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -334,13 +342,13 @@ mode=off             ; off | on (default off). The meters (src/meters) are drawn
                      ; they stay off, with one log line saying why, when [panel] mode=off.
 skin=                ; the name of a folder under %LOCALAPPDATA%\RacingMasterMod\skins (plain name, no path; a bad one
                      ; is refused with a reason). Empty: none chosen, the log says how to choose one.
-demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the game's own
-                     ; meter, which this build cannot read yet. For skin makers; the log says it is on.
+demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the player's car read from
+                     ; the game's memory (the default). For skin makers; the log says it is on.
 corner=bottom-left   ; the same six places as [panel] corner
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
-rev_limit=0          ; 1000 to 20000: the car's rev limit in rpm, typed by the player; a tachometer with unit=rpm needs it (0 = none, the
-                     ; element stays hidden and the log says what to write)
+rev_limit=0          ; 1000 to 20000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
+                     ; tachometer with unit=rpm then stays hidden and the log says what to write)
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)
@@ -442,6 +450,14 @@ names and the notes in `docs/agent-notes/local/` use those names.
   meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
   loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
   the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
+- `src/meters/gamemem/` — reading the player's car from the game's memory (`docs/agent-notes/meters-memory.md`): `memread` (guarded reads,
+  PE sections), `car_decode` (recognises the getters' instructions: where each number lives, from the game's own code), `ue_reader` (the name
+  pool and object array found by shape in the executable's data, layout calibrated against Object/Class/Struct/Field), `car_source` (finds the
+  getters through the table of native functions, the car class through its function objects, the player's car through `IsPlayer`; the thread
+  that publishes to the channel). Everything read only; nothing here runs game code or writes. Tests: `meterstest_decode.cpp` (the real
+  instruction bytes of build `43bf8d49b58`), `meterstest_gamemem.cpp` + `fake_game.cpp` (a stand-in game: table shapes, getters with other
+  offsets, a decoy table entry, AI and player cars), run 55, and `gamecheck.cpp` (`out\gamecheck.exe`: the getter search on the installed
+  game's file; run it after every game update).
 - `skins/` — the sample meter skin (PNGs and `skin.ini`), made by `tools/make-sample-skins.ps1` with System.Drawing:
   remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Run 53 loads
   it and saves a screenshot (`out/screens/meters-classic.png`) for the owner to look at.

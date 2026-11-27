@@ -103,7 +103,7 @@ written into the game's memory by the mod, tests only on the throwaway account, 
 the typed limit (and to the screen reader if that gets built). The ban risk is unknown and is the owner's to carry; NEProtect
 watches this game and a memory read is something it can see.
 
-**Status: not started.** Staged: **A** on-disk analysis of the executable (reflection names such as `MaxRPM`, `GetEngineRPM`, how
-Unreal's object and name tables are found) without touching the process; **B** the DLL logs what it finds on the throwaway
-account; **C** the implementation. Whether the memory route also replaces the planned screen reader (steps 6-9) is open: it
-would make the reader unnecessary if speed, rpm and gear can be read as reliably as the rev limit.
+**Status: built (2026-11-28), not yet run in the real game.** Everything about it is in `meters-memory.md`. The staged plan A/B/C was
+collapsed on the owner's instruction ("do not stop by stages"): the on-disk analysis found the car's layout directly (the getters of the game's
+own native functions are a few instructions each), so the mod decodes them at run time instead of using offsets or Unreal's reflection data;
+the screen reader (plan steps 6-9) is no longer needed. The typed `rev_limit` stays as the fallback.

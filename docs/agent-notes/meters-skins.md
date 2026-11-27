@@ -48,12 +48,12 @@ Digits are right-aligned. The gear is shown as its number, `N` for neutral and `
 
 **The rpm comes as a fraction** (0 at the empty end of the game's own tachometer, 1 at its full end): the game's
 meter shows no number of revolutions and never says the car's rev limit. A skin can keep it a fraction (the default),
-or **`unit=rpm`** for real revolutions per minute: the value is then the bar's fill **times the rev limit the player
-gave** (`[meters] rev_limit=9000` in settings.ini), so a dial can carry the numbers real tachometers do, 0 to 9 for
-x1000 rpm. That is an exception the owner chose on 2026-11-27 to the rule above ("a skin only re-draws what the game
-already shows"): the numbers are derived (fill times a limit the player typed), so they are right only as far as the
-typed limit is. With `unit=rpm` and no rev limit the element is hidden and the log says so; the demo drive pretends to
-be a car with 8500 rpm. Digits still cannot show the rpm (refused, with that reason): a dial or a bar carries it.
+or **`unit=rpm`** for real revolutions per minute: the value is then the engine's speed as a fraction of the **car's own rev limit,
+read from the game** (`meters-memory.md`) times that limit, so a dial can carry the numbers real tachometers do, 0 to 9 for x1000 rpm.
+When the game's limit cannot be read the typed `[meters] rev_limit=9000` in settings.ini is used instead; with neither, and not in the
+demo, the element is hidden and the log says so. The demo drive pretends to be a car with 8500 rpm. (2026-11-27 the owner approved
+numbers beyond what the game's own meter shows; the numbers are now the game's own, not derived from a typed limit.) Digits still
+cannot show the rpm (refused, with that reason): a dial or a bar carries it.
 
 **The zone** is the coloured end of the scale: an arc that runs from `zone_width` rpm below the rev limit up to the
 limit, on the scale of the dial it sits over (give it the same `centre`, `min_value`/`max_value` and angles; `radius` is

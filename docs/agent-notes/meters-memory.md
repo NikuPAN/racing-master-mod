@@ -1,0 +1,90 @@
+---
+name: meters-memory
+description: How the meters mod reads the player's car from the game's memory (src/meters/gamemem), what was verified on the installed build and what only the first real run can confirm, the log lines to read, and what to do after a game update
+type: reference
+---
+
+**Decision (owner, 2026-11-27):** the README's "no game memory" promise was made for the music player and does not bind the meters.
+The meters read the player's car from the game's memory, read only. The earlier plan to read the game's own meter off the screen
+(plan steps 6-9: capture ring, digit learning, calibration window) is therefore not built; it would return only as a fallback if a
+game update broke this route. Background and rejected routes: `meters-research.md`.
+
+## What the car looks like in this build (verified on disk, 2026-11-28)
+
+Build `43bf8d49b58 2f4624708 202610090008`. The executable keeps a table of native functions (pairs of a name pointer and the exec thunk).
+`GetEngineRPM`, `GetEngineRevLimitRate`, `GetSpeedKPH`, `GetCurrentGear`, `IsPlayer` and 632 other functions belong to one native class,
+a car object whose pointer at `+0x38` leads to the car's physics state. Each exec thunk calls a getter of a few instructions. Read from
+those instructions (and reproduced by `out\gamecheck.exe`):
+
+| Number | Where | Unit |
+|---|---|---|
+| engine speed | `*(float*)(state + 0xF618)` | rad/s; times 9.549296 = rpm |
+| rev limit | `*(float*)(state + 0xF50C)` | rad/s; times 9.549296 = rpm |
+| speed | `*(float*)(state + 0x10888)` | m/s; times 3600 then 0.001 = km/h (two multiplies in a shared conversion) |
+| gear | `*(int32*)(state + 0xF7B0)` | the game's own number; `GetIsUsingReverseGear` is `== 10`, `GetIsUsingTopGear` compares with `state + 0xF7C8` |
+| player | `*(int32*)(*(*(*(object + 0x40) + 0x8B8) + 0x2E8) + 0x698) == 0` | `IsPlayer`; the other cars are not the player's |
+
+`state` is `*(object + 0x38)`. These numbers are for this build only: the mod does not contain them, it decodes them at run time
+(`car_decode.cpp` recognises the few instruction shapes the getters use), so a game update that only moves fields is followed.
+
+## How the mod finds the car (`car_source.cpp`, `ue_reader.cpp`)
+
+1. **The tables.** Unreal 4.26's name pool (`FNamePool`) and object array (`GUObjectArray`) are not exported. Both are found in the
+   executable's writable data by shape and then checked by content: block 0 of the name pool starts with the names `None` and
+   `ByteProperty`; the object array's chunks hold objects whose names resolve through the pool. The object layout (name at 0x18, class
+   at 0x10, outer at 0x20) is confirmed by finding the class `Object` as an instance of `Class`; the super-class field of a class is
+   calibrated against the chain Class > Struct > Field > Object (0x40 in 4.26).
+2. **The getters.** The five names are searched in the executable's non-code sections (each preceded by a 0 byte), then the pointers
+   to them; a pointer pair whose second word is a thunk that decodes counts (the game also has construct stubs under the same names,
+   which do not decode and are passed over).
+3. **The class.** The function objects of those names in the object table; the class that owns the most of them, confirmed when the
+   function object holds the decoded thunk's address.
+4. **The car.** Objects of that class or a subclass (memoised super-class walks) that have a state behind them (the class's default
+   object has none); among them the one the game's `IsPlayer` test says is the player's. If that test is not recognised, or flags
+   nobody, the car whose engine is running is taken and the log says it could not tell.
+5. **Sampling.** About 120 times a second: guarded reads of four numbers, plausibility ranges, published to `Channel` (one writer).
+   Every 250 ms the object is checked to still be in the table; a car that left the table (race over) is let go and the sweep for a new
+   one repeats every 2 s. The thread runs at below-normal priority and never touches the game's frame thread.
+
+Everything is read only through `ReadMemory` (structured exception handling around a copy): a stale pointer is a `false`. Nothing
+writes, hooks or calls game code. A fault cannot reach the game; a bug can only make the skin show nothing.
+
+## What the first real run must confirm (nothing below has run inside the game yet)
+
+The stand-in game of the tests uses the layouts below; only the game can say whether it matches. The log says exactly which step failed:
+
+- `the game's memory: name table found` / `object table found (N objects)` / `object layout confirmed (...)`. If a step fails the log
+  says which table was not found or which calibration failed; the mod then retries every few seconds (20 s after five failures) and the
+  skin shows nothing. Assumed: `FNamePool` block pointers at +0x10, entries with a 2-byte header (bit 0 wide, bits 6-15 length), stride
+  2; `FUObjectArray.ObjObjects` at +0x10 (objects, preallocated, max, num, max chunks, num chunks), items of 24 bytes in chunks of 65536;
+  `UObject` name at +0x18, class at +0x10, outer at +0x20, index at +0x0C; `UStruct` super-class at +0x40; `UFunction` keeps its native
+  function pointer within 0xF0 bytes after +0x30 (used only to confirm the class; without it the class is chosen by name).
+- `the car's class is "..." (its functions point at the code found)`. The class name is the first real piece of information; if it says
+  `matched by name only` the `UFunction` layout assumption did not hold, which does not break anything.
+- `car 1: "<object>" of class "<class>", ... <- read`: every car with a state, whether the game says it is the player's, its engine
+  rpm. **The meaning of `IsPlayer` is read from code, not observed**: it is `value == 0` of an integer three pointers away. If it flags
+  every car, or none, the log shows it and the fallback (the running engine) applies.
+- `first reading from the game: V km/h, R rpm, rev limit L rpm, gear G (the game's own number)`. Compare with the game's own meter. The
+  gear mapping in `ToGear` (0 neutral, 1-9 forward, 10 reverse = -1) is **assumed** from `GetIsUsingReverseGear`; the skin's gear shows
+  whatever that gives, so check neutral, first gear and reverse against the game's own digit.
+- `the car is gone (...)`: the race ended; the next car is found by the sweep.
+
+If the game updates: run `out\gamecheck.exe` first (it maps the installed executable's file and runs step 2; no game needed). `5 of 5
+getters recognised` means the code shape is unchanged and the offsets it prints are the new ones. A getter that is `NOT RECOGNISED`
+means its instructions changed shape: read the getter in a disassembler and extend `car_decode.cpp` with the new shape (and a test
+using the real bytes, as `meterstest_decode.cpp` does).
+
+## Tests
+
+`meterstest.exe`: `meterstest_decode.cpp` (the real instruction bytes of this build, moved fields, changed shapes) and
+`meterstest_gamemem.cpp` (guarded reads, the tables, the class, the cars, loss and recovery, the player flag moving, sample to reading).
+The stand-in game (`tools/testhost/meters/fake_game.cpp`) has the table shapes above, getters with other offsets (engine speed at
+0x1618, not 0xF618), a decoy table entry under each name, a class derived from the car class, a default object without state, an AI car
+and the player's car. Host run 55 runs the mod's thread against it and checks the skin pixel by pixel as run 49 does, with no demo and no
+typed rev limit. A deliberately inverted `IsPlayer` test fails 6 of the cases (checked once).
+
+## Risks the owner has accepted
+
+The ban risk of reading game memory is unknown (NEProtect watches this game; a read from inside the process is something it can see).
+The mod never writes game memory, never hooks game code, never calls game functions and never tries to hide; if the game blocks the DLL,
+stop and tell the owner (`CLAUDE.md`, "No anti-cheat bypass").
