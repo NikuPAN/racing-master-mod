@@ -456,9 +456,17 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUB
     "/PDB:$(Join-Path $obj 'meterstest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $meterTestObjects +
     $meterLogicObjects + @((Join-Path $obj 'log.obj')))
 
+# gamecheck.exe: maps the installed game's executable (never starts it) and runs the meters' getter search on it, to see
+# whether a game update changed the code the car reader relies on (tools\testhost\meters\gamecheck.cpp). Developer tool.
+$gameCheckObjects = Build-Objects @('tools\testhost\meters\gamecheck.cpp') @("/I$(Join-Path $root 'src')")
+Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'gamecheck.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
+    "/PDB:$(Join-Path $obj 'gamecheck.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $gameCheckObjects +
+    $meterLogicObjects + @((Join-Path $obj 'log.obj')))
+
 Write-Host ''
 Write-Host "Built: $dll"
 Write-Host "Built: $(Join-Path $out 'testhost.exe')"
 Write-Host "Built: $(Join-Path $out 'bystander.exe')"
 Write-Host "Built: $(Join-Path $out 'musictest.exe')"
 Write-Host "Built: $(Join-Path $out 'meterstest.exe')"
+Write-Host "Built: $(Join-Path $out 'gamecheck.exe')"

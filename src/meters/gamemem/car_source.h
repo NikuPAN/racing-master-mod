@@ -51,6 +51,20 @@ inline bool ToGear(int32_t raw, int32_t* gear) {
     return true;
 }
 
+// What the search for the five native getters in an executable's image found.
+struct Getters {
+    FloatField rpm, limit, speed;   // GetEngineRPM, GetEngineRevLimitRate, GetSpeedKPH
+    IntField gear;                  // GetCurrentGear
+    PlayerChain player;             // IsPlayer
+    uintptr_t thunks[5] = {};       // the exec thunk that decoded, by name (0 = none)
+    int stringHits[5] = {};         // how many times the function's name is in the image
+};
+
+// Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
+// each number lives. `image` need not be the running program: gamecheck.exe maps the game's file and calls this
+// on it, so the search can be checked against the installed game without starting it.
+void ScanGetters(const ImageInfo& image, Getters* out);
+
 class CarFinder {
 public:
     // Heavy (seconds at most): finds the tables, the getters and the car class. True when FindCar can run.

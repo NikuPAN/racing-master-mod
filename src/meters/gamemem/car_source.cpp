@@ -164,27 +164,41 @@ bool CarFinder::IsCarClass(uintptr_t cls) {
     return car;
 }
 
-bool CarFinder::FindGetters(const ImageInfo& image) {
+void ScanGetters(const ImageInfo& image, Getters* out) {
     GetterScan scan = {};
     scan.image = &image;
     scan.reader = ProcessReader();
     for (int i = 0; i < image.count; ++i) {
         if (!image.sections[i].executable) ForEachReadable(image.sections[i].range, kPiece, kOverlap, &StringVisit, &scan);
     }
-    for (int n = 0; n < kNameCount; ++n) {
-        if (scan.stringCount[n] == 0) {
-            Log("meters: the game's memory: the game's function \"%s\" is not in this build's executable", kNames[n]);
-        }
-    }
     for (int i = 0; i < image.count; ++i) {
         if (!image.sections[i].executable) ForEachReadable(image.sections[i].range, kPiece, kOverlap, &PointerVisit, &scan);
     }
-    rpm_ = scan.rpm;
-    limit_ = scan.limit;
-    speed_ = scan.speed;
-    gear_ = scan.gear;
-    player_ = scan.player;
-    for (int n = 0; n < kNameCount; ++n) thunks_[n] = scan.thunks[n];
+    out->rpm = scan.rpm;
+    out->limit = scan.limit;
+    out->speed = scan.speed;
+    out->gear = scan.gear;
+    out->player = scan.player;
+    for (int n = 0; n < kNameCount; ++n) {
+        out->thunks[n] = scan.thunks[n];
+        out->stringHits[n] = scan.stringCount[n];
+    }
+}
+
+bool CarFinder::FindGetters(const ImageInfo& image) {
+    Getters found;
+    ScanGetters(image, &found);
+    for (int n = 0; n < kNameCount; ++n) {
+        if (found.stringHits[n] == 0) {
+            Log("meters: the game's memory: the game's function \"%s\" is not in this build's executable", kNames[n]);
+        }
+    }
+    rpm_ = found.rpm;
+    limit_ = found.limit;
+    speed_ = found.speed;
+    gear_ = found.gear;
+    player_ = found.player;
+    for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
 
     if (rpm_.ok) {
         Log("meters: the game's memory: engine speed is at 0x%X in the car's state (pointer at 0x%X in the car object), times %.4f for rpm",
@@ -363,6 +377,15 @@ bool CarFinder::FindCar() {
         }
     }
     car_ = usable[pick].object;
+    // What the first real run needs to see: every car with a state, by name, and which one was taken.
+    for (int i = 0; i < usableCount && i < 8; ++i) {
+        char objectName[96] = "?", className[96] = "?";
+        ue_.ObjectName(usable[i].object, objectName, sizeof(objectName));
+        ue_.ObjectName(ue_.ClassOf(usable[i].object), className, sizeof(className));
+        Log("meters: car %d: \"%s\" of class \"%s\", %s, engine %.0f rpm%s", i + 1, objectName, className,
+            player_.ok ? (usable[i].player ? "the game says it is the player's" : "the game says it is not the player's") : "player test not available",
+            static_cast<double>(usable[i].rpm), i == pick ? "  <- read" : "");
+    }
     lastAliveCheckMs_ = NowMs();
     badSamples_ = 0;
     return true;
