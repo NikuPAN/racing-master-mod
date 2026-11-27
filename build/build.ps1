@@ -267,7 +267,8 @@ $musicSources = @(
 $meterLogicSources = @(
     'src\meters\demo_source.cpp',
     'src\meters\skin_parse.cpp',
-    'src\meters\skin_load.cpp'
+    'src\meters\skin_load.cpp',
+    'src\meters\gamemem\car_decode.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)
@@ -438,6 +439,7 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest_png.cpp',
     'tools\testhost\meters\meterstest_skin.cpp',
     'tools\testhost\meters\meterstest_skin_load.cpp',
+    'tools\testhost\meters\meterstest_decode.cpp',
     'tools\testhost\meters\meterstest_fixture.cpp'
 )
 $meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")

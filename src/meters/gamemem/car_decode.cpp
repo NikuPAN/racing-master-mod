@@ -1,0 +1,254 @@
+#include "car_decode.h"
+
+#include <cstring>
+
+namespace meters {
+namespace gamemem {
+
+namespace {
+
+constexpr size_t kWindow = 0x60;   // code bytes looked at for one function
+
+// The bytes at `address`, as many as can be read up to `max` (a function near the end of a readable
+// block is still decoded). Returns how many were read.
+size_t Fetch(const Reader& reader, uintptr_t address, uint8_t* buffer, size_t max) {
+    for (size_t n = max; n >= 8; --n) {
+        if (reader.Bytes(address, buffer, n)) {
+            return n;
+        }
+    }
+    return 0;
+}
+
+struct Cursor {
+    const uint8_t* bytes;
+    size_t size;
+    uintptr_t address;   // where bytes[0] is in the game
+    size_t i = 0;
+
+    bool Have(size_t n) const { return i + n <= size; }
+    uintptr_t Here() const { return address + i; }
+    bool Byte(uint8_t expected) {
+        if (!Have(1) || bytes[i] != expected) return false;
+        ++i;
+        return true;
+    }
+    bool Bytes(const uint8_t* expected, size_t n) {
+        if (!Have(n) || std::memcmp(bytes + i, expected, n) != 0) return false;
+        i += n;
+        return true;
+    }
+    bool I8(int32_t* v) {
+        if (!Have(1)) return false;
+        *v = static_cast<int8_t>(bytes[i]);
+        ++i;
+        return true;
+    }
+    bool I32(int32_t* v) {
+        if (!Have(4)) return false;
+        std::memcpy(v, bytes + i, 4);
+        i += 4;
+        return true;
+    }
+};
+
+// A memory operand [reg + disp] in the two encodings compilers use: mod 01 (8-bit) and mod 10 (32-bit),
+// with the base register in the ModRM byte's low bits and no index. `modrmReg` is the register field the
+// instruction must have (the other operand). A negative displacement is refused: these are fields.
+bool MemOperand(Cursor* c, uint8_t modrmReg, uint8_t baseReg, int32_t* disp) {
+    if (!c->Have(1)) return false;
+    const uint8_t modrm = c->bytes[c->i];
+    const uint8_t mod = modrm >> 6;
+    if (((modrm >> 3) & 7) != modrmReg || (modrm & 7) != baseReg || (mod != 1 && mod != 2)) return false;
+    ++c->i;
+    int32_t d = 0;
+    if (mod == 1 ? !c->I8(&d) : !c->I32(&d)) return false;
+    if (d < 0 || d > 0x1000000) return false;
+    *disp = d;
+    return true;
+}
+
+// 48 8B /r : mov r64, [base + disp]
+bool MovR64FromMem(Cursor* c, uint8_t dst, uint8_t base, int32_t* disp) {
+    const size_t start = c->i;
+    if (c->Byte(0x48) && c->Byte(0x8B) && MemOperand(c, dst, base, disp)) return true;
+    c->i = start;
+    return false;
+}
+
+constexpr uint8_t kRax = 0, kRcx = 1;
+
+// The common head of the getters: `mov rax,[rcx+d]`, `test rax,rax`, then a conditional jump around the
+// "no state" path. On success `bodyStart` is where the real work begins and `coreDisp` the first offset.
+bool Head(Cursor* c, int32_t* coreDisp, uintptr_t* bodyStart) {
+    if (!MovR64FromMem(c, kRax, kRcx, coreDisp)) return false;
+    static const uint8_t test[] = {0x48, 0x85, 0xC0};   // test rax, rax
+    if (!c->Bytes(test, sizeof(test))) return false;
+    if (!c->Have(2)) return false;
+    const uint8_t jcc = c->bytes[c->i];
+    int32_t rel = 0;
+    if (jcc != 0x75 && jcc != 0x74) return false;   // jne body / je nothing
+    ++c->i;
+    if (!c->I8(&rel)) return false;
+    const uintptr_t after = c->Here();
+    *bodyStart = (jcc == 0x75) ? after + static_cast<intptr_t>(rel) : after;
+    // je: the "nothing" path is at the target and the body falls through; the body follows right here.
+    // jne: the body is at the target and the bytes between are the "nothing" path (xorps/ret or ret).
+    return true;
+}
+
+// A cursor over the code at `address` (fresh read).
+bool Open(const Reader& reader, uintptr_t address, uint8_t* buffer, Cursor* c) {
+    const size_t n = Fetch(reader, address, buffer, kWindow);
+    if (n == 0) return false;
+    c->bytes = buffer;
+    c->size = n;
+    c->address = address;
+    c->i = 0;
+    return true;
+}
+
+bool ReadScale(const Reader& reader, uintptr_t ripAfterInstruction, int32_t rel, float* scale) {
+    float v = 0.0f;
+    if (!reader.Get(ripAfterInstruction + static_cast<intptr_t>(rel), &v)) return false;
+    // A scale is a plain, finite, small positive number (60/2pi, 3600, 0.001 ...); anything else means
+    // the instruction was something other than the multiply the decoder thinks it is.
+    if (!(v > 1e-6f && v < 1e6f)) return false;
+    *scale = v;
+    return true;
+}
+
+}  // namespace
+
+bool FollowExecThunk(const Reader& reader, uintptr_t thunk, uintptr_t* getter) {
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, thunk, buffer, &c)) return false;
+    // The thunk steps the script's code pointer, then calls the getter (E8 rel32). The first call within
+    // its first 0x40 bytes is it.
+    const size_t limit = c.size < 0x40 ? c.size : 0x40;
+    for (size_t i = 0; i + 5 <= limit; ++i) {
+        if (buffer[i] == 0xE8) {
+            int32_t rel = 0;
+            std::memcpy(&rel, buffer + i + 1, 4);
+            const uintptr_t target = thunk + i + 5 + static_cast<intptr_t>(rel);
+            *getter = target;
+            return true;
+        }
+    }
+    return false;
+}
+
+FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter) {
+    FloatField out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return out;
+    int32_t coreDisp = 0;
+    uintptr_t body = 0;
+    if (!Head(&c, &coreDisp, &body)) return out;
+
+    // Jump to the body (jne) or fall through to it (je).
+    Cursor b = {};
+    uint8_t bodyBuffer[kWindow];
+    if (!Open(reader, body, bodyBuffer, &b)) return out;
+
+    // movss xmm0, [rax+disp]  (F3 0F 10 /r with the register field 0)
+    static const uint8_t movss[] = {0xF3, 0x0F, 0x10};
+    int32_t fieldDisp = 0;
+    if (!b.Bytes(movss, sizeof(movss)) || !MemOperand(&b, 0, kRax, &fieldDisp)) return out;
+
+    float scale = 1.0f;
+    for (int step = 0; step < 4; ++step) {
+        if (b.Byte(0xC3)) {   // ret
+            out.ok = true;
+            out.coreDisp = coreDisp;
+            out.fieldDisp = fieldDisp;
+            out.scale = scale;
+            return out;
+        }
+        static const uint8_t mulss[] = {0xF3, 0x0F, 0x59, 0x05};   // mulss xmm0, [rip+rel]
+        if (b.Bytes(mulss, sizeof(mulss))) {
+            int32_t rel = 0;
+            float factor = 0.0f;
+            if (!b.I32(&rel) || !ReadScale(reader, b.Here(), rel, &factor)) return out;
+            scale *= factor;
+            continue;
+        }
+        if (b.Byte(0xE9)) {   // jmp rel32 to a shared conversion (m/s -> km/h): follow it once
+            int32_t rel = 0;
+            if (!b.I32(&rel)) return out;
+            const uintptr_t target = b.Here() + static_cast<intptr_t>(rel);
+            uint8_t tail[kWindow];
+            Cursor t = {};
+            if (!Open(reader, target, tail, &t)) return out;
+            for (int tstep = 0; tstep < 4; ++tstep) {
+                if (t.Byte(0xC3)) {
+                    out.ok = true;
+                    out.coreDisp = coreDisp;
+                    out.fieldDisp = fieldDisp;
+                    out.scale = scale;
+                    return out;
+                }
+                int32_t trel = 0;
+                float factor = 0.0f;
+                if (!t.Bytes(mulss, sizeof(mulss)) || !t.I32(&trel) || !ReadScale(reader, t.Here(), trel, &factor)) {
+                    return out;
+                }
+                scale *= factor;
+            }
+            return out;
+        }
+        return out;   // anything else (min/max, sign flips ...): not a plain read
+    }
+    return out;
+}
+
+IntField DecodeIntGetter(const Reader& reader, uintptr_t getter) {
+    IntField out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return out;
+    int32_t coreDisp = 0;
+    uintptr_t body = 0;
+    if (!Head(&c, &coreDisp, &body)) return out;
+    Cursor b = {};
+    uint8_t bodyBuffer[kWindow];
+    if (!Open(reader, body, bodyBuffer, &b)) return out;
+    // mov eax, [rax+disp]   (8B /r, register field 0)
+    int32_t fieldDisp = 0;
+    if (!b.Byte(0x8B) || !MemOperand(&b, 0, kRax, &fieldDisp) || !b.Byte(0xC3)) return out;
+    out.ok = true;
+    out.coreDisp = coreDisp;
+    out.fieldDisp = fieldDisp;
+    return out;
+}
+
+PlayerChain DecodePlayerGetter(const Reader& reader, uintptr_t getter) {
+    PlayerChain out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return out;
+    int32_t d0 = 0;
+    uintptr_t body = 0;
+    if (!Head(&c, &d0, &body)) return out;
+    Cursor b = {};
+    uint8_t bodyBuffer[kWindow];
+    if (!Open(reader, body, bodyBuffer, &b)) return out;
+    int32_t d1 = 0, d2 = 0, d3 = 0;
+    if (!MovR64FromMem(&b, kRax, kRax, &d1)) return out;   // mov rax, [rax+d1]
+    if (!MovR64FromMem(&b, kRcx, kRax, &d2)) return out;   // mov rcx, [rax+d2]
+    // cmp dword [rcx+d3], 0   (83 /7 ib: register field 7)
+    if (!b.Byte(0x83) || !MemOperand(&b, 7, kRcx, &d3) || !b.Byte(0x00)) return out;
+    static const uint8_t sete[] = {0x0F, 0x94, 0xC0};   // sete al
+    if (!b.Bytes(sete, sizeof(sete)) || !b.Byte(0xC3)) return out;
+    out.ok = true;
+    out.d0 = d0;
+    out.d1 = d1;
+    out.d2 = d2;
+    out.d3 = d3;
+    return out;
+}
+
+}  // namespace gamemem
+}  // namespace meters
