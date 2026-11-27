@@ -1,6 +1,7 @@
 #include "meters.h"
 
 #include "demo_source.h"
+#include "gamemem/car_source.h"
 #include "skin.h"
 #include "skin_draw.h"
 #include "telemetry.h"
@@ -18,8 +19,8 @@ namespace {
 // Constant-initialised: no start-up constructor (build gate 3).
 volatile long g_running = 0;
 
-// What the game's own meter says, written by the screen reader (not built yet). A function-local
-// static, so nothing runs at load time.
+// What the game's car says, written by the thread that reads the game's memory (gamemem/car_source.cpp). A
+// function-local static, so nothing runs at load time.
 meters::Channel& GameChannel() {
     static meters::Channel channel;
     return channel;
@@ -91,22 +92,30 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
             rpmNumbers = rpmNumbers || (e.rpmUnits && e.type != meters::ElementType::Image);
         }
         if (rpmNumbers) {
-            if (settings.revLimit > 0) {
-                Log("meters: the tachometer shows rpm numbers: the game's bar fill times the rev limit you gave, %u rpm",
-                    settings.revLimit);
-            } else if (settings.demo) {
-                Log("meters: the tachometer shows rpm numbers, and no rev limit is given, so the demo drive pretends to be "
-                    "a car with %u rpm. Under [meters] write rev_limit=<your car's limit> for the real numbers.",
-                    meters::kDemoRevLimitRpm);
+            if (settings.demo) {
+                if (settings.revLimit > 0) {
+                    Log("meters: the demo drive's rpm numbers use the rev limit you gave, %u rpm", settings.revLimit);
+                } else {
+                    Log("meters: the tachometer shows rpm numbers, and no rev limit is given, so the demo drive pretends to be "
+                        "a car with %u rpm. Under [meters] write rev_limit=<your car's limit> for the real numbers.",
+                        meters::kDemoRevLimitRpm);
+                }
+            } else if (settings.revLimit > 0) {
+                Log("meters: the tachometer shows rpm numbers from the car's own rev limit as the game has it; if that cannot be read "
+                    "it uses the rev limit you gave, %u rpm", settings.revLimit);
             } else {
-                Log("meters: the tachometer shows rpm numbers, which need the car's rev limit, and none is given, so it "
-                    "stays hidden. Under [meters] write rev_limit=<your car's limit in rpm>, for example rev_limit=9000.");
+                Log("meters: the tachometer shows rpm numbers from the car's own rev limit as the game has it; if that cannot be read "
+                    "it stays hidden. Under [meters] write rev_limit=<your car's limit in rpm> to have a fallback.");
             }
         }
         meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
         if (!settings.demo) {
-            Log("meters: the skin will follow the game's own meter on screen, which this build cannot read yet. Under "
-                "[meters] write demo=1 to see the skin move with a made-up drive.");
+            if (meters::gamemem::CarSourceStart(&GameChannel(), settings.revLimit)) {
+                Log("meters: the skin follows the player's car, read from the game's memory (read only; nothing is written to the game)");
+            } else {
+                Log("meters: the thread that reads the game's memory could not start, so the skin shows nothing. Under [meters] write "
+                    "demo=1 to see the skin move with a made-up drive.");
+            }
         } else {
             Log("meters: the demo drive is on: the skin shows a made-up drive, not the game's numbers");
         }

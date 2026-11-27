@@ -96,6 +96,8 @@
 #                                  draws nothing
 #  53-54. the sample skin            skins\classic loads without a note and draws, with a typed rev limit (53) and with the demo's pretend one (54);
 #                                  screenshots in out\screens
+#  55. the game's memory             a stand-in game (the shapes of Unreal's name and object tables, the car's getters) holds a car; the mod's reader finds it and
+#                                  the skin shows its numbers, checked pixel by pixel like run 49 (no demo, no typed rev limit)
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -765,7 +767,7 @@ try {
     Record 'layer: the probe names the layer''s object as one the mod is attached to' ($layer -match '(?i)present probe: swap chain [0-9a-f]+, \d+ presents: its function table is in testhost\.exe \(another program''s layer, which the mod is attached to as well\), and its Present entry points into version\.dll')
     Record 'layer: the Smooth Motion line says the panel is in the game''s own frame, and the mod takes no turns' ($layer.Contains('The game hands its frames to NVIDIA''s layer and the mod draws the music panel into the game''s own frame') -and -not $layer.Contains('takes turns with the game while it draws') -and -not $layer.Contains('frame code failed'))
 
-    # --- meters through the panel's frame (runs 49-52) ----------------------------------------------------
+    # --- meters through the panel's frame (runs 49-55) ----------------------------------------------------
     # The pixel test skin (tools\testhost\meters\test_skin.h, written by meterstest.exe --write-test-skin)
     # is drawn from the demo drive frozen at one moment; the host reads the frame back and checks the
     # needle's direction, the bars, the digits and the skin's place and size for exactly those numbers.
@@ -780,7 +782,7 @@ try {
     $meterLog = $panelRun.Log
     Record 'meters: the skin loaded with its eight elements and seven pictures, and says nothing else about the file' ($meterLog.Contains('meters: the skin "Pixel test" loaded (8 elements, 7 pictures)') -and -not $meterLog.Contains('meters: problem:') -and -not $meterLog.Contains('meters: note:'))
     Record 'meters: the demo drive says it is on, and the first drawn frame is logged once' ($meterLog.Contains('meters: the demo drive is on: the skin shows a made-up drive, not the game''s numbers') -and ([regex]::Matches($meterLog, 'meters: the skin "Pixel test" is on screen \(100%, 8 elements\)')).Count -eq 1)
-    Record 'meters: the tachometer in rpm says which rev limit its numbers use' ($meterLog.Contains('meters: the tachometer shows rpm numbers: the game''s bar fill times the rev limit you gave, 8000 rpm'))
+    Record 'meters: the demo drive''s tachometer in rpm says which rev limit its numbers use' ($meterLog.Contains('meters: the demo drive''s rpm numbers use the rev limit you gave, 8000 rpm'))
     Record 'meters: no fault in the frame code' (-not $meterLog.Contains('frame code failed'))
 
     $title = '50. meters: the pixel test skin, 200 percent, bottom right'
@@ -794,11 +796,11 @@ try {
     $meterLog = $panelRun.Log
     Record 'meters: a broken skin.ini is refused with every mistake named, in file order, and the log says nothing is drawn' ($meterLog -match 'meters: problem: skin\.ini line 3: "size=big" is not a width and height' -and $meterLog -match 'meters: problem: skin\.ini line 6: "type=gauge" is not a kind of element' -and $meterLog -match 'meters: problem: skin\.ini line 8: \[element\.b\] is a dial and needs a needle picture' -and $meterLog.Contains('meters: the skin "broken" did not load, so nothing is drawn') -and -not $meterLog.Contains('is on screen'))
 
-    $title = '52. meters: with the demo off nothing is drawn (the game''s meter cannot be read yet)'
+    $title = '52. meters: with the demo off the mod looks for the game''s memory, finds none in the host, and draws nothing'
     Write-TestSkin $title 'pixel' 'good'
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
-    Record 'meters: with the demo off the log explains that the game''s own meter cannot be read in this build, and what to write to see the skin' ($panelRun.Log.Contains('meters: the skin will follow the game''s own meter on screen, which this build cannot read yet. Under [meters] write demo=1') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
-    Record 'meters: a tachometer in rpm with no rev limit says it stays hidden, and what to write' ($panelRun.Log.Contains('which need the car''s rev limit, and none is given, so it stays hidden. Under [meters] write rev_limit='))
+    Record 'meters: with the demo off the skin follows the game''s memory, the host has none, and the log says what was not found' ($panelRun.Log.Contains('meters: the skin follows the player''s car, read from the game''s memory (read only; nothing is written to the game)') -and $panelRun.Log.Contains('the name table was not found in the executable''s data') -and $panelRun.Log.Contains('the game''s memory could not be read yet; trying again every few seconds') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
+    Record 'meters: a tachometer in rpm says it takes the car''s own rev limit, and what to write for a fallback' ($panelRun.Log.Contains('if that cannot be read it stays hidden. Under [meters] write rev_limit='))
     # 53. The sample skin in the repository (skins\classic) loads without a single note and draws;
     # its screenshot (20 s into the demo drive) goes to out\screens with the panel's.
     foreach ($sample in 'classic') {
@@ -821,6 +823,19 @@ try {
     Copy-Item (Join-Path $root "skins\classic") (Join-Path $skinRoot 'classic') -Recurse
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = 'meters-classic-pretend' } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'corner=top-left', 'margin=0')
     Record 'meters: with no rev limit the demo drive pretends to be a car with 8500 rpm and says so' ($panelRun.Log.Contains('no rev limit is given, so the demo drive pretends to be a car with 8500 rpm') -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:'))
+    # 55. The game's memory. The host builds a stand-in game (tools\testhost\meters\fake_game.h: the shapes of Unreal's name and
+    # object tables and of the game's car getters, with other offsets) holding the car the demo drive has at 20 s. The mod's
+    # reader must find it, pick the player's car among two, and the skin must show those numbers: the same pixel checks as run
+    # 49, but with no demo and no typed rev limit, so speed, rpm, rev limit and gear all come out of memory.
+    $title = '55. meters: the skin follows a car read from the game''s memory (the host''s stand-in game)'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100')
+    $gameLog = $panelRun.Log
+    Record 'game memory: the name table, the object table and the object layout are found, and the car class is found through its functions' ($gameLog.Contains('the game''s memory: name table found') -and $gameLog.Contains('the game''s memory: object table found (6000 objects)') -and $gameLog.Contains('object layout confirmed (the super-class field of a class is at 0x40)') -and $gameLog.Contains('the car''s class is "FakeCar" (its functions point at the code found)'))
+    Record 'game memory: each number''s place is read from the game''s own getter code, not remembered' ($gameLog.Contains('engine speed is at 0x1618 in the car''s state (pointer at 0x38 in the car object)') -and $gameLog.Contains('the rev limit is at 0x150C in the car''s state') -and $gameLog.Contains('speed is at 0x1888 in the car''s state') -and $gameLog.Contains('the gear is at 0x17B0 in the car''s state') -and $gameLog.Contains('the player''s car is told apart by the game''s own IsPlayer test'))
+    Record 'game memory: the player''s car is found among two and the first reading is logged' ($gameLog.Contains('meters: found the player''s car (2 cars in memory)') -and $gameLog.Contains('meters: first reading from the game: '))
+    Record 'game memory: nothing is reported wrong, and the skin is on screen' (-not $gameLog.Contains('meters: problem:') -and -not $gameLog.Contains('could not be read yet') -and -not $gameLog.Contains('frame code failed') -and $gameLog.Contains('meters: the skin "Pixel test" is on screen (100%, 8 elements)'))
+
 
     Write-Host ''
     Write-Host 'Summary'

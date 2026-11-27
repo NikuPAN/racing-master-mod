@@ -138,9 +138,13 @@ float Clamp01(float v) {
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
-// The rev limit the tachometer's numbers use: the player's ([meters] rev_limit), or, for the demo drive, a
-// typical one so that a skin with rpm numbers can be previewed. 0 = none: an element in rpm stays hidden.
-float EffectiveRevLimit() {
+// The rev limit the tachometer's numbers use: the car's own, read from the game (the reading carries it), else
+// the player's ([meters] rev_limit), or, for the demo drive, a typical one so that a skin with rpm numbers can be
+// previewed. 0 = none: an element in rpm stays hidden.
+float EffectiveRevLimit(const Reading& r) {
+    if ((r.valid & kHasRevLimit) && r.revLimitRpm > 0.0f) {
+        return r.revLimitRpm;
+    }
     if (g_settings.revLimit > 0) {
         return static_cast<float>(g_settings.revLimit);
     }
@@ -157,8 +161,8 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
         case Source::Rpm:
             if (!(r.valid & kHasRpm)) return false;
             if (e.rpmUnits) {
-                // The game's bar only shows how full it is; the number of revolutions is that fill times the limit.
-                const float limit = EffectiveRevLimit();
+                // The reading carries the engine's speed as a fraction of the rev limit; revolutions are that times the limit.
+                const float limit = EffectiveRevLimit(r);
                 if (limit <= 0.0f) return false;
                 *value = r.rpmFraction * limit;
             } else {
@@ -351,8 +355,8 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
                 break;
             case ElementType::Zone:
-                if ((reading.valid & kHasRpm) && EffectiveRevLimit() > 0.0f) {
-                    DrawZone(list, placement, e, EffectiveRevLimit());
+                if ((reading.valid & kHasRpm) && EffectiveRevLimit(reading) > 0.0f) {
+                    DrawZone(list, placement, e, EffectiveRevLimit(reading));
                 }
                 break;
         }

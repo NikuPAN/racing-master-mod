@@ -38,6 +38,7 @@
 
 #include "fake_layer.h"
 #include "meters/test_skin.h"
+#include "meters/fake_game.h"
 #include "meters/demo_source.h"
 #include "music/fake_player.h"
 
@@ -2859,6 +2860,19 @@ int main(int argc, char** argv) {
         return 2;
     }
     const int seconds = argc > 3 ? atoi(argv[3]) : 6;
+
+    // Run 55: the stand-in for the game's memory, holding the car the demo drive has at RACING_MASTER_MOD_TEST_DEMO_TIME,
+    // so the mod's reader (not the demo) must produce the numbers the skin shows.
+    if (EnvText("RACING_MASTER_MOD_TEST_FAKE_GAME", "") == "1") {
+        mtr::BuildFakeGame();
+        const meters::Reading r = meters::DemoReading(atof(EnvText("RACING_MASTER_MOD_TEST_DEMO_TIME", "20").c_str()));
+        mtr::FakeCar car;
+        car.speedKph = r.speedKph;
+        car.revLimitRpm = 8000.0f;
+        car.rpm = r.rpmFraction * car.revLimitRpm;
+        car.rawGear = r.gear;
+        mtr::SetFakePlayerCar(car);
+    }
 
     const bool forwardingOk = CheckForwarding();
     const bool standInOk = CheckStandInInUse();

@@ -5,11 +5,9 @@
 // player; it shares src/core (log, settings, the frame hook) and, for drawing, the panel's Dear
 // ImGui frame (src/music/panel/overlay.h).
 //
-// The numbers come from the game's own meter on screen, read from the finished frame (never from
-// the game's memory or files: the README promises neither). A skin only re-draws what the game
-// already shows.
-//
-// Status: skeleton. Nothing is read or drawn yet.
+// The numbers come from the game's memory (src/meters/gamemem): the player's car, read only. That is
+// the owner's decision of 2026-11-27; the README's "no game memory" promise is the music player's.
+// Or from a made-up drive when [meters] demo=1.
 
 #include "../core/settings.h"
 
