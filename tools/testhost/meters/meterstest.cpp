@@ -64,5 +64,6 @@ int main(int argc, char** argv) {
     mtr::TestSkinParse();
     mtr::TestSkinLoad();
     mtr::TestCarDecode();
+    mtr::TestGameMemory();
     return mtr::Summary() == 0 ? 0 : 1;
 }

@@ -21,6 +21,7 @@ void TestDemo();
 void TestSkinParse();
 void TestSkinLoad();
 void TestCarDecode();
+void TestGameMemory();
 
 // meterstest_fixture.cpp: writes the pixel test skin (test_skin.h) or a broken one into `folder`. 0 = written.
 int WriteTestSkin(const std::wstring& folder, bool bad);

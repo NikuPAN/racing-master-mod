@@ -2,8 +2,8 @@
 
 // What a meter shows, and how it travels from whoever measured it to whoever draws it.
 //
-// The numbers are the game's own meter as read from the finished frame (src/meters/readout, not
-// built yet) or a made-up drive (demo_source.h). Nothing here knows which.
+// The numbers are the player's car as read from the game's memory (src/meters/gamemem) or a made-up
+// drive (demo_source.h). Nothing here knows which.
 //
 // Rules of this mod's frame code apply: no allocation, no lock, no log, no exception. Constant
 // initialisation only (build gate 3: no start-up constructors).
@@ -19,6 +19,7 @@ enum ReadingBits : uint32_t {
     kHasSpeed = 1,
     kHasRpm = 2,
     kHasGear = 4,
+    kHasRevLimit = 8,   // the car's own rev limit, read from the game (revLimitRpm)
 };
 
 struct Reading {
@@ -27,6 +28,7 @@ struct Reading {
     // not a number of revolutions: a skin maps it to its own dial.
     float rpmFraction = 0.0f;
     int32_t gear = 0;          // kHasGear: 0 neutral, -1 reverse, 1 and up forward
+    float revLimitRpm = 0.0f;  // kHasRevLimit: the car's rev limit in rpm, as the game has it
     uint32_t valid = 0;
     uint64_t tickMs = 0;       // GetTickCount64 when it was measured
 };
@@ -81,7 +83,7 @@ public:
     }
 
 private:
-    static constexpr int kWords = 6;
+    static constexpr int kWords = 7;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -90,6 +92,7 @@ private:
         w[3] = r.valid;
         w[4] = static_cast<uint32_t>(r.tickMs & 0xFFFFFFFFu);
         w[5] = static_cast<uint32_t>(r.tickMs >> 32);
+        std::memcpy(&w[6], &r.revLimitRpm, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -97,6 +100,7 @@ private:
         r->gear = static_cast<int32_t>(w[2]);
         r->valid = w[3];
         r->tickMs = (static_cast<uint64_t>(w[5]) << 32) | w[4];
+        std::memcpy(&r->revLimitRpm, &w[6], 4);
     }
 
     std::atomic<uint32_t> seq_{0};

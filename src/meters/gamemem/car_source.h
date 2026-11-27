@@ -1,0 +1,104 @@
+#pragma once
+
+// The player's car, read from the game's memory (owner's decision, 2026-11-27: the "no game memory" promise is
+// the music player's, not the meters'; docs/agent-notes/meters-research.md).
+//
+// Finding it, step by step, all read only and all logged in plain words:
+//   1. the game's name table and object table (ue_reader.h);
+//   2. the five native getters the game's own code uses for the car (GetEngineRPM, GetEngineRevLimitRate,
+//      GetSpeedKPH, GetCurrentGear, IsPlayer), found through the executable's table of native functions, and
+//      where each number lives, read from the getter's own instructions (car_decode.h);
+//   3. the class that owns those functions, found through its function objects in the object table;
+//   4. the car objects of that class, and among them the player's (IsPlayer, decoded the same way).
+// Then a sample is a handful of guarded reads of floats: no game code runs, nothing is written.
+//
+// Threads: Discover/FindCar sweep the object table and run on the meters' own worker thread, never on the
+// game's frame thread. Sample is cheap and runs on the same thread.
+
+#include "car_decode.h"
+#include "memread.h"
+#include "ue_reader.h"
+
+#include "../telemetry.h"
+
+#include <cstdint>
+#include <unordered_map>
+
+namespace meters {
+namespace gamemem {
+
+struct CarSample {
+    bool hasSpeed = false;
+    bool hasRpm = false;
+    bool hasRevLimit = false;
+    bool hasGear = false;
+    float speedKph = 0.0f;
+    float rpm = 0.0f;
+    float revLimitRpm = 0.0f;
+    int32_t rawGear = 0;   // the game's own gear number for the car's state; see ToGear
+};
+
+// The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
+// reverse as 10 (its own GetIsUsingReverseGear compares with 10); neutral is taken as 0 and the forward gears
+// as 1 to 9. Not yet confirmed against the game's own display: the log prints the raw number.
+inline bool ToGear(int32_t raw, int32_t* gear) {
+    if (raw == 10) {
+        *gear = -1;
+        return true;
+    }
+    if (raw < 0 || raw > 9) return false;
+    *gear = raw;
+    return true;
+}
+
+class CarFinder {
+public:
+    // Heavy (seconds at most): finds the tables, the getters and the car class. True when FindCar can run.
+    bool Discover();
+    bool Discovered() const { return carClass_ != 0; }
+
+    // A sweep of the object table for the player's car. True when one was chosen.
+    bool FindCar();
+    bool HasCar() const { return car_ != 0; }
+    void Lose() { car_ = 0; }
+
+    // The chosen car's numbers now. False when the car is gone or its state unreadable (then Lose() was
+    // called and FindCar should run again later).
+    bool Sample(CarSample* out);
+
+    // What the log line about the first sample prints.
+    int Candidates() const { return candidates_; }
+    bool IdentifiedPlayer() const { return identifiedPlayer_; }
+    uintptr_t Car() const { return car_; }
+    bool HasRevLimitGetter() const { return limit_.ok; }
+
+private:
+    bool IsCarClass(uintptr_t cls);
+    bool CarState(uintptr_t car, uintptr_t* core) const;
+    bool FindGetters(const ImageInfo& image);
+    bool FindCarClass();
+
+    UeReader ue_;
+    FloatField rpm_, limit_, speed_;
+    IntField gear_;
+    PlayerChain player_;
+    uintptr_t thunks_[5] = {};      // the exec thunks that decoded, by name (kNames order)
+    uintptr_t carClass_ = 0;
+    uintptr_t car_ = 0;
+    uint64_t lastAliveCheckMs_ = 0;
+    int candidates_ = 0;
+    int badSamples_ = 0;
+    bool identifiedPlayer_ = false;
+    std::unordered_map<uintptr_t, char> classMemo_;   // class -> 1 car class / 0 not
+};
+
+// Worker thread, once: starts the thread that finds the car and publishes it to `channel` (about 120 times a
+// second while a race is on). `typedRevLimit` (rpm, 0 = none) stands in for the car's limit only when the
+// game's own cannot be read. Returns false if the thread could not start.
+bool CarSourceStart(Channel* channel, unsigned typedRevLimit);
+
+// The reading a sample makes (shared with the tests).
+Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs);
+
+}  // namespace gamemem
+}  // namespace meters

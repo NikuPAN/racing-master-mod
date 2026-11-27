@@ -268,7 +268,10 @@ $meterLogicSources = @(
     'src\meters\demo_source.cpp',
     'src\meters\skin_parse.cpp',
     'src\meters\skin_load.cpp',
-    'src\meters\gamemem\car_decode.cpp'
+    'src\meters\gamemem\car_decode.cpp',
+    'src\meters\gamemem\memread.cpp',
+    'src\meters\gamemem\ue_reader.cpp',
+    'src\meters\gamemem\car_source.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)
@@ -396,8 +399,12 @@ Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testho
 # through #pragma comment in fake_layer.cpp).
 $layerObject = Join-Path $obj 'fake_layer.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$layerObject", (Join-Path $root 'tools\testhost\fake_layer.cpp')))
+# The stand-in for the game's memory (tools\testhost\meters\fake_game.h): the host builds it when the test asks, and the
+# mod's car reader finds it in the host's data the way it finds the real tables in the game.
+$fakeGameObject = Join-Path $obj 'fake_game_host.obj'
+Invoke-Tool $cl ($hostFlags + @("/Fo$fakeGameObject", (Join-Path $root 'tools\testhost\meters\fake_game.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'testhost.exe')", '/SUBSYSTEM:CONSOLE', $hostObject, $fakeObject,
-    $layerObject, (Join-Path $obj 'demo_source.obj'), 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
+    $layerObject, $fakeGameObject, (Join-Path $obj 'demo_source.obj'), 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
 
 $bystanderObject = Join-Path $obj 'bystander.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$bystanderObject", (Join-Path $root 'tools\testhost\bystander.cpp')))
@@ -440,12 +447,14 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest_skin.cpp',
     'tools\testhost\meters\meterstest_skin_load.cpp',
     'tools\testhost\meters\meterstest_decode.cpp',
+    'tools\testhost\meters\meterstest_gamemem.cpp',
+    'tools\testhost\meters\fake_game.cpp',
     'tools\testhost\meters\meterstest_fixture.cpp'
 )
 $meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")
 Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
     "/PDB:$(Join-Path $obj 'meterstest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $meterTestObjects +
-    $meterLogicObjects)
+    $meterLogicObjects + @((Join-Path $obj 'log.obj')))
 
 Write-Host ''
 Write-Host "Built: $dll"
