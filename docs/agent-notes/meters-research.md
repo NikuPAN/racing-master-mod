@@ -95,10 +95,15 @@ code from the game's log and looks the limit up in a table, (3) the game's memor
 picked "read it from the game's data" and, told twice that it means reading game memory (breaks the README's promise, higher
 ban risk because of NEProtect, offsets that break with every game update), chose **(3) the game's memory**.
 
-**Status: not started.** It reverses the 2026-11-25 decision for this one value, so it comes with guardrails, all to be kept:
-opt-in (a setting, off by default), read-only (no write, no hook of game code, no anti-cheat bypass), only the rev limit (and
-later speed, rpm, gear if the reader proves worse), and the README sentence is the owner's to word before any release. The
-staged plan to propose: **A** on-disk analysis of the executable (Unreal reflection names, `MaxRPM`, `GetEngineRPM`) without
-touching the process; **B** a read-only probe in the process on the throwaway account, logging what was found; **C** the
-implementation, with a fallback to the typed limit whenever a read fails or looks wrong. Never touch the running game process
-from here, and never on the owner's main account. The typed limit stays as the fallback in every case.
+**The owner's ruling, same day:** the README's "no game memory, no game files, no network" promise was made for the music player and
+**does not apply to the meters mod**. So reading the game's memory is allowed for meters, and the hedges first written here (opt-in
+setting, "only the rev limit", README wording as a condition) are dropped; do not put them back. What stays, as ordinary engineering
+and the project rules: **no anti-cheat bypass** (no hiding the module, no unhooking the game's checks, no outside injector), nothing
+written into the game's memory by the mod, tests only on the throwaway account, and a read that fails or looks wrong falls back to
+the typed limit (and to the screen reader if that gets built). The ban risk is unknown and is the owner's to carry; NEProtect
+watches this game and a memory read is something it can see.
+
+**Status: not started.** Staged: **A** on-disk analysis of the executable (reflection names such as `MaxRPM`, `GetEngineRPM`, how
+Unreal's object and name tables are found) without touching the process; **B** the DLL logs what it finds on the throwaway
+account; **C** the implementation. Whether the memory route also replaces the planned screen reader (steps 6-9) is open: it
+would make the reader unnecessary if speed, rpm and gear can be read as reliably as the rev limit.

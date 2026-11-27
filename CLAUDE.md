@@ -12,8 +12,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 - **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
   speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
-  owner's choices: **read the game's own meter from the finished frame** (no game memory, no game
-  files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
+  owner's choices: **first read the game's own meter from the finished frame** (chosen 2026-11-25 while the music
+  player's "no game memory" promise was assumed to cover this mod; the owner corrected that on 2026-11-27, see below), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
   route: `docs/agent-notes/meters-research.md`. **Built (plan steps 0-4, runs 48-54, about 0.01 ms a frame):** the skeleton,
   `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`, `rev_limit`), the lock-free reading channel, the demo drive, the
@@ -26,8 +26,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   **Rpm numbers (owner, 2026-11-27):** a skin may give the tachometer real revolutions (`unit=rpm`: the bar's fill times the car's rev limit)
   and draw a red `zone` at the limit; the owner approved this as an exception to "a skin only re-draws what the game already shows". The limit is typed
   by the player (`[meters] rev_limit=`, 1000-20000; none given: the element stays hidden and the log says so; the demo pretends 8500).
-  The owner then chose to have the limit **read from the game's memory**: **not started**, because it breaks the README's "no game memory"
-  promise and raises the ban risk; it needs the owner's wording of the README and a staged, read-only, opt-in plan first (`meters-research.md`).
+  **The meters mod may read the game's memory (owner, 2026-11-27):** the "no game memory" promise is the music player's, not the
+  meters'. The rev limit (and, if it proves better than the screen reader, speed, rpm and gear) is to be read from the game's own
+  data inside the DLL. **Not started**; the plan and what stays fixed are in `meters-research.md` ("Decision of 2026-11-27").
   **Waiting on the owner:** (1) the meter settings row in the panel (plan step 5): a layout change, so the design needs the
   owner's agreement; until then everything is set in `settings.ini`. (2) How skins reach players (release zip, install
   line), and the README sentence that the mod reads the picture the game draws. (3) Calibration will want the mouse while
@@ -185,8 +186,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   "DLSS 5 one-click" tools use a leaked build; do not build on them.
 - **Never test in the real game on the owner's main account**, and never copy the DLL into the game
   folder yourself. Hand the owner the exact steps instead.
-- **Never touch the running game process** (no attaching, no memory reads). Analysis of the
-  game is read-only and on disk.
+- **Never touch the running game process from outside** (no attaching, no injector, no memory reads by a tool of
+  mine). Analysis of the game is read-only and on disk. Exception by the owner's decision of 2026-11-27: the **meters**
+  code inside `version.dll` may read the game's memory (`src/meters/`); nothing else in the DLL may, and the music
+  player's promise of no game memory is unchanged.
 - **The mod stays dormant outside the game.** `UniCrashReporter.exe` and other programs in the
   game folder also import `version.dll`; they must get plain forwarding and nothing else. That
   is why `version.dll` statically imports **KERNEL32 only**; everything else is delay-loaded.
