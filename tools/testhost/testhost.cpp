@@ -2638,6 +2638,14 @@ void RunPanel(Host& host, const char* outputFolder, int seconds, const char* scr
     }
     host.format = kGameLayout.format;
     g_clearColour = kPanelClearColour;
+    // RACING_MASTER_MOD_TEST_CLEAR=<0..255>: the grey of the host's background, so that a skin can be rendered
+    // over black and over white and laid over a real screenshot afterwards (a mock; never used by the suite).
+    static FLOAT s_clear[4] = {0.45f, 0.45f, 0.45f, 1.0f};
+    char clearText[16] = "";
+    if (GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_CLEAR", clearText, sizeof(clearText)) > 0) {
+        s_clear[0] = s_clear[1] = s_clear[2] = static_cast<float>(atoi(clearText)) / 255.0f;
+        g_clearColour = s_clear;
+    }
     g_panelHost = &host;
     wchar_t folder[MAX_PATH];
     MultiByteToWideChar(CP_ACP, 0, outputFolder, -1, folder, MAX_PATH);

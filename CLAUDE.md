@@ -20,11 +20,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   skin format with its loader (`meters-skins.md`), skins drawn through the panel's ImGui frame (checked pixel by pixel in the
   host against the demo drive), and two sample skins (`skins/classic`, `skins/digital`). With `demo=1` a skin moves; with
   `demo=0` nothing is drawn and the log says the game's own meter cannot be read yet. **Not in the real game yet.**
-  **Waiting on the owner:** (1) five or six race screenshots of the game's own meter (standing still, mid speed, near the
-  redline, each camera view, drifting): without them the screen reader (plan steps 6-9) cannot be designed; the in-race meter
-  has never been seen. (2) The meter settings row in the panel (plan step 5): a layout change, so the design needs the
-  owner's agreement; until then everything is set in `settings.ini`. (3) How skins reach players (release zip, install
-  line), and the README sentence that the mod reads the picture the game draws. (4) Calibration will want the mouse while
+  **The owner sent eight race screenshots (2026-11-27); measured in `meters-hud.md`:** the game shows speed (km/h, three digits,
+  dim leading zeros), the gear and an rpm bar (white fill from the left, all red at the redline) at the top centre in every
+  camera view, so the screen reader (plan steps 6-9) is unblocked. Still unseen: reverse and neutral, mph, other window sizes.
+  **Waiting on the owner:** (1) the meter settings row in the panel (plan step 5): a layout change, so the design needs the
+  owner's agreement; until then everything is set in `settings.ini`. (2) How skins reach players (release zip, install
+  line), and the README sentence that the mod reads the picture the game draws. (3) Calibration will want the mouse while
   open, an exception to "clicks outside the panel go to the game": a marked mode with an always-clickable Cancel. The plan is
   `~/.claude/plans/do-i-need-to-fluffy-scone.md`. The branch contains `fix/smooth-motion` (the owner's game test of that is
   still pending) and is not merged.
