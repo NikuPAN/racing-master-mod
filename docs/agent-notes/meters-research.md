@@ -73,3 +73,32 @@ the game's own meter does not display.
 against real screenshots (never from guesses about the layout), learn the digit shapes on the
 player's PC at calibration (the game's glyph images are NetEase art and are never shipped), and
 write what a new HUD layout would change in this note.
+
+## Decision of 2026-11-27: real rpm numbers on the tachometer
+
+The owner asked for the classic skin's tachometer to carry real numbers ("N x1000 rpm") and to read the car's rev limit.
+What is true, from the files on disk:
+
+- The game's own rpm bar only shows how full it is; the car's rev limit is on screen nowhere in the chase, bonnet or
+  low views (the cockpit's 3D dashboard shows a scale and a number, but it is the car model's own art and differs per car).
+- **No file the game writes (log, config, saves, caches, replays) holds an rpm figure or a rev limit** (searched 2026-11-27 for
+  rpm, rev limit, redline, engine speed, `ENGINE_RPM`: nothing outside the content paks and the executable). The paks have
+  the modified footer (`meters-research.md`, above) and could not be read here; the car data is presumably in them.
+- The log does name the car in a race (`carcode:1002`, `BP_10022_C`), so a per-car table would be possible.
+
+**Built:** `[meters] rev_limit=<rpm>` (typed by the player), `unit=rpm` and the `zone` element in the skin format, the
+classic skin's tachometer with 0 to 9 (x1000 rpm) and a red zone ending at the limit. **The owner approved this as an
+exception to "a skin only re-draws what the game already shows"** (the numbers are the bar's fill times a typed limit).
+
+**Where the limit comes from (owner, 2026-11-27):** the options were (1) the player types it (built), (2) the mod reads the car
+code from the game's log and looks the limit up in a table, (3) the game's memory, (4) cracking the pak files. The owner first
+picked "read it from the game's data" and, told twice that it means reading game memory (breaks the README's promise, higher
+ban risk because of NEProtect, offsets that break with every game update), chose **(3) the game's memory**.
+
+**Status: not started.** It reverses the 2026-11-25 decision for this one value, so it comes with guardrails, all to be kept:
+opt-in (a setting, off by default), read-only (no write, no hook of game code, no anti-cheat bypass), only the rev limit (and
+later speed, rpm, gear if the reader proves worse), and the README sentence is the owner's to word before any release. The
+staged plan to propose: **A** on-disk analysis of the executable (Unreal reflection names, `MaxRPM`, `GetEngineRPM`) without
+touching the process; **B** a read-only probe in the process on the throwaway account, logging what was found; **C** the
+implementation, with a fallback to the typed limit whenever a read fails or looks wrong. Never touch the running game process
+from here, and never on the owner's main account. The typed limit stays as the fallback in every case.

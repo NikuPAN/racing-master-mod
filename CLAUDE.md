@@ -16,13 +16,18 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   files: the README's promise), one DLL with a switch per feature (`[meters] mode`, off by default),
   the game's own meter left in place and the skin shown elsewhere. Research and every rejected
   route: `docs/agent-notes/meters-research.md`. **Built (plan steps 0-4, runs 48-54, about 0.01 ms a frame):** the skeleton,
-  `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`), the lock-free reading channel, the demo drive, the
+  `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`, `rev_limit`), the lock-free reading channel, the demo drive, the
   skin format with its loader (`meters-skins.md`), skins drawn through the panel's ImGui frame (checked pixel by pixel in the
-  host against the demo drive), and a sample skin (`skins/classic`). With `demo=1` a skin moves; with
+  host against the demo drive), and a sample skin (`skins/classic`, its tachometer with real numbers, 0 to 9 for x1000 rpm, and a red zone at the limit). With `demo=1` a skin moves; with
   `demo=0` nothing is drawn and the log says the game's own meter cannot be read yet. **Not in the real game yet.**
   **The owner sent eight race screenshots (2026-11-27); measured in `meters-hud.md`:** the game shows speed (km/h, three digits,
   dim leading zeros), the gear and an rpm bar (white fill from the left, all red at the redline) at the top centre in every
   camera view, so the screen reader (plan steps 6-9) is unblocked. Still unseen: reverse and neutral, mph, other window sizes.
+  **Rpm numbers (owner, 2026-11-27):** a skin may give the tachometer real revolutions (`unit=rpm`: the bar's fill times the car's rev limit)
+  and draw a red `zone` at the limit; the owner approved this as an exception to "a skin only re-draws what the game already shows". The limit is typed
+  by the player (`[meters] rev_limit=`, 1000-20000; none given: the element stays hidden and the log says so; the demo pretends 8500).
+  The owner then chose to have the limit **read from the game's memory**: **not started**, because it breaks the README's "no game memory"
+  promise and raises the ban risk; it needs the owner's wording of the README and a staged, read-only, opt-in plan first (`meters-research.md`).
   **Waiting on the owner:** (1) the meter settings row in the panel (plan step 5): a layout change, so the design needs the
   owner's agreement; until then everything is set in `settings.ini`. (2) How skins reach players (release zip, install
   line), and the README sentence that the mod reads the picture the game draws. (3) Calibration will want the mouse while
@@ -216,7 +221,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 56 hidden runs, 631 checks (2026-11-25), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 57 hidden runs, 661 checks (2026-11-27), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -331,6 +336,8 @@ demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_sou
 corner=bottom-left   ; the same six places as [panel] corner
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
+rev_limit=0          ; 1000 to 20000: the car's rev limit in rpm, typed by the player; a tachometer with unit=rpm needs it (0 = none, the
+                     ; element stays hidden and the log says what to write)
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)

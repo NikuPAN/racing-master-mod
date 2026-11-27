@@ -23,7 +23,7 @@ size=420x300                 ; REQUIRED: the area the skin fills, in pixels at 1
 [element.speed_dial]         ; a name of letters, digits, _ and -, up to 40; each is unique (any case)
 type=dial                    ; REQUIRED: image, dial, digits or bar
 source=speed                 ; speed, rpm or gear (what each type allows is below)
-unit=mph                     ; speed only: kph (default) or mph
+unit=mph                     ; speed: kph (default) or mph. rpm: rpm (real numbers) or fraction (default)
 face=speed_face.png          ; dial: optional background picture
 at=0,0                       ; top-left of the face / picture / first digit
 needle=needle.png
@@ -40,14 +40,26 @@ max_angle=135
 | `image` | none | `picture`, `at` | |
 | `dial` | speed, rpm | `source`, `needle`, `min_angle`, `max_angle`, speed: `max_value`; with a `face`: `at`; without: `centre` | `face`, `pivot`, `centre`, `min_value`, `unit` |
 | `digits` | speed, gear | `source`, `atlas`, `cell=WxH`, `at` | `digits` (1 to 6, default 3 for speed and 1 for gear), `leading_zeros=0/1`, `spacing`, `unit` |
-| `bar` | speed, rpm | `source`, `picture`, `at`, speed: `max_value` | `min_value`, `direction=right/up`, `unit` |
+| `bar` | speed, rpm | `source`, `picture`, `at`, speed or rpm in rpm: `max_value` | `min_value`, `direction=right/up`, `unit` |
+| `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000) |
 
 The **atlas** is one row of equal cells: `0123456789`, or for the gear `0123456789NR` (12 cells).
 Digits are right-aligned. The gear is shown as its number, `N` for neutral and `R` for reverse.
 
-**The rpm is a fraction** (0 at the empty end of the game's own tachometer, 1 at its full end), never
-a number of revolutions: the game's meter has no such number, and a skin maps the fraction to its own
-dial. Digits therefore cannot show the rpm (refused, with that reason).
+**The rpm comes as a fraction** (0 at the empty end of the game's own tachometer, 1 at its full end): the game's
+meter shows no number of revolutions and never says the car's rev limit. A skin can keep it a fraction (the default),
+or **`unit=rpm`** for real revolutions per minute: the value is then the bar's fill **times the rev limit the player
+gave** (`[meters] rev_limit=9000` in settings.ini), so a dial can carry the numbers real tachometers do, 0 to 9 for
+x1000 rpm. That is an exception the owner chose on 2026-11-27 to the rule above ("a skin only re-draws what the game
+already shows"): the numbers are derived (fill times a limit the player typed), so they are right only as far as the
+typed limit is. With `unit=rpm` and no rev limit the element is hidden and the log says so; the demo drive pretends to
+be a car with 8500 rpm. Digits still cannot show the rpm (refused, with that reason): a dial or a bar carries it.
+
+**The zone** is the coloured end of the scale: an arc that runs from `zone_width` rpm below the rev limit up to the
+limit, on the scale of the dial it sits over (give it the same `centre`, `min_value`/`max_value` and angles; `radius` is
+its outer edge and `thickness` its width, stroked along the middle). It is its own element, drawn where the limit is, so
+a face picture carries no red zone of its own and the zone moves with the limit. Draw order is file order: put the zone
+after the dial it sits over.
 
 ## What the loader checks, and says
 
