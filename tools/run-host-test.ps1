@@ -94,7 +94,8 @@
 #                                  direction, bars, digits, place and size (100 % top left, 200 % bottom
 #                                  right); a skin with mistakes is refused and draws nothing; demo off
 #                                  draws nothing
-#  53. the sample skin               skins\classic loads without a note and draws; its screenshot is in out\screens
+#  53-54. the sample skin            skins\classic loads without a note and draws, with a typed rev limit (53) and with the demo's pretend one (54);
+#                                  screenshots in out\screens
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -563,11 +564,11 @@ try {
     # --- music panel ------------------------------------------------------------------------------
     # 25. [panel] and [keys]: good values are taken, bad ones refused with a reason; the mod runs on.
     $panelIniRoot = Join-Path $work 'lad-ini-panel'
-    Write-Ini (Join-Path $panelIniRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'language=zh-TW', 'text_size=huge', 'mode=sometimes', 'source=other_app', 'colour=red', 'corner=middle', 'compact=2', '[keys]', 'next=F2', 'jump=F3', '[meters]', 'mode=maybe', 'shape=round') 'utf8'
+    Write-Ini (Join-Path $panelIniRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'language=zh-TW', 'text_size=huge', 'mode=sometimes', 'source=other_app', 'colour=red', 'corner=middle', 'compact=2', '[keys]', 'next=F2', 'jump=F3', '[meters]', 'mode=maybe', 'shape=round', 'rev_limit=500') 'utf8'
     $run = Invoke-Run '25. settings.ini with [panel] and [keys] values' (Join-Path $work 'testhost.exe') @('quick', $work, '1') $flag $panelIniRoot
     $log = Read-Log $run.Log
     Record 'panel settings: bad values refused with a reason, unknown keys named, mod keeps running' ($log.Contains('"text_size=huge" is not small, medium or large') -and $log.Contains('"mode=sometimes" is not off, on or keys') -and $log.Contains('unknown key "colour" under [panel]') -and $log.Contains('"corner=middle" is not top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right') -and $log.Contains('"compact=2" is not 0 or 1') -and $log.Contains('unknown key "jump" under [keys]') -and $log.Contains('settings: stage 1') -and ($run.Lines -match '^marker: found').Count -eq 1)
-    Record 'meters settings: a bad mode is refused with a reason, an unknown key is named, the meters stay off and say nothing' ($log.Contains('"mode=maybe" under [meters] is not off or on') -and $log.Contains('unknown key "shape" under [meters]') -and -not $log.Contains('meters: switched on'))
+    Record 'meters settings: a bad mode is refused with a reason, an unknown key is named, the meters stay off and say nothing' ($log.Contains('"mode=maybe" under [meters] is not off or on') -and $log.Contains('unknown key "shape" under [meters]') -and $log.Contains('"rev_limit=500" under [meters] is not the car''s rev limit in rpm, from 1000 to 20000') -and -not $log.Contains('meters: switched on'))
 
     # 27-32. Screenshots: English and the draft Chinese at each text size.
     foreach ($language in 'en', 'zh-TW') {
@@ -775,16 +776,17 @@ try {
     }
     $title = '49. meters: the pixel test skin, 100 percent, top left'
     Write-TestSkin $title 'pixel' 'good'
-    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=top-left', 'margin=0', 'scale=100')
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=top-left', 'margin=0', 'scale=100', 'rev_limit=8000')
     $meterLog = $panelRun.Log
-    Record 'meters: the skin loaded with its six elements and six pictures, and says nothing else about the file' ($meterLog.Contains('meters: the skin "Pixel test" loaded (6 elements, 6 pictures)') -and -not $meterLog.Contains('meters: problem:') -and -not $meterLog.Contains('meters: note:'))
-    Record 'meters: the demo drive says it is on, and the first drawn frame is logged once' ($meterLog.Contains('meters: the demo drive is on: the skin shows a made-up drive, not the game''s numbers') -and ([regex]::Matches($meterLog, 'meters: the skin "Pixel test" is on screen \(100%, 6 elements\)')).Count -eq 1)
+    Record 'meters: the skin loaded with its eight elements and seven pictures, and says nothing else about the file' ($meterLog.Contains('meters: the skin "Pixel test" loaded (8 elements, 7 pictures)') -and -not $meterLog.Contains('meters: problem:') -and -not $meterLog.Contains('meters: note:'))
+    Record 'meters: the demo drive says it is on, and the first drawn frame is logged once' ($meterLog.Contains('meters: the demo drive is on: the skin shows a made-up drive, not the game''s numbers') -and ([regex]::Matches($meterLog, 'meters: the skin "Pixel test" is on screen \(100%, 8 elements\)')).Count -eq 1)
+    Record 'meters: the tachometer in rpm says which rev limit its numbers use' ($meterLog.Contains('meters: the tachometer shows rpm numbers: the game''s bar fill times the rev limit you gave, 8000 rpm'))
     Record 'meters: no fault in the frame code' (-not $meterLog.Contains('frame code failed'))
 
     $title = '50. meters: the pixel test skin, 200 percent, bottom right'
     Write-TestSkin $title 'pixel' 'good'
-    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '3'; RACING_MASTER_MOD_TEST_METERS_SCALE = '200'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'bottom-right'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '10' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=bottom-right', 'margin=10', 'scale=200')
-    Record 'meters: at 200 percent the skin is drawn at that size and says so' ($panelRun.Log.Contains('meters: the skin "Pixel test" is on screen (200%, 6 elements)'))
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '3'; RACING_MASTER_MOD_TEST_METERS_SCALE = '200'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'bottom-right'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '10' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=bottom-right', 'margin=10', 'scale=200', 'rev_limit=8000')
+    Record 'meters: at 200 percent the skin is drawn at that size and says so' ($panelRun.Log.Contains('meters: the skin "Pixel test" is on screen (200%, 8 elements)'))
 
     $title = '51. meters: a skin with mistakes is refused and nothing is drawn'
     Write-TestSkin $title 'broken' 'bad'
@@ -796,6 +798,7 @@ try {
     Write-TestSkin $title 'pixel' 'good'
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
     Record 'meters: with the demo off the log explains that the game''s own meter cannot be read in this build, and what to write to see the skin' ($panelRun.Log.Contains('meters: the skin will follow the game''s own meter on screen, which this build cannot read yet. Under [meters] write demo=1') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
+    Record 'meters: a tachometer in rpm with no rev limit says it stays hidden, and what to write' ($panelRun.Log.Contains('which need the car''s rev limit, and none is given, so it stays hidden. Under [meters] write rev_limit='))
     # 53. The sample skin in the repository (skins\classic) loads without a single note and draws;
     # its screenshot (20 s into the demo drive) goes to out\screens with the panel's.
     foreach ($sample in 'classic') {
@@ -803,11 +806,21 @@ try {
         $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
         New-Item -ItemType Directory -Force $skinRoot | Out-Null
         Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
-        $counts = if ($sample -eq 'classic') { '6 elements, 8 pictures' } else { '5 elements, 5 pictures' }
-        $panelRun = Invoke-PanelRun $title 'meters' "meters-$sample-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = "meters-$sample" } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0')
+        $counts = '7 elements, 8 pictures'
+        $panelRun = Invoke-PanelRun $title 'meters' "meters-$sample-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = "meters-$sample" } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', 'rev_limit=9000')
         $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
         Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
+        Record "meters: the sample skin $sample uses the typed rev limit for its rpm numbers" ($panelRun.Log.Contains("rev limit you gave, 9000 rpm"))
     }
+
+    # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the
+    # screenshot shows what the tachometer looks like then.
+    $title = '54. meters: the sample skin classic with the demo drive''s pretend rev limit'
+    $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root "skins\classic") (Join-Path $skinRoot 'classic') -Recurse
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = 'meters-classic-pretend' } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'corner=top-left', 'margin=0')
+    Record 'meters: with no rev limit the demo drive pretends to be a car with 8500 rpm and says so' ($panelRun.Log.Contains('no rev limit is given, so the demo drive pretends to be a car with 8500 rpm') -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:'))
 
     Write-Host ''
     Write-Host 'Summary'

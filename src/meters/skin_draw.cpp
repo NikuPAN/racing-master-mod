@@ -7,6 +7,7 @@
 
 #include <d3d11.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 
@@ -137,6 +138,15 @@ float Clamp01(float v) {
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
+// The rev limit the tachometer's numbers use: the player's ([meters] rev_limit), or, for the demo drive, a
+// typical one so that a skin with rpm numbers can be previewed. 0 = none: an element in rpm stays hidden.
+float EffectiveRevLimit() {
+    if (g_settings.revLimit > 0) {
+        return static_cast<float>(g_settings.revLimit);
+    }
+    return g_settings.demo ? static_cast<float>(kDemoRevLimitRpm) : 0.0f;
+}
+
 // The value a source means, in the unit the element asked for. False when the reading lacks it.
 bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
     switch (e.source) {
@@ -146,7 +156,14 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             return true;
         case Source::Rpm:
             if (!(r.valid & kHasRpm)) return false;
-            *value = r.rpmFraction;
+            if (e.rpmUnits) {
+                // The game's bar only shows how full it is; the number of revolutions is that fill times the limit.
+                const float limit = EffectiveRevLimit();
+                if (limit <= 0.0f) return false;
+                *value = r.rpmFraction * limit;
+            } else {
+                *value = r.rpmFraction;
+            }
             return true;
         case Source::Gear:
             if (!(r.valid & kHasGear)) return false;
@@ -238,6 +255,26 @@ void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float v
     }
 }
 
+// The coloured end of a tachometer: an arc from `zoneWidth` rpm below the rev limit to the limit, on the scale of
+// the dial it sits over (same value range and angles). Stroked along the middle of its thickness.
+void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit) {
+    const float from = std::max(limit - e.zoneWidth, e.minValue);
+    const float to = std::min(limit, e.maxValue);
+    if (!(to > from)) {
+        return;
+    }
+    auto angleOf = [&](float value) {
+        const float t = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+        // Degrees clockwise from up, as the dial's; ImGui's arcs start from the right and grow clockwise on a screen
+        // whose y points down, so up is -90 degrees.
+        return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
+    };
+    const float a0 = angleOf(from), a1 = angleOf(to);
+    const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
+    list->PathArcTo(At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), 48);
+    list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
+}
+
 Placement Place(float displayWidth, float displayHeight) {
     Placement p;
     p.scale = static_cast<float>(g_settings.scalePercent) / 100.0f;
@@ -312,6 +349,11 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 break;
             case ElementType::Bar:
                 if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
+                break;
+            case ElementType::Zone:
+                if ((reading.valid & kHasRpm) && EffectiveRevLimit() > 0.0f) {
+                    DrawZone(list, placement, e, EffectiveRevLimit());
+                }
                 break;
         }
     }

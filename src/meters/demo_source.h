@@ -13,6 +13,9 @@ namespace meters {
 constexpr double kDemoLapSeconds = 40.0;
 // The demo's top speed and the gear tops (the speed at which each gear reaches the end of its rpm).
 constexpr float kDemoTopSpeedKph = 240.0f;
+// The rev limit the demo drive pretends to have when the player gave none ([meters] rev_limit), so that a skin
+// with a tachometer in rpm can be previewed. rpm = the drive's rpm fraction times this.
+constexpr unsigned kDemoRevLimitRpm = 8500;
 
 // The demo's reading `seconds` into the drive (any non-negative time; it repeats every
 // kDemoLapSeconds). All three fields are valid; tickMs is left 0 for the caller to fill.

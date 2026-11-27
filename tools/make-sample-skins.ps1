@@ -35,7 +35,7 @@ function Color([int]$R, [int]$G, [int]$B, [int]$A = 255) { [System.Drawing.Color
 
 # A dial face: a dark disc with a rim, ticks and, when $Numbers is given, a number at each long tick.
 # Angles are degrees clockwise from straight up, the same as skin.ini's min_angle and max_angle.
-function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom) {
+function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom, [string]$Caption = '') {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $mid = $Size / 2.0
@@ -68,6 +68,11 @@ function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAng
             $g.DrawString([string]$Numbers[[int]($i / $LongEvery)], $font, $brush, [single]($mid + $dx * $rn), [single]($mid + $dy * $rn), $format)
             $brush.Dispose()
         }
+    }
+    if ($Caption) {
+        # What the numbers mean, under the middle of the dial (for the tachometer: "x1000 rpm").
+        $captionFont = New-Object System.Drawing.Font('Segoe UI', [single]($Size * 0.052), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString($Caption, $captionFont, (New-Object System.Drawing.SolidBrush((Color 170 176 190))), [single]$mid, [single]($mid + $Size * 0.17), $format)
     }
     Save-Canvas $c $Path
 }
@@ -116,7 +121,9 @@ function Draw-Cap([string]$Path, [int]$Size) {
 # ---- classic: two round dials, big speed digits, the gear in the tachometer's hub ------------------------
 $classic = Join-Path $out 'classic'
 Draw-Face (Join-Path $classic 'speed_face.png') 300 -135 135 28 4 @(0, 40, 80, 120, 160, 200, 240, 280) -1
-Draw-Face (Join-Path $classic 'rpm_face.png') 200 -135 135 20 5 $null 0.85
+# The tachometer: 0 to 9 (x1000 rpm) over the same 270 degrees; the red zone at the rev limit is a skin element of its
+# own (rpm_zone), drawn by the mod where the player's rev limit is, so the face carries no red of its own.
+Draw-Face (Join-Path $classic 'rpm_face.png') 200 -135 135 18 2 @(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) -1 'x1000 rpm'
 Draw-Needle (Join-Path $classic 'speed_needle.png') 14 132 24 (Color 240 90 50)
 Draw-Needle (Join-Path $classic 'rpm_needle.png') 12 86 18 (Color 240 90 50)
 Draw-Atlas (Join-Path $classic 'digits_big.png') 28 42 'Segoe UI' (Color 240 242 248)
@@ -159,13 +166,28 @@ digits=3
 [element.rpm_dial]
 type=dial
 source=rpm
+unit=rpm
 face=rpm_face.png
 at=320,55
 needle=rpm_needle.png
 pivot=6,68
 centre=420,155
+max_value=9000
 min_angle=-135
 max_angle=135
+
+[element.rpm_zone]
+type=zone
+source=rpm
+unit=rpm
+centre=420,155
+radius=76
+thickness=5
+max_value=9000
+min_angle=-135
+max_angle=135
+colour=EB463C
+zone_width=1000
 
 [element.rpm_cap]
 type=image

@@ -45,7 +45,7 @@ constexpr size_t kMaxSkinIniBytes = 64 * 1024;
 constexpr size_t kMaxPictureFileBytes = 16u * 1024 * 1024;
 constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures together, as 8-bit RGBA
 
-enum class ElementType { Image, Dial, Digits, Bar };
+enum class ElementType { Image, Dial, Digits, Bar, Zone };
 enum class Source { None, Speed, Rpm, Gear };
 enum class SpeedUnit { Kph, Mph };
 
@@ -55,6 +55,10 @@ struct SkinElement {
     ElementType type = ElementType::Image;
     Source source = Source::None;         // dial, digits, bar
     SpeedUnit unit = SpeedUnit::Kph;      // when the source is speed
+    // unit=rpm (source rpm): the value is the game's rpm bar fill times the rev limit the player gave
+    // ([meters] rev_limit), in revolutions per minute, so a dial can carry real numbers (0 to 9, x1000).
+    // Without it the value is the bar's 0-to-1 fraction. With unit=rpm and no rev limit the element is hidden.
+    bool rpmUnits = false;
     float x = 0.0f, y = 0.0f;             // `at`: top-left on the skin (image, bar, digits, a dial's face)
     bool hasAt = false;
 
@@ -84,6 +88,13 @@ struct SkinElement {
 
     // Bar: grows to the right, or upwards.
     bool vertical = false;
+
+    // Zone (a coloured arc on a tachometer, drawn from `zoneWidth` rpm below the rev limit up to the limit,
+    // on the scale of the dial it sits over: the same min/max value and angles, `centre`, `radius`): an arc
+    // `thickness` wide whose middle is at `radius - thickness / 2`.
+    float radius = 0.0f, thickness = 0.0f;
+    float zoneWidth = 1000.0f;            // rpm
+    uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
 };
 
 struct SkinDef {

@@ -241,6 +241,8 @@ const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle
                                  "min_value", "max_value", "min_angle", "max_angle"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
+const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
+                                 "min_angle", "max_angle", "colour", "color", "zone_width"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -256,6 +258,7 @@ bool KeyBelongsTo(ElementType type, const std::string& key) {
         case ElementType::Dial: return Contains(kDialKeys, key);
         case ElementType::Digits: return Contains(kDigitsKeys, key);
         case ElementType::Bar: return Contains(kBarKeys, key);
+        case ElementType::Zone: return Contains(kZoneKeys, key);
     }
     return false;
 }
@@ -266,8 +269,30 @@ const char* TypeName(ElementType type) {
         case ElementType::Dial: return "dial";
         case ElementType::Digits: return "digits";
         case ElementType::Bar: return "bar";
+        case ElementType::Zone: return "zone";
     }
     return "?";
+}
+
+// "EB463C" or "#EB463C", with two more digits for the alpha ("EB463CC0"). False when it is not that.
+bool ParseColour(const std::string& text, uint8_t* r, uint8_t* g, uint8_t* b, uint8_t* a) {
+    std::string hex = !text.empty() && text[0] == '#' ? text.substr(1) : text;
+    if (hex.size() != 6 && hex.size() != 8) return false;
+    unsigned value[4] = {0, 0, 0, 255};
+    for (size_t i = 0; i < hex.size(); ++i) {
+        const char c = hex[i];
+        unsigned digit;
+        if (c >= '0' && c <= '9') digit = static_cast<unsigned>(c - '0');
+        else if (c >= 'a' && c <= 'f') digit = static_cast<unsigned>(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') digit = static_cast<unsigned>(c - 'A' + 10);
+        else return false;
+        value[i / 2] = (i % 2 == 0) ? digit * 16 : value[i / 2] + digit;
+    }
+    *r = static_cast<uint8_t>(value[0]);
+    *g = static_cast<uint8_t>(value[1]);
+    *b = static_cast<uint8_t>(value[2]);
+    *a = static_cast<uint8_t>(value[3]);
+    return true;
 }
 
 bool PlainId(const std::string& id) {
@@ -316,8 +341,8 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
         if (k.key == "type") typeKey = &k;
     }
     if (!typeKey) {
-        sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits or "
-                    "type=bar.", id.c_str());
+        sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits, type=bar or "
+                    "type=zone.", id.c_str());
         return;
     }
     SkinElement e;
@@ -327,14 +352,17 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
     else if (EqualsNoCase(typeKey->value, "dial")) e.type = ElementType::Dial;
     else if (EqualsNoCase(typeKey->value, "digits")) e.type = ElementType::Digits;
     else if (EqualsNoCase(typeKey->value, "bar")) e.type = ElementType::Bar;
+    else if (EqualsNoCase(typeKey->value, "zone")) e.type = ElementType::Zone;
     else {
-        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits or bar.",
+        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar or zone.",
                     Shown(typeKey->value).c_str());
         return;
     }
 
     bool sourceSeen = false, minAngleSeen = false, maxAngleSeen = false, maxValueSeen = false, digitsSeen = false;
-    bool cellSeen = false;
+    bool cellSeen = false, radiusSeen = false, thicknessSeen = false;
+    std::string unitText;   // read after the loop: what it may be depends on the source, which can come later
+    int unitLine = 0;
     const bool before = sink->fatal;
     sink->fatal = false;   // this element's own flag; merged back at the end
     for (const RawKey& k : section.keys) {
@@ -351,9 +379,20 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else if (EqualsNoCase(k.value, "gear")) e.source = Source::Gear;
             else sink->Fatal(k.line, "\"source=%s\" is not something the game shows. Use speed, rpm or gear.", Shown(k.value).c_str());
         } else if (k.key == "unit") {
-            if (EqualsNoCase(k.value, "kph")) e.unit = SpeedUnit::Kph;
-            else if (EqualsNoCase(k.value, "mph")) e.unit = SpeedUnit::Mph;
-            else sink->Fatal(k.line, "\"unit=%s\" is not a speed unit. Use kph or mph.", Shown(k.value).c_str());
+            unitText = k.value;
+            unitLine = k.line;
+        } else if (k.key == "radius") {
+            if (TakeNumber(k, &e.radius, "70", sink)) radiusSeen = true;
+        } else if (k.key == "thickness") {
+            if (TakeNumber(k, &e.thickness, "6", sink)) thicknessSeen = true;
+        } else if (k.key == "zone_width") {
+            TakeNumber(k, &e.zoneWidth, "1000", sink);
+        } else if (k.key == "colour" || k.key == "color") {
+            if (!ParseColour(k.value, &e.colourR, &e.colourG, &e.colourB, &e.colourA)) {
+                sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=EB463C (red, "
+                            "green, blue), or eight with the see-through amount last.", k.key.c_str(), Shown(k.value).c_str(),
+                            k.key.c_str());
+            }
         } else if (k.key == "at") {
             if (TakePoint(k, &e.x, &e.y, sink)) e.hasAt = true;
         } else if (k.key == "picture") {
@@ -403,6 +442,24 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
         }
     }
 
+    // The unit, now that the source is known: speed in kph or mph; the tachometer as the bar's fraction
+    // (the default) or in rpm (the fill times the rev limit the player gave).
+    if (!unitText.empty()) {
+        if (e.source == Source::Speed) {
+            if (EqualsNoCase(unitText, "kph")) e.unit = SpeedUnit::Kph;
+            else if (EqualsNoCase(unitText, "mph")) e.unit = SpeedUnit::Mph;
+            else sink->Fatal(unitLine, "\"unit=%s\" is not a speed unit. Use kph or mph.", Shown(unitText).c_str());
+        } else if (e.source == Source::Rpm) {
+            if (EqualsNoCase(unitText, "rpm")) e.rpmUnits = true;
+            else if (EqualsNoCase(unitText, "fraction")) e.rpmUnits = false;
+            else sink->Fatal(unitLine, "\"unit=%s\" is not a unit of the tachometer. Use rpm for real revolutions per minute "
+                             "(the bar's fill times the rev limit), or leave unit out for the bar's 0-to-1 fraction.",
+                             Shown(unitText).c_str());
+        } else if (sourceSeen) {
+            sink->Warn(unitLine, "unit only matters when the source is speed or rpm; it is ignored here.");
+        }
+    }
+
     // What each kind needs. Every message names the element, so a long skin.ini is easy to search.
     const char* typeName = TypeName(e.type);
     const char* id8 = id.c_str();
@@ -425,6 +482,9 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(minAngleSeen && maxAngleSeen, "both angles, for example min_angle=-135 and max_angle=135 "
                  "(degrees clockwise from straight up)");
             if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the scale, for example max_value=300");
+            if (e.source == Source::Rpm && e.rpmUnits) {
+                need(maxValueSeen, "the rpm at the end of the scale, for example max_value=9000 (it is in rpm because of unit=rpm)");
+            }
             if (!e.picture.empty()) need(e.hasAt, "a place for its face, for example at=0,0");
             if (e.picture.empty() && !e.hasCentre) {
                 sink->Fatal(line, "[element.%s] is a dial without a face, so it needs centre=x,y: where the needle turns "
@@ -440,7 +500,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(sourceSeen, "a source: source=speed or source=gear");
             if (sourceSeen && e.source == Source::Rpm) {
                 sink->Fatal(line, "[element.%s] is digits and cannot show the rpm: the game's tachometer has no number. "
-                            "Use a dial or a bar for the rpm.", id8);
+                            "Use a dial or a bar for the rpm (a dial with unit=rpm can carry the numbers on its scale).", id8);
             }
             need(!e.picture.empty(), "an atlas picture, for example atlas=digits.png");
             need(cellSeen, "the size of one digit, for example cell=32x48");
@@ -455,16 +515,37 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(!e.picture.empty(), "a picture, for example picture=bar.png");
             need(e.hasAt, "a place, for example at=10,10");
             if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the bar, for example max_value=300");
+            if (e.source == Source::Rpm && e.rpmUnits) {
+                need(maxValueSeen, "the rpm at the end of the bar, for example max_value=9000 (it is in rpm because of unit=rpm)");
+            }
+            break;
+        case ElementType::Zone:
+            need(sourceSeen && e.source == Source::Rpm, "source=rpm: a zone marks the end of the tachometer, at the rev limit");
+            need(e.rpmUnits, "unit=rpm: it is placed in rpm, from below the rev limit up to it");
+            need(e.hasCentre, "the dial's centre, for example centre=150,150 (the same as the dial it sits over)");
+            need(radiusSeen && thicknessSeen, "radius and thickness in pixels, for example radius=76 and thickness=6");
+            need(minAngleSeen && maxAngleSeen, "both angles, the same as the dial it sits over, for example min_angle=-135 "
+                 "and max_angle=135");
+            need(maxValueSeen, "the rpm at the end of the dial's scale, for example max_value=9000");
+            if (radiusSeen && thicknessSeen && (!(e.radius > 0.0f) || !(e.thickness > 0.0f) || e.thickness > e.radius * 2.0f)) {
+                sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
+                            "thicker than twice its radius.", id8, e.radius, e.thickness);
+            }
+            if (!(e.zoneWidth > 0.0f) || e.zoneWidth > 10000.0f) {
+                sink->Fatal(line, "[element.%s] has zone_width=%g. It is the length of the zone in rpm, from 1 to 10000, for "
+                            "example zone_width=1000.", id8, e.zoneWidth);
+            }
+            if (minAngleSeen && maxAngleSeen && (e.minAngle == e.maxAngle || std::fabs(e.minAngle) > 720.0f ||
+                                                 std::fabs(e.maxAngle) > 720.0f)) {
+                sink->Fatal(line, "[element.%s] has min_angle=%g and max_angle=%g. They must differ and each be within "
+                            "720 degrees.", id8, e.minAngle, e.maxAngle);
+            }
             break;
     }
-    if ((e.type == ElementType::Dial || e.type == ElementType::Bar) && !(e.minValue < e.maxValue)) {
+    if ((e.type == ElementType::Dial || e.type == ElementType::Bar || e.type == ElementType::Zone) &&
+        !(e.minValue < e.maxValue)) {
         sink->Fatal(line, "[element.%s] has min_value=%g and max_value=%g. The minimum must be below the maximum.", id8,
                     e.minValue, e.maxValue);
-    }
-    if (e.source != Source::Speed && e.source != Source::None) {
-        for (const RawKey& k : section.keys) {
-            if (k.key == "unit") sink->Warn(k.line, "unit only matters when the source is speed; it is ignored here.");
-        }
     }
 
     const bool thisFatal = sink->fatal;

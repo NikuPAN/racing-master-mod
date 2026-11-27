@@ -218,8 +218,9 @@ void TestSkinParse() {
         const Parsed places = Parse("[skin]\nsize=300x300\n[element.d]\ntype=digits\nsource=speed\natlas=a.png\n"
                                     "cell=8x8\nat=0,0\ndigits=9\n");
         Check(!places.ok && Says(places, "from 1 to 6"), "skin parse: digits=9 is outside 1 to 6");
-        const Parsed unit = Parse(head + "min_angle=0\nmax_angle=90\nunit=knots\n");
-        Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown unit is refused");
+        const Parsed unit = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=1,1\n"
+                                  "min_angle=0\nmax_angle=90\nmax_value=300\nunit=knots\n");
+        Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown speed unit is refused");
         const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=boost\nneedle=n.png\ncentre=1,1\n"
                                     "min_angle=0\nmax_angle=90\n");
         Check(!source.ok && Says(source, "\"source=boost\" is not something the game shows"),
@@ -248,10 +249,78 @@ void TestSkinParse() {
                   Says(p, "\"picture\" is not used by a dial element", 0) && Says(p, "\"[extra]\" is not a section", 0) &&
                   Says(p, "\"stray\" is not a key=value line", 0),
               "skin parse: each typo is named as a note, with its place", "%s", Dump(p).c_str());
-        const Parsed unitRpm = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=rpm\nunit=mph\nneedle=n.png\n"
-                                     "centre=1,1\nmin_angle=0\nmax_angle=90\n");
-        Check(unitRpm.ok && Says(unitRpm, "unit only matters when the source is speed", 0),
-              "skin parse: a unit on an rpm dial is a note, not an error");
+        const Parsed unitGear = Parse("[skin]\nsize=300x300\n[element.g]\ntype=digits\nsource=gear\nunit=mph\natlas=a.png\n"
+                                      "cell=8x8\nat=0,0\n");
+        Check(unitGear.ok && Says(unitGear, "unit only matters when the source is speed or rpm", 0),
+              "skin parse: a unit on the gear is a note, not an error");
+    }
+
+    // The tachometer in real rpm: unit=rpm, read after the source whichever comes first.
+    {
+        const std::string dial = "[skin]\nsize=300x300\n[element.t]\ntype=dial\nsource=rpm\nneedle=n.png\ncentre=1,1\n"
+                                 "min_angle=-135\nmax_angle=135\n";
+        const Parsed fraction = Parse(dial);
+        Check(fraction.ok && !fraction.def.elements[0].rpmUnits && fraction.def.elements[0].maxValue == 1.0f,
+              "skin parse: an rpm dial without a unit stays the bar's 0-to-1 fraction");
+        const Parsed rpm = Parse(dial + "unit=rpm\nmax_value=9000\n");
+        Check(rpm.ok && rpm.def.elements[0].rpmUnits && rpm.def.elements[0].maxValue == 9000.0f,
+              "skin parse: unit=rpm with the rpm at the end of the scale reads whole", "%s", Dump(rpm).c_str());
+        const Parsed first = Parse("[skin]\nsize=300x300\n[element.t]\ntype=dial\nunit=rpm\nsource=rpm\nneedle=n.png\n"
+                                   "centre=1,1\nmin_angle=-135\nmax_angle=135\nmax_value=9000\n");
+        Check(first.ok && first.def.elements[0].rpmUnits, "skin parse: unit may come before source in the file");
+        const Parsed noMax = Parse(dial + "unit=rpm\n");
+        Check(!noMax.ok && Says(noMax, "the rpm at the end of the scale, for example max_value=9000"),
+              "skin parse: a dial in rpm must say the rpm at the end of its scale");
+        const Parsed bar = Parse("[skin]\nsize=300x300\n[element.b]\ntype=bar\nsource=rpm\nunit=rpm\npicture=b.png\nat=0,0\n");
+        Check(!bar.ok && Says(bar, "the rpm at the end of the bar, for example max_value=9000"),
+              "skin parse: a bar in rpm must say the rpm at its end");
+        const Parsed explicitFraction = Parse(dial + "unit=fraction\n");
+        Check(explicitFraction.ok && !explicitFraction.def.elements[0].rpmUnits, "skin parse: unit=fraction is the default said out loud");
+        const Parsed mph = Parse(dial + "unit=mph\n");
+        Check(!mph.ok && Says(mph, "\"unit=mph\" is not a unit of the tachometer. Use rpm"),
+              "skin parse: a speed unit on the tachometer is refused, and rpm is offered", "%s", Dump(mph).c_str());
+    }
+
+    // The zone: a coloured arc at the rev limit, on a dial's scale.
+    {
+        const std::string zone = "[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=150,150\n"
+                                 "radius=76\nthickness=6\nmax_value=9000\nmin_angle=-135\nmax_angle=135\n";
+        const Parsed good = Parse(zone);
+        const meters::SkinElement* z = good.ok ? &good.def.elements[0] : nullptr;
+        Check(z && z->type == meters::ElementType::Zone && z->radius == 76.0f && z->thickness == 6.0f && z->zoneWidth == 1000.0f &&
+                  z->colourR == 235 && z->colourG == 70 && z->colourB == 60 && z->colourA == 255 && z->hasCentre,
+              "skin parse: a zone reads whole, with 1000 rpm and red as its defaults", "%s", Dump(good).c_str());
+        const Parsed coloured = Parse(zone + "colour=#00ffAA80\nzone_width=500\n");
+        const meters::SkinElement* c = coloured.ok ? &coloured.def.elements[0] : nullptr;
+        Check(c && c->colourR == 0 && c->colourG == 255 && c->colourB == 170 && c->colourA == 128 && c->zoneWidth == 500.0f,
+              "skin parse: a colour in hexadecimal (with # and with a see-through amount) and a zone width are read",
+              "%s", Dump(coloured).c_str());
+        const Parsed american = Parse(zone + "color=112233\n");
+        Check(american.ok && american.def.elements[0].colourR == 0x11 && american.def.elements[0].colourB == 0x33,
+              "skin parse: color is read like colour");
+        for (const char* bad : {"red", "12345", "GG0000", "#12345678AB", ""}) {
+            const Parsed p = Parse(zone + "colour=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: the colour \"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not a colour. Write six hexadecimal digits, for example colour=EB463C"), name, "%s", Dump(p).c_str());
+        }
+        const Parsed bare = Parse("[skin]\nsize=300x300\n[element.z]\ntype=zone\n");
+        Check(!bare.ok && Says(bare, "source=rpm: a zone marks the end of the tachometer") && Says(bare, "unit=rpm") &&
+                  Says(bare, "the dial's centre") && Says(bare, "radius and thickness") && Says(bare, "both angles") &&
+                  Says(bare, "max_value=9000"),
+              "skin parse: a zone missing everything gets one message for each thing it needs", "%s", Dump(bare).c_str());
+        const Parsed speedZone = Parse("[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=speed\nunit=kph\ncentre=1,1\n"
+                                       "radius=50\nthickness=5\nmax_value=300\nmin_angle=0\nmax_angle=90\n");
+        Check(!speedZone.ok && Says(speedZone, "source=rpm: a zone marks the end of the tachometer"),
+              "skin parse: a zone only goes with the rpm");
+        const Parsed thick = Parse(zone + "thickness=200\n");
+        Check(!thick.ok && Says(thick, "thickness=200"), "skin parse: an arc thicker than twice its radius is refused");
+        const Parsed wide = Parse(zone + "zone_width=0\n");
+        Check(!wide.ok && Says(wide, "zone_width=0"), "skin parse: a zone of no length is refused");
+        const Parsed stray = Parse(zone + "picture=a.png\n");
+        Check(stray.ok && Says(stray, "\"picture\" is not used by a zone element", 0), "skin parse: a picture on a zone is a note");
+        const Parsed sameAngle = Parse(zone + "max_angle=-135\n");
+        Check(!sameAngle.ok && Says(sameAngle, "must differ"), "skin parse: a zone's equal angles are refused");
     }
 
     // Structure.

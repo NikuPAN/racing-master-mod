@@ -2623,6 +2623,39 @@ void ScriptMeters(Host& host) {
     printf("  gear shown as %d\n", reading.gear);
     Check("Z8 the gear digit shows the gear (N when it is 0)",
           Near(pixel(kGearX + kCellWidth / 2.0, kGearY + kCellHeight / 2.0), gr, gg, gb));
+
+    // The tachometer in rpm: the needle shows the bar's fill times the rev limit the run gave, on a 0 to 9000 scale.
+    const double revLimit = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_REVLIMIT", "8000").c_str());
+    const double rpm = reading.rpmFraction * revLimit;
+    const double rAngle = (kRDialMinAngle + (kRDialMaxAngle - kRDialMinAngle) * std::min(1.0, rpm / kRDialMax)) *
+                          3.14159265358979 / 180.0;
+    const double rdx = std::sin(rAngle), rdy = -std::cos(rAngle);
+    bool rAlong = true, rOpposite = true;
+    for (int r : {8, 16, 24, 32}) {
+        rAlong = rAlong && Near(pixel(kRDialX + rdx * r, kRDialY + rdy * r), kRNeedleR, kRNeedleG, kRNeedleB);
+        rOpposite = rOpposite && Near(pixel(kRDialX - rdx * r, kRDialY - rdy * r), kBgR, kBgG, kBgB);
+    }
+    printf("  rpm %.0f (fill %.3f x limit %.0f): needle at %.1f degrees\n", rpm, static_cast<double>(reading.rpmFraction),
+           revLimit, rAngle * 180.0 / 3.14159265358979);
+    Check("Z9 the rpm dial's needle points where the bar's fill times the rev limit says, on a scale of real rpm",
+          rAlong && rOpposite);
+
+    // The zone: an arc from 1000 rpm below the limit up to it, on that same scale, and nowhere else.
+    auto zoneAt = [&](double rpmValue, double radius) {
+        const double a = (kRDialMinAngle + (kRDialMaxAngle - kRDialMinAngle) * std::min(1.0, rpmValue / kRDialMax)) *
+                         3.14159265358979 / 180.0;
+        return pixel(kRDialX + std::sin(a) * radius, kRDialY - std::cos(a) * radius);
+    };
+    const double middleRadius = kZoneRadius - kZoneThickness / 2.0;
+    const bool zoneIn = Near(zoneAt(revLimit - 500.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                        Near(zoneAt(revLimit - 900.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                        Near(zoneAt(revLimit - 100.0, middleRadius), kZoneR, kZoneG, kZoneB);
+    const bool zoneOut = !Near(zoneAt(revLimit - 1300.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit + 350.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit - 500.0, kZoneRadius - kZoneThickness - 6.0), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit - 500.0, kZoneRadius + 6.0), kZoneR, kZoneG, kZoneB);
+    Check("Z10 the zone covers the last 1000 rpm up to the rev limit on the dial, and not the scale before or after it",
+          zoneIn && zoneOut);
 }
 
 void RunPanel(Host& host, const char* outputFolder, int seconds, const char* script, const char* name) {

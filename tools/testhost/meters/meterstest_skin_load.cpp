@@ -229,6 +229,15 @@ void TestSkinLoad() {
         Check(sticks.ok && Says(sticks, "[element.logo] reaches outside the skin's area (200x120): it covers 150,100 to 250,150", 0),
               "skin load: an element that sticks out of the skin is a note with its numbers, and the skin loads", "%s",
               Dump(sticks).c_str());
+
+        // A zone is an arc with no picture: a skin of nothing else loads, with no picture and no note.
+        const std::wstring zoneDir = work.Folder(L"zone-only");
+        Put(zoneDir, "skin.ini", std::string(kHead) + "[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=100,60\nradius=50\n"
+                                                      "thickness=6\nmax_value=9000\nmin_angle=-135\nmax_angle=135\n");
+        const Loaded zoneOnly = Load(zoneDir);
+        Check(zoneOnly.ok && zoneOnly.skin.pictures.empty() && zoneOnly.skin.def.elements.size() == 1 && zoneOnly.messages.empty(),
+              "skin load: a zone needs no picture; a skin of one zone loads without a note", "ok=%d %s", zoneOnly.ok,
+              Dump(zoneOnly).c_str());
     }
 
     // A skin whose files have Chinese names, and the list of skins.
@@ -244,7 +253,7 @@ void TestSkinLoad() {
 
         const std::vector<std::wstring> names = meters::ListSkinFolders(work.Root());
         // Folders above with a skin.ini: night, missing-picture, not-a-png, cut-png, too-wide, heavy, pivot, atlas,
-        // atlas-short, atlas-gear, outside, and the Chinese one. "empty" has none.
+        // atlas-short, atlas-gear, outside, zone-only, and the Chinese one. "empty" has none.
         bool hasNight = false, hasEmpty = false, hasChinese = false, sorted = true;
         for (size_t i = 0; i < names.size(); ++i) {
             hasNight = hasNight || names[i] == L"night";
@@ -252,7 +261,7 @@ void TestSkinLoad() {
             hasChinese = hasChinese || names[i] == L"測試盤";
             if (i > 0 && !(names[i - 1] < names[i])) sorted = false;
         }
-        Check(names.size() == 12 && hasNight && hasChinese && !hasEmpty && sorted,
+        Check(names.size() == 13 && hasNight && hasChinese && !hasEmpty && sorted,
               "skin list: the folders with a skin.ini are listed, sorted; a folder without one is not", "%zu names", names.size());
         Check(meters::ListSkinFolders(work.Root() + L"\\none").empty(), "skin list: a root that does not exist lists nothing");
     }

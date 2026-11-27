@@ -57,6 +57,10 @@ struct MeterSettings {
     unsigned corner = UiCornerBottomLeft;   // the same six places as the panel's
     unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
     unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
+    // The car's rev limit in rpm (1000 to 20000), 0 = not given. The game's own rpm bar only shows how full it
+    // is; a skin that shows rpm numbers (unit=rpm) multiplies that fill by this number. Typed by the player
+    // for now (the owner's decision of 2026-11-27: real numbers on the tachometer).
+    unsigned revLimit = 0;
 };
 
 struct Settings {

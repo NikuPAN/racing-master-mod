@@ -238,11 +238,15 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 height = static_cast<float>(e.cellHeight);
                 break;
             }
+            case ElementType::Zone:
+                break;   // an arc: no picture to check
         }
-        const float left = e.type == ElementType::Dial && e.pictureIndex < 0 ? e.centreX : e.x;
-        const float top = e.type == ElementType::Dial && e.pictureIndex < 0 ? e.centreY : e.y;
-        if (ok && (left < 0.0f || top < 0.0f || left + width > skin.def.width || top + height > skin.def.height) &&
-            !(e.type == ElementType::Dial && e.pictureIndex < 0)) {
+        // A face-less dial and a zone have no top-left to measure from.
+        const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone;
+        const float left = e.x;
+        const float top = e.y;
+        if (ok && measurable &&
+            (left < 0.0f || top < 0.0f || left + width > skin.def.width || top + height > skin.def.height)) {
             Say(messages, false, "[element.%s] reaches outside the skin's area (%dx%d): it covers %g,%g to %g,%g. It will be "
                 "drawn, but part of it may be cut off or lie outside the skin.", e.id.c_str(), skin.def.width,
                 skin.def.height, left, top, left + width, top + height);

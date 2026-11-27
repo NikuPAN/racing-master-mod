@@ -40,12 +40,19 @@ int WriteTestSkin(const std::wstring& folder, bool bad) {
     ini += "[element.tacho]\ntype=bar\nsource=rpm\npicture=tacho.png\nat=0,250\n\n";
     ini += "[element.vbar]\ntype=bar\nsource=speed\npicture=vbar.png\nat=360,150\nmax_value=240\ndirection=up\n\n";
     ini += "[element.speed]\ntype=digits\nsource=speed\natlas=digits.png\ncell=10x16\nat=220,10\ndigits=3\nspacing=2\n\n";
-    ini += "[element.gear]\ntype=digits\nsource=gear\natlas=digits.png\ncell=10x16\nat=220,60\n";
+    ini += "[element.gear]\ntype=digits\nsource=gear\natlas=digits.png\ncell=10x16\nat=220,60\n\n";
+    // A tachometer in real rpm (the rev limit is what the run writes under [meters]) and the zone at that limit.
+    ini += "[element.rdial]\ntype=dial\nsource=rpm\nunit=rpm\nneedle=rneedle.png\npivot=3,40\ncentre=290,170\n"
+           "max_value=9000\nmin_angle=-90\nmax_angle=90\n\n";
+    ini += "[element.rzone]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=290,170\nradius=60\nthickness=10\n"
+           "max_value=9000\nmin_angle=-90\nmax_angle=90\ncolour=00FFFF\nzone_width=1000\n";
     ok = ok && WriteFile8(folder + L"\\skin.ini", ini);
     ok = ok && WriteFile8(folder + L"\\bg.png", MakePng(kWidth, kHeight, Solid(kWidth, kHeight, kBgR, kBgG, kBgB, 255)));
     ok = ok && WriteFile8(folder + L"\\face.png", MakePng(kFaceSize, kFaceSize, Solid(kFaceSize, kFaceSize, kFaceR, kFaceG, kFaceB, 255)));
     ok = ok && WriteFile8(folder + L"\\needle.png",
                           MakePng(kNeedleWidth, kNeedleLength, Solid(kNeedleWidth, kNeedleLength, kNeedleR, kNeedleG, kNeedleB, 255)));
+    ok = ok && WriteFile8(folder + L"\\rneedle.png",
+                          MakePng(kRNeedleWidth, kRNeedleLength, Solid(kRNeedleWidth, kRNeedleLength, kRNeedleR, kRNeedleG, kRNeedleB, 255)));
     // The bars: one colour, with a strip of another where the bar starts (see test_skin.h).
     std::vector<uint8_t> tacho = Solid(kTachoWidth, kTachoHeight, kTachoR, kTachoG, kTachoB, 255);
     for (int y = 0; y < kTachoHeight; ++y) {

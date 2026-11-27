@@ -1,5 +1,6 @@
 #include "meters.h"
 
+#include "demo_source.h"
 #include "skin.h"
 #include "skin_draw.h"
 #include "telemetry.h"
@@ -84,6 +85,24 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
         }
         Log("meters: the skin \"%s\" loaded (%zu elements, %zu pictures)", skin.def.name.c_str(),
             skin.def.elements.size(), skin.pictures.size());
+        // A tachometer in rpm needs the car's rev limit: say which number it uses, or why it stays hidden.
+        bool rpmNumbers = false;
+        for (const meters::SkinElement& e : skin.def.elements) {
+            rpmNumbers = rpmNumbers || (e.rpmUnits && e.type != meters::ElementType::Image);
+        }
+        if (rpmNumbers) {
+            if (settings.revLimit > 0) {
+                Log("meters: the tachometer shows rpm numbers: the game's bar fill times the rev limit you gave, %u rpm",
+                    settings.revLimit);
+            } else if (settings.demo) {
+                Log("meters: the tachometer shows rpm numbers, and no rev limit is given, so the demo drive pretends to be "
+                    "a car with %u rpm. Under [meters] write rev_limit=<your car's limit> for the real numbers.",
+                    meters::kDemoRevLimitRpm);
+            } else {
+                Log("meters: the tachometer shows rpm numbers, which need the car's rev limit, and none is given, so it "
+                    "stays hidden. Under [meters] write rev_limit=<your car's limit in rpm>, for example rev_limit=9000.");
+            }
+        }
         meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
         if (!settings.demo) {
             Log("meters: the skin will follow the game's own meter on screen, which this build cannot read yet. Under "
