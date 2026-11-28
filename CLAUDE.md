@@ -232,7 +232,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe, gamecheck.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 58 hidden runs, 703 checks (2026-11-28), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 63 hidden runs, 747 checks (2026-11-28), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -458,9 +458,9 @@ names and the notes in `docs/agent-notes/local/` use those names.
   instruction bytes of build `43bf8d49b58`), `meterstest_gamemem.cpp` + `fake_game.cpp` (a stand-in game: table shapes, getters with other
   offsets, a decoy table entry, AI and player cars), run 55, and `gamecheck.cpp` (`out\gamecheck.exe`: the getter search on the installed
   game's file; run it after every game update).
-- `skins/` — the sample meter skin (PNGs and `skin.ini`), made by `tools/make-sample-skins.ps1` with System.Drawing:
-  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Run 53 loads
-  it and saves a screenshot (`out/screens/meters-classic.png`) for the owner to look at.
+- `skins/` — the sample meter skins `classic` and `sport` (PNGs and `skin.ini`; each tachometer has four scales picked by `rev_limit_range`, see `meters-skins.md`), made by `tools/make-sample-skins.ps1` with System.Drawing:
+  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-53f load
+  them at several rev limits and save screenshots (`out/screens/meters-*.png`) for the owner to look at.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
   session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
   music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).

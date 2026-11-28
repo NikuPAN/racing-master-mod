@@ -801,18 +801,28 @@ try {
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
     Record 'meters: with the demo off the skin follows the game''s memory, the host has none, and the log says what was not found' ($panelRun.Log.Contains('meters: the skin follows the player''s car, read from the game''s memory (read only; nothing is written to the game)') -and $panelRun.Log.Contains('the name table was not found in the executable''s data') -and $panelRun.Log.Contains('the game''s memory could not be read yet; trying again every few seconds') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
     Record 'meters: a tachometer in rpm says it takes the car''s own rev limit, and what to write for a fallback' ($panelRun.Log.Contains('if that cannot be read it stays hidden. Under [meters] write rev_limit='))
-    # 53. The sample skin in the repository (skins\classic) loads without a single note and draws;
-    # its screenshot (20 s into the demo drive) goes to out\screens with the panel's.
-    foreach ($sample in 'classic') {
-        $title = "5$(if ($sample -eq 'classic') { 3 } else { 4 }). meters: the sample skin $sample"
+    # 53. The sample skins in the repository (skins\classic, skins\sport) load without a single note and draw; each screenshot (20 s
+    # into the demo drive) goes to out\screens with the panel's. The tachometer carries one dial per scale, shown by the car's rev
+    # limit, so the typed rev limit picks the scale: 9000 (0-9), 13000 (the AE86, 0-15) and 22000 (an electric car, 0-24).
+    $sampleCases = @(
+        @{ Skin = 'classic'; Limit = 9000;  Label = '53';  Elements = '13 elements, 11 pictures'; Shot = 'meters-classic' },
+        @{ Skin = 'classic'; Limit = 13000; Label = '53b'; Elements = '13 elements, 11 pictures'; Shot = 'meters-classic-13000' },
+        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport' },
+        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-11000' },
+        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-13000' },
+        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-22000' })
+    foreach ($case in $sampleCases) {
+        $sample = $case.Skin
+        $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
         $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
         New-Item -ItemType Directory -Force $skinRoot | Out-Null
         Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
-        $counts = '7 elements, 8 pictures'
-        $panelRun = Invoke-PanelRun $title 'meters' "meters-$sample-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = "meters-$sample" } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', 'rev_limit=9000')
+        $counts = $case.Elements
+        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)")
         $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
-        Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
-        Record "meters: the sample skin $sample uses the typed rev limit for its rpm numbers" ($panelRun.Log.Contains("rev limit you gave, 9000 rpm"))
+        Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn ($($case.Limit) rpm)" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
+        if (-not $panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -or $panelRun.Log.Contains('meters: problem:') -or $panelRun.Log.Contains('meters: note:')) { ($panelRun.Log -split "`n" | Where-Object { $_ -match 'meters:' }) | ForEach-Object { Write-Host "      $_" } }
+        Record "meters: the sample skin $sample uses the typed rev limit for its rpm numbers ($($case.Limit) rpm)" ($panelRun.Log.Contains("rev limit you gave, $($case.Limit) rpm"))
     }
 
     # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the
