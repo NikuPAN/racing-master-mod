@@ -97,6 +97,7 @@ bool PointerVisit(void* context, const uint8_t* bytes, size_t size, uintptr_t /*
 // ---- finding the class ------------------------------------------------------------------------------------------
 
 struct FunctionHit {
+    uintptr_t object;
     uintptr_t outer;
     int name;
     bool confirmed;   // the function object holds the thunk we decoded
@@ -119,6 +120,7 @@ bool FunctionVisit(void* context, uintptr_t object, uint32_t) {
         if (std::strcmp(name, kNames[n]) != 0) continue;
         if (scan->hitCount >= 96) return false;
         FunctionHit& hit = scan->hits[scan->hitCount++];
+        hit.object = object;
         hit.outer = scan->ue->OuterOf(object);
         hit.name = n;
         hit.confirmed = false;
@@ -266,7 +268,11 @@ bool CarFinder::FindCarClass() {
             bestConfirmed = confirmed;
         }
     }
-    if (best == 0) return false;
+    if (best == 0) {
+        Log("meters: the game's memory: %d function(s) with the car's names were found, but none of them has a readable outer class", scan.hitCount);
+        ue_.LogObjectBytes("a car function", scan.hits[0].object, 0x60);
+        return false;
+    }
     char name[96] = "?";
     ue_.ObjectName(best, name, sizeof(name));
     carClass_ = best;

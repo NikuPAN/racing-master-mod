@@ -130,7 +130,7 @@ uint8_t* NewObject(const char* name, uint8_t* cls, uint8_t* outer) {
     Put32(o + 0x0C, static_cast<int32_t>(index));
     Put64(o + 0x10, reinterpret_cast<uint64_t>(cls));
     Put32(o + 0x18, static_cast<int32_t>(AddName(name)));
-    Put64(o + 0x20, reinterpret_cast<uint64_t>(outer));
+    Put64(o + 0x30, reinterpret_cast<uint64_t>(outer));   // not 0x20: the reader must calibrate where the outer object is
     Put64(g_chunk + static_cast<size_t>(index) * kItemSize, reinterpret_cast<uint64_t>(o));
     return o;
 }

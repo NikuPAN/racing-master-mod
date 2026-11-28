@@ -66,6 +66,7 @@ void TestGameMemory() {
     Check(ue.NameString(0, name, sizeof(name)) && std::strcmp(name, "None") == 0 && ue.NameString(3, name, sizeof(name)) &&
               std::strcmp(name, "ByteProperty") == 0,
           "game memory: names resolve through the pool (\"None\" at 0, \"ByteProperty\" at 3)");
+    Check(ue.Layout().objOuter == 0x30, "game memory: the outer-object field of an object is calibrated against the package of the root class (0x30 here)", "got 0x%X", ue.Layout().objOuter);
     Check(ue.Layout().structSuper == 0x40, "game memory: the super-class field of a class is calibrated (0x40)", "got 0x%X", ue.Layout().structSuper);
     const uintptr_t carClass = ue.FindObject("FakeCar", "Class");
     const uintptr_t blueprint = ue.FindObject("FakeCar_BP_C", "Class");

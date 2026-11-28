@@ -85,6 +85,9 @@ public:
     // Is `object` still the live object of its slot (the array's item for its index points back to it)?
     bool StillAlive(uintptr_t object) const;
 
+    // Writes the first `size` bytes of an object to the log, in hex, under `what` (for builds whose layout differs).
+    void LogObjectBytes(const char* what, uintptr_t object, size_t size) const;
+
     // The first object whose name is `name` and whose class is named `className` (a sweep). 0 if none.
     uintptr_t FindObject(const char* name, const char* className) const;
 

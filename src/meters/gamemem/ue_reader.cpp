@@ -444,6 +444,18 @@ uintptr_t UeReader::FindObject(const char* name, const char* className) const {
     return f.found;
 }
 
+void UeReader::LogObjectBytes(const char* what, uintptr_t object, size_t size) const {
+    uint8_t bytes[0x80] = {};
+    if (size > sizeof(bytes)) size = sizeof(bytes);
+    char text[400];
+    if (!ReadMemory(object, bytes, size)) {
+        Log("meters: the game's memory: %s: the object at 0x%llX could not be read", what, static_cast<unsigned long long>(object));
+        return;
+    }
+    Hex(bytes, size, text, sizeof(text));
+    Log("meters: the game's memory: %s: the first %u bytes of the object: %s", what, static_cast<unsigned>(size), text);
+}
+
 bool UeReader::Calibrate() {
     // Every Unreal game has these: the class "Class" is an instance of itself, and its chain of super classes
     // is Class -> Struct -> Field -> Object. The object "Object" (the root class) is an instance of "Class".
@@ -459,6 +471,24 @@ bool UeReader::Calibrate() {
         Log("meters: the game's memory: the class of \"Object\" is not \"Class\", so the object layout is not what this build expects");
         return false;
     }
+    // The outer field: the root class "Object" lives in the package "/Script/CoreUObject" in every Unreal game.
+    static const uint32_t outerCandidates[] = {0x20, 0x28, 0x30, 0x38, 0x40, 0x48};
+    bool outerFound = false;
+    for (uint32_t offset : outerCandidates) {
+        layout_.objOuter = offset;
+        const uintptr_t package = OuterOf(objectClass);
+        if (package != 0 && ObjectName(package, name, sizeof(name)) && std::strcmp(name, "/Script/CoreUObject") == 0) {
+            outerFound = true;
+            break;
+        }
+    }
+    if (!outerFound) {
+        layout_.objOuter = 0x20;
+        Log("meters: the game's memory: the package \"/Script/CoreUObject\" was not found as the outer object of \"Object\", so the object layout is not what this build expects");
+        LogObjectBytes("the root class", objectClass, 0x60);
+        return false;
+    }
+    Log("meters: the game's memory: the outer-object field of an object is at 0x%X", layout_.objOuter);
     static const uint32_t candidates[] = {0x40, 0x30, 0x38, 0x48, 0x50, 0x58};
     for (uint32_t offset : candidates) {
         layout_.structSuper = offset;
