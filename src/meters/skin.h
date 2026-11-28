@@ -95,7 +95,18 @@ struct SkinElement {
     float radius = 0.0f, thickness = 0.0f;
     float zoneWidth = 1000.0f;            // rpm
     uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
+
+    // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
+    // that range (both ends included), so one skin can carry a tachometer scale for each kind of car (0-9, 0-14,
+    // 0-24 thousand rpm) and show the one that fits. With no limit known the element stays hidden.
+    bool hasRevRange = false;
+    float revRangeMin = 0.0f, revRangeMax = 0.0f;
 };
+
+// Whether an element is shown for a car with this rev limit (0 = unknown). Elements without a range always are.
+inline bool RevRangeAllows(const SkinElement& e, float revLimitRpm) {
+    return !e.hasRevRange || (revLimitRpm > 0.0f && revLimitRpm >= e.revRangeMin && revLimitRpm <= e.revRangeMax);
+}
 
 struct SkinDef {
     std::string name;

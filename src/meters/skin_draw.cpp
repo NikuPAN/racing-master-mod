@@ -339,7 +339,11 @@ void DrawFrame(float displayWidth, float displayHeight) {
     }
     const Placement placement = Place(displayWidth, displayHeight);
     ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const float revLimit = EffectiveRevLimit(reading);
     for (const SkinElement& e : g_skin->def.elements) {
+        if (!RevRangeAllows(e, revLimit)) {
+            continue;   // for another kind of car (rev_limit_range)
+        }
         float value = 0.0f;
         switch (e.type) {
             case ElementType::Image:

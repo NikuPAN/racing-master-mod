@@ -253,6 +253,7 @@ bool Contains(const char* const (&keys)[N], const std::string& key) {
 }
 
 bool KeyBelongsTo(ElementType type, const std::string& key) {
+    if (key == "rev_limit_range") return true;   // any element
     switch (type) {
         case ElementType::Image: return Contains(kImageKeys, key);
         case ElementType::Dial: return Contains(kDialKeys, key);
@@ -385,6 +386,20 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (TakeNumber(k, &e.radius, "70", sink)) radiusSeen = true;
         } else if (k.key == "thickness") {
             if (TakeNumber(k, &e.thickness, "6", sink)) thicknessSeen = true;
+        } else if (k.key == "rev_limit_range") {
+            // "9001-15000": the car's rev limit in rpm, lowest and highest (both included).
+            const size_t dash = k.value.find('-', 1);
+            float lo = 0.0f, hi = 0.0f;
+            if (dash != std::string::npos && ParseFloat(Trim(k.value.substr(0, dash)), &lo) && ParseFloat(Trim(k.value.substr(dash + 1)), &hi) &&
+                lo >= 0.0f && hi >= lo && hi <= 1000000.0f) {
+                e.hasRevRange = true;
+                e.revRangeMin = lo;
+                e.revRangeMax = hi;
+            } else {
+                sink->Fatal(k.line, "\"rev_limit_range=%s\" is not a range of rev limits in rpm, lowest then highest. Write for "
+                            "example rev_limit_range=9001-15000 (the element then shows only for cars whose rev limit is in it).",
+                            Shown(k.value).c_str());
+            }
         } else if (k.key == "zone_width") {
             TakeNumber(k, &e.zoneWidth, "1000", sink);
         } else if (k.key == "colour" || k.key == "color") {

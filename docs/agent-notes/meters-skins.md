@@ -55,6 +55,13 @@ demo, the element is hidden and the log says so. The demo drive pretends to be a
 numbers beyond what the game's own meter shows; the numbers are now the game's own, not derived from a typed limit.) Digits still
 cannot show the rpm (refused, with that reason): a dial or a bar carries it.
 
+**One skin for every kind of car: `rev_limit_range=MIN-MAX`** (any element, rpm, both ends included; 2026-11-28, the owner's request:
+the game has cars from about 9000 rpm (the AE86 revs to 13000, some electric cars past 20000), and a dial's scale is a picture). An element
+with the key is drawn only while the car's own rev limit (from the game, else the typed `[meters] rev_limit`, in the demo 8500) lies in the
+range; with no limit known it stays hidden. Put a tachometer dial and its zone for each scale in the skin, each with its range, and keep the
+hub cap and the gear (no range) once. Ranges should follow each other without gaps (`1-9000`, `9001-12000`, ...): a limit that falls in none
+shows no tachometer. The check is `RevRangeAllows` in `skin.h`, tested in `meterstest_skin.cpp`.
+
 **The zone** is the coloured end of the scale: an arc that runs from `zone_width` rpm below the rev limit up to the
 limit, on the scale of the dial it sits over (give it the same `centre`, `min_value`/`max_value` and angles; `radius` is
 its outer edge and `thickness` its width, stroked along the middle). It is its own element, drawn where the limit is, so

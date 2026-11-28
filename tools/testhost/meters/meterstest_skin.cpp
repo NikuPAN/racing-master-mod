@@ -281,6 +281,34 @@ void TestSkinParse() {
               "skin parse: a speed unit on the tachometer is refused, and rpm is offered", "%s", Dump(mph).c_str());
     }
 
+    // rev_limit_range: an element for one kind of car, any element type.
+    {
+        const std::string image = "[skin]\nsize=300x300\n[element.a]\ntype=image\npicture=a.png\nat=0,0\n";
+        const Parsed good = Parse(image + "rev_limit_range=9001-15000\n");
+        const meters::SkinElement* a = good.ok ? &good.def.elements[0] : nullptr;
+        Check(a && a->hasRevRange && a->revRangeMin == 9001.0f && a->revRangeMax == 15000.0f && !Says(good, "rev_limit_range", 0),
+              "skin parse: rev_limit_range=9001-15000 is read on an image with no note", "%s", Dump(good).c_str());
+        const Parsed spaced = Parse(image + "rev_limit_range= 0 - 9000 \n");
+        Check(spaced.ok && spaced.def.elements[0].revRangeMin == 0.0f && spaced.def.elements[0].revRangeMax == 9000.0f,
+              "skin parse: spaces around the numbers of a range are fine");
+        const Parsed none = Parse(image);
+        Check(none.ok && !none.def.elements[0].hasRevRange, "skin parse: no range means every car");
+        for (const char* bad : {"9000", "15000-9001", "a-b", "-5-10", "1000-", "-", "", "5-2000000"}) {
+            const Parsed p = Parse(image + "rev_limit_range=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: the range \"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not a range of rev limits in rpm, lowest then highest. Write for example rev_limit_range=9001-15000"),
+                  name, "%s", Dump(p).c_str());
+        }
+        meters::SkinElement e;
+        Check(meters::RevRangeAllows(e, 0.0f) && meters::RevRangeAllows(e, 9000.0f), "rev range: an element without a range is for every car, known limit or not");
+        e.hasRevRange = true; e.revRangeMin = 9001.0f; e.revRangeMax = 15000.0f;
+        Check(!meters::RevRangeAllows(e, 9000.0f) && meters::RevRangeAllows(e, 9001.0f) && meters::RevRangeAllows(e, 13000.0f) &&
+                  meters::RevRangeAllows(e, 15000.0f) && !meters::RevRangeAllows(e, 15001.0f),
+              "rev range: both ends are included and the next car's limit is outside");
+        Check(!meters::RevRangeAllows(e, 0.0f), "rev range: with no limit known an element with a range stays hidden");
+    }
+
     // The zone: a coloured arc at the rev limit, on a dial's scale.
     {
         const std::string zone = "[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=150,150\n"
