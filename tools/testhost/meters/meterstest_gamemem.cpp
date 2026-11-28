@@ -80,6 +80,21 @@ void TestGameMemory() {
     Check(!empty.Find(&blankRange, 1) && !empty.Ready() && !empty.Find(&unreadable, 1),
           "game memory: a region with no tables, and one that cannot be read, find nothing");
 
+    // A build whose pool sits differently (a name block pointed to from a table at another offset): the shape scan
+    // finds nothing, and the clue report finds the names and the pointer to them wherever they are.
+    static uint8_t oddBlock[64];
+    static uint64_t oddTable[8];
+    const uint16_t noneHeader = 4 << 6, byteHeader = 12 << 6;
+    std::memcpy(oddBlock, &noneHeader, 2);
+    std::memcpy(oddBlock + 2, "None", 4);
+    std::memcpy(oddBlock + 6, &byteHeader, 2);
+    std::memcpy(oddBlock + 8, "ByteProperty", 12);
+    oddTable[4] = ~uint64_t(0);   // not the words UE 4.26 keeps before its block pointers, so the shape scan must pass this by
+    oddTable[5] = reinterpret_cast<uint64_t>(oddBlock);
+    UeReader odd;
+    Check(odd.DiagnoseNamePool(writableRanges, count) >= 1,
+          "game memory: when the name table has another layout, the report finds the first two names and the pointer to them in writable memory");
+
     // ---- the car ----
     FakeCar me;
     me.speedKph = 100.0f;

@@ -69,6 +69,8 @@ The stand-in game of the tests uses the layouts below; only the game can say whe
   whatever that gives, so check neutral, first gear and reverse against the game's own digit.
 - `the car is gone (...)`: the race ended; the next car is found by the sweep.
 
+**First real run, 2026-11-29 (owner, throwaway account): the skin did not appear.** `mod.log` said `the name table was not found in the executable's data`, repeating every few seconds, so UE 4.26's `FNamePool` shape (lock, current block, cursor, block pointers at +0x10) is not what this build has (or its first names are not `None` then `ByteProperty` in the 2-byte-header form). The program's sections: `.data` is 220 MB (mostly zero-filled), plus `.detourd`, `.msvcjmc` and a writable `.7w11` (protector sections). Nothing else of the chain ran. Since then the first failure also writes a one-time report (`UeReader::DiagnoseNamePool`): it searches every committed writable region of the process for `None` and `ByteProperty` side by side and for pointers to them, and logs lines starting `meters: name table clue:` (where the names are, where the pointer to them is, and the bytes around both). **Read those lines before changing the finder**: they say how this build lays its pool out.
+
 If the game updates: run `out\gamecheck.exe` first (it maps the installed executable's file and runs step 2; no game needed). `5 of 5
 getters recognised` means the code shape is unchanged and the offsets it prints are the new ones. A getter that is `NOT RECOGNISED`
 means its instructions changed shape: read the getter in a disassembler and extend `car_decode.cpp` with the new shape (and a test

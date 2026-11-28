@@ -2,6 +2,9 @@
 
 #include "../../core/log.h"
 
+#include <windows.h>
+
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -94,6 +97,118 @@ bool ArrayVisit(void* context, const uint8_t* bytes, size_t size, uintptr_t addr
     return true;
 }
 
+// ---- when the name pool is not where UE 4.26 puts it: a report of what is there instead -----------------------
+//
+// The scan above insists on UE 4.26's exact shape. When it finds nothing, this looks for the one thing every
+// pool has, the first two names ("None", then "ByteProperty") next to each other, anywhere in writable memory,
+// and then for whatever holds a pointer to them, and writes down what surrounds both. Read only, one time per
+// run of the game, and the log then says how this build lays its pool out.
+
+constexpr int kMaxClues = 6;
+constexpr int kMaxSlotLines = 12;
+
+struct ClueScan {
+    uintptr_t none[kMaxClues];   // the address of the "None" of each hit
+    int hits;
+    uintptr_t slots[kMaxSlotLines];
+    int slotCount;
+    uintptr_t exeBegin, exeEnd;
+};
+
+void Hex(const uint8_t* bytes, size_t n, char* out, size_t capacity) {
+    size_t at = 0;
+    for (size_t i = 0; i < n && at + 4 < capacity; ++i) {
+        at += static_cast<size_t>(std::snprintf(out + at, capacity - at, "%02X%s", bytes[i], (i + 1) % 8 == 0 && i + 1 < n ? " " : ""));
+    }
+    out[at < capacity ? at : capacity - 1] = '\0';
+}
+
+// Where an address is, in words a person can use: inside the program (as an offset from its start) or elsewhere
+// (the region it is in).
+void Where(const ClueScan& scan, uintptr_t address, char* out, size_t capacity) {
+    if (address >= scan.exeBegin && address < scan.exeEnd) {
+        std::snprintf(out, capacity, "the program's data +0x%llX", static_cast<unsigned long long>(address - scan.exeBegin));
+        return;
+    }
+    MEMORY_BASIC_INFORMATION info;
+    if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info)) {
+        std::snprintf(out, capacity, "memory outside the program (region of 0x%llX bytes, %s, +0x%llX into it)",
+                      static_cast<unsigned long long>(info.RegionSize), info.Type == MEM_PRIVATE ? "private" : "mapped",
+                      static_cast<unsigned long long>(address - reinterpret_cast<uintptr_t>(info.BaseAddress)));
+        return;
+    }
+    std::snprintf(out, capacity, "an address that cannot be described");
+}
+
+bool ClueFind(void* context, const uint8_t* bytes, size_t size, uintptr_t address) {
+    ClueScan* scan = static_cast<ClueScan*>(context);
+    for (size_t i = 16; i + 12 <= size; ++i) {
+        const void* b = std::memchr(bytes + i, 'B', size - 12 - i + 1);
+        if (b == nullptr) break;
+        i = static_cast<size_t>(static_cast<const uint8_t*>(b) - bytes);
+        if (std::memcmp(bytes + i, "ByteProperty", 12) != 0) continue;
+        for (size_t gap = 0; gap <= 12; ++gap) {   // "None", then the next entry's header (2 bytes in 4.26), then the "B"
+            if (i < gap + 4 || std::memcmp(bytes + i - gap - 4, "None", 4) != 0) continue;
+            const uintptr_t none = address + (i - gap - 4);
+            bool known = false;
+            for (int k = 0; k < scan->hits; ++k) known = known || scan->none[k] == none;
+            if (!known && scan->hits < kMaxClues) scan->none[scan->hits++] = none;
+            break;
+        }
+    }
+    return scan->hits < kMaxClues;
+}
+
+bool ClueSlots(void* context, const uint8_t* bytes, size_t size, uintptr_t address) {
+    ClueScan* scan = static_cast<ClueScan*>(context);
+    for (size_t off = 0; off + 8 <= size; off += 8) {
+        const uint64_t v = U64(bytes + off);
+        if (v < 0x10000) continue;
+        for (int k = 0; k < scan->hits; ++k) {
+            // The block begins a header's width (2 or 4 bytes) before the "None", or at the "None".
+            if (v + 8 < scan->none[k] || v > scan->none[k]) continue;
+            const uintptr_t slot = address + off;
+            bool known = false;
+            for (int j = 0; j < scan->slotCount; ++j) known = known || scan->slots[j] == slot;
+            if (known || scan->slotCount >= kMaxSlotLines) continue;
+            scan->slots[scan->slotCount++] = slot;
+            char where[160], words[200];
+            Where(*scan, slot, where, sizeof(where));
+            uint8_t around[56] = {};
+            const uintptr_t from = slot >= 0x20 ? slot - 0x20 : slot;
+            ReadMemory(from, around, sizeof(around));
+            Hex(around, sizeof(around), words, sizeof(words));
+            Log("meters: name table clue: the first names are pointed to from %s (the pointer is %llu bytes before the \"None\"); "
+                "the 56 bytes from 0x20 before it: %s",
+                where, static_cast<unsigned long long>(scan->none[k] - v), words);
+        }
+    }
+    return true;
+}
+
+// Every committed, writable piece of memory in this process (the program's data and the heap).
+template <class Fn>
+void ForEachWritableRegion(Fn&& visitRegion) {
+    uintptr_t at = 0x10000;
+    MEMORY_BASIC_INFORMATION info;
+    uint64_t seen = 0;
+    while (at < 0x00007FFFFFFE0000ull && seen < (24ull << 30) &&
+           VirtualQuery(reinterpret_cast<const void*>(at), &info, sizeof(info)) == sizeof(info)) {
+        const uintptr_t begin = reinterpret_cast<uintptr_t>(info.BaseAddress);
+        const uintptr_t next = begin + info.RegionSize;
+        const DWORD p = info.Protect;
+        const bool writable = (p & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+        if (info.State == MEM_COMMIT && writable && (p & (PAGE_GUARD | PAGE_NOACCESS | PAGE_WRITECOMBINE)) == 0 &&
+            (info.Type == MEM_PRIVATE || info.Type == MEM_IMAGE)) {
+            seen += info.RegionSize;
+            Range r = {begin, next};
+            if (!visitRegion(r)) return;
+        }
+        if (next <= at) break;
+        at = next;
+    }
+}
+
 bool PrintableName(const char* s) {
     if (!s[0]) return false;
     for (const char* p = s; *p; ++p) {
@@ -111,6 +226,41 @@ bool UeReader::FindNamePool(const Range* ranges, int count) {
     }
     namePool_ = scan.found;
     return namePool_ != 0;
+}
+
+int UeReader::DiagnoseNamePool(const Range* ranges, int count) {
+    ClueScan scan = {};
+    ImageInfo image;
+    if (MainImage(&image)) {
+        scan.exeBegin = image.base;
+        scan.exeEnd = image.base + image.size;
+    }
+    uint64_t searchedBytes = 0;
+    ForEachWritableRegion([&](const Range& r) {
+        searchedBytes += r.Size();
+        ForEachReadable(r, kScanPiece, kScanOverlap, &ClueFind, &scan);
+        return scan.hits < kMaxClues;
+    });
+    uint64_t exeBytes = 0;
+    for (int i = 0; i < count; ++i) exeBytes += ranges[i].Size();
+    Log("meters: name table clue: searched %llu MB of writable memory (%llu MB of it the program's own data sections) for the names "
+        "\"None\" and \"ByteProperty\" side by side: %d place(s) found",
+        static_cast<unsigned long long>(searchedBytes >> 20), static_cast<unsigned long long>(exeBytes >> 20), scan.hits);
+    for (int k = 0; k < scan.hits; ++k) {
+        char where[160], words[200];
+        uint8_t around[40] = {};
+        Where(scan, scan.none[k], where, sizeof(where));
+        ReadMemory(scan.none[k] - 4, around, sizeof(around));
+        Hex(around, sizeof(around), words, sizeof(words));
+        Log("meters: name table clue: place %d is in %s; the 40 bytes from 4 before the \"None\": %s", k + 1, where, words);
+    }
+    if (scan.hits == 0) return 0;
+    ForEachWritableRegion([&](const Range& r) {
+        ForEachReadable(r, kScanPiece, kScanOverlap, &ClueSlots, &scan);
+        return scan.slotCount < kMaxSlotLines;
+    });
+    if (scan.slotCount == 0) Log("meters: name table clue: nothing in writable memory holds a pointer to the start of those names");
+    return scan.slotCount;
 }
 
 bool UeReader::FindObjectArray(const Range* ranges, int count) {
@@ -148,6 +298,10 @@ bool UeReader::Find(const Range* ranges, int count) {
     layout_ = UeLayout();
     if (!FindNamePool(ranges, count)) {
         Log("meters: the game's memory: the name table was not found in the executable's data");
+        if (!diagnosed_) {
+            diagnosed_ = true;   // once per run of the game: it reads all of the writable memory
+            DiagnoseNamePool(ranges, count);
+        }
         return false;
     }
     Log("meters: the game's memory: name table found");

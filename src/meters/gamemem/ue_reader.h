@@ -80,6 +80,11 @@ public:
     // The first object whose name is `name` and whose class is named `className` (a sweep). 0 if none.
     uintptr_t FindObject(const char* name, const char* className) const;
 
+    // For a build whose pool is not laid out as UE 4.26's: looks everywhere in writable memory for the first two
+    // names side by side, then for pointers to them, and logs what surrounds both. Returns how many pointers to
+    // those names it logged. Run once per game run by Find when the pool is not found; public for the tests.
+    int DiagnoseNamePool(const Range* ranges, int count);
+
 private:
     bool FindNamePool(const Range* ranges, int count);
     bool FindObjectArray(const Range* ranges, int count);
@@ -89,6 +94,7 @@ private:
     uintptr_t namePool_ = 0;
     uintptr_t objectArray_ = 0;
     bool calibrated_ = false;
+    bool diagnosed_ = false;
 };
 
 }  // namespace gamemem
