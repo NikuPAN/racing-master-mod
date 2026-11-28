@@ -25,7 +25,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   camera view, so the screen reader (plan steps 6-9) is unblocked. Still unseen: reverse and neutral, mph, other window sizes.
   **Rpm numbers (owner, 2026-11-27):** a skin may give the tachometer real revolutions (`unit=rpm`: the bar's fill times the car's rev limit)
   and draw a red `zone` at the limit; the owner approved this as an exception to "a skin only re-draws what the game already shows". The limit is typed
-  by the game (the car's own rev limit); the typed `[meters] rev_limit=` (1000-20000) is the fallback; with neither the element stays hidden and the log says so; the demo pretends 8500.
+  by the game (the car's own rev limit); the typed `[meters] rev_limit=` (1000-40000) is the fallback; with neither the element stays hidden and the log says so; the demo pretends 8500.
   **The meters mod reads the game's memory (owner, 2026-11-27; built the same day, `src/meters/gamemem`, notes `meters-memory.md`):** the "no game
   memory" promise is the music player's, not the meters'. With `demo=0` a thread finds Unreal's name and object tables in the executable's data,
   finds the car's five native getters (`GetEngineRPM`, `GetEngineRevLimitRate`, `GetSpeedKPH`, `GetCurrentGear`, `IsPlayer`) and decodes from their code
@@ -347,7 +347,7 @@ demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_sou
 corner=bottom-left   ; the same six places as [panel] corner
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
-rev_limit=0          ; 1000 to 20000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
+rev_limit=0          ; 1000 to 40000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
                      ; tachometer with unit=rpm then stays hidden and the log says what to write)
 ```
 

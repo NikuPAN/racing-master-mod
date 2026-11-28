@@ -57,7 +57,7 @@ struct MeterSettings {
     unsigned corner = UiCornerBottomLeft;   // the same six places as the panel's
     unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
     unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
-    // The car's rev limit in rpm (1000 to 20000), 0 = not given. A fallback only: the mod reads the car's own
+    // The car's rev limit in rpm (1000 to 40000), 0 = not given. A fallback only: the mod reads the car's own
     // rev limit from the game's memory, and uses this number when that cannot be read (and for the demo drive).
     unsigned revLimit = 0;
 };

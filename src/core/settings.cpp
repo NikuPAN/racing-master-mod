@@ -139,10 +139,10 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
         }
     } else if (_stricmp(key, "rev_limit") == 0) {
         unsigned rpm = 0;
-        if (ParseNumber(value, &rpm) && rpm >= 1000 && rpm <= 20000) {
+        if (ParseNumber(value, &rpm) && rpm >= 1000 && rpm <= 40000) {
             meters->revLimit = rpm;
         } else {
-            Log("settings: \"rev_limit=%s\" under [meters] is not the car's rev limit in rpm, from 1000 to 20000 (in %s); "
+            Log("settings: \"rev_limit=%s\" under [meters] is not the car's rev limit in rpm, from 1000 to 40000 (in %s); "
                 "write for example rev_limit=9000. No rev limit is set, so a tachometer in rpm stays hidden.",
                 value, path8);
         }

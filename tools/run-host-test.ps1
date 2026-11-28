@@ -570,7 +570,7 @@ try {
     $run = Invoke-Run '25. settings.ini with [panel] and [keys] values' (Join-Path $work 'testhost.exe') @('quick', $work, '1') $flag $panelIniRoot
     $log = Read-Log $run.Log
     Record 'panel settings: bad values refused with a reason, unknown keys named, mod keeps running' ($log.Contains('"text_size=huge" is not small, medium or large') -and $log.Contains('"mode=sometimes" is not off, on or keys') -and $log.Contains('unknown key "colour" under [panel]') -and $log.Contains('"corner=middle" is not top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right') -and $log.Contains('"compact=2" is not 0 or 1') -and $log.Contains('unknown key "jump" under [keys]') -and $log.Contains('settings: stage 1') -and ($run.Lines -match '^marker: found').Count -eq 1)
-    Record 'meters settings: a bad mode is refused with a reason, an unknown key is named, the meters stay off and say nothing' ($log.Contains('"mode=maybe" under [meters] is not off or on') -and $log.Contains('unknown key "shape" under [meters]') -and $log.Contains('"rev_limit=500" under [meters] is not the car''s rev limit in rpm, from 1000 to 20000') -and -not $log.Contains('meters: switched on'))
+    Record 'meters settings: a bad mode is refused with a reason, an unknown key is named, the meters stay off and say nothing' ($log.Contains('"mode=maybe" under [meters] is not off or on') -and $log.Contains('unknown key "shape" under [meters]') -and $log.Contains('"rev_limit=500" under [meters] is not the car''s rev limit in rpm, from 1000 to 40000') -and -not $log.Contains('meters: switched on'))
 
     # 27-32. Screenshots: English and the draft Chinese at each text size.
     foreach ($language in 'en', 'zh-TW') {
