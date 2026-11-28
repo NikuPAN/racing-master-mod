@@ -110,12 +110,15 @@ struct Asm {
 };
 
 uint32_t AddName(const char* text) {
-    const uint32_t index = g_pool.cursor / 2;
+    // The game's entry format: a 4-byte id (the entry's own index), a 2-byte header (the length shifted up one bit),
+    // the characters; the next entry starts on a 4-byte boundary.
+    const uint32_t index = g_pool.cursor / 4;
     const size_t length = std::strlen(text);
-    const uint16_t header = static_cast<uint16_t>(length << 6);
-    std::memcpy(g_nameBlock + g_pool.cursor, &header, 2);
-    std::memcpy(g_nameBlock + g_pool.cursor + 2, text, length);
-    g_pool.cursor += static_cast<uint32_t>((2 + length + 1) & ~size_t(1));
+    const uint16_t header = static_cast<uint16_t>(length << 1);
+    std::memcpy(g_nameBlock + g_pool.cursor, &index, 4);
+    std::memcpy(g_nameBlock + g_pool.cursor + 4, &header, 2);
+    std::memcpy(g_nameBlock + g_pool.cursor + 6, text, length);
+    g_pool.cursor += static_cast<uint32_t>((6 + length + 3) & ~size_t(3));
     return index;
 }
 

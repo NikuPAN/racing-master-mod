@@ -34,6 +34,14 @@ struct UeLayout {
     uint32_t poolCurrentBlock = 0x08;
     uint32_t poolCursor = 0x0C;
     uint32_t poolBlocks = 0x10;
+    // One name in a block, as this game builds it (read from its memory, 2026-11-29): a 4-byte id (the entry's own
+    // index), a 2-byte header (bit 0 wide, the length in the bits above it), the characters; the next entry starts
+    // on a 4-byte boundary, so an index counts 4 bytes. (Standard UE 4.26 has no id and the length in bits 6-15.)
+    uint32_t entryHeaderAt = 4;
+    uint32_t entryCharsAt = 6;
+    uint32_t entryLenShift = 1;
+    uint32_t entryLenMask = 0x3FF;
+    uint32_t entryStride = 4;
     // FUObjectArray.ObjObjects (FChunkedFixedUObjectArray).
     uint32_t arrayObjects = 0x10;       // FUObjectItem** Objects
     uint32_t arrayMaxElements = 0x20;

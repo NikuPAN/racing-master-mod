@@ -29,6 +29,20 @@ uint64_t U64(const uint8_t* p) {
 
 // ---- finding the name pool ----------------------------------------------------------------------------------
 
+// The entry at `offset` in `bytes` has the narrow name `text`, in this game's entry format (see UeLayout).
+bool EntryIs(const UeLayout& l, const uint8_t* bytes, size_t offset, const char* text) {
+    const size_t length = std::strlen(text);
+    uint16_t header;
+    std::memcpy(&header, bytes + offset + l.entryHeaderAt, 2);
+    if ((header & 1) || ((header >> l.entryLenShift) & l.entryLenMask) != length) return false;
+    return std::memcmp(bytes + offset + l.entryCharsAt, text, length) == 0;
+}
+
+// Where the entry after one that starts at `offset` and has a name of `length` characters begins.
+size_t AlignedEnd(const UeLayout& l, size_t offset, size_t length) {
+    return (offset + l.entryCharsAt + length + l.entryStride - 1) / l.entryStride * l.entryStride;
+}
+
 struct PoolScan {
     const UeLayout* layout;
     uintptr_t found;
@@ -41,16 +55,11 @@ bool PoolVisit(void* context, const uint8_t* bytes, size_t size, uintptr_t addre
         const uint32_t currentBlock = U32(bytes + off + l.poolCurrentBlock);
         const uint32_t cursor = U32(bytes + off + l.poolCursor);
         const uint64_t block0 = U64(bytes + off + l.poolBlocks);
-        if (currentBlock >= 8192 || cursor > 0x20000 || !LooksLikePointer(block0)) continue;
-        // Block 0 begins with the first two names the engine registers: "None", then "ByteProperty". An
-        // entry is a two-byte header (bit 0 wide, bits 6-15 length) and the characters, padded to 2 bytes.
-        uint8_t head[24];
+        if (currentBlock >= 8192 || cursor > 0x100000 || !LooksLikePointer(block0)) continue;
+        // Block 0 begins with the first two names the engine registers: "None", then "ByteProperty".
+        uint8_t head[48];
         if (!ReadMemory(static_cast<uintptr_t>(block0), head, sizeof(head))) continue;
-        uint16_t h0, h1;
-        std::memcpy(&h0, head, 2);
-        std::memcpy(&h1, head + 6, 2);
-        if ((h0 & 1) || ((h0 >> 6) & 0x3FF) != 4 || std::memcmp(head + 2, "None", 4) != 0) continue;
-        if ((h1 & 1) || ((h1 >> 6) & 0x3FF) != 12 || std::memcmp(head + 8, "ByteProperty", 12) != 0) continue;
+        if (!EntryIs(l, head, 0, "None") || !EntryIs(l, head, AlignedEnd(l, 0, 4), "ByteProperty")) continue;
         uint64_t current = 0;
         if (!ReadMemory(address + off + l.poolBlocks + 8ull * currentBlock, &current, 8) || !LooksLikePointer(current)) continue;
         scan->found = address + off;
@@ -320,16 +329,16 @@ bool UeReader::Find(const Range* ranges, int count) {
 bool UeReader::NameString(uint32_t comparisonIndex, char* out, size_t capacity) const {
     if (namePool_ == 0 || capacity < 2) return false;
     const uint32_t block = comparisonIndex >> 16;
-    const uint32_t offset = (comparisonIndex & 0xFFFF) * 2;
+    const uint32_t offset = (comparisonIndex & 0xFFFF) * layout_.entryStride;
     if (block >= 8192) return false;
     uint64_t base = 0;
     if (!ReadMemory(namePool_ + layout_.poolBlocks + 8ull * block, &base, 8) || !LooksLikePointer(base)) return false;
     uint16_t header = 0;
-    if (!ReadMemory(static_cast<uintptr_t>(base) + offset, &header, 2)) return false;
-    const uint32_t length = (header >> 6) & 0x3FF;
+    if (!ReadMemory(static_cast<uintptr_t>(base) + offset + layout_.entryHeaderAt, &header, 2)) return false;
+    const uint32_t length = (header >> layout_.entryLenShift) & layout_.entryLenMask;
     if ((header & 1) || length == 0) return false;
     const size_t n = length < capacity - 1 ? length : capacity - 1;
-    if (!ReadMemory(static_cast<uintptr_t>(base) + offset + 2, out, n)) return false;
+    if (!ReadMemory(static_cast<uintptr_t>(base) + offset + layout_.entryCharsAt, out, n)) return false;
     out[n] = '\0';
     return true;
 }
