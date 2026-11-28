@@ -118,15 +118,16 @@ function Draw-Cap([string]$Path, [int]$Size) {
     Save-Canvas $c $Path
 }
 
-# ---- classic: two round dials, big speed digits, the gear in the tachometer's hub ------------------------
+# ---- classic: a small speed dial with its number, a big tachometer with the gear in its hub ------------------------
 $classic = Join-Path $out 'classic'
-Draw-Face (Join-Path $classic 'speed_face.png') 300 -135 135 28 4 @(0, 40, 80, 120, 160, 200, 240, 280) -1
+# The speedometer is the small dial (200 px) and the tachometer the big one (300 px): the owner's choice, 2026-11-28.
+Draw-Face (Join-Path $classic 'speed_face.png') 200 -135 135 28 4 @(0, 40, 80, 120, 160, 200, 240, 280) -1
 # The tachometer: 0 to 9 (x1000 rpm) over the same 270 degrees; the red zone at the rev limit is a skin element of its
 # own (rpm_zone), drawn by the mod where the player's rev limit is, so the face carries no red of its own.
-Draw-Face (Join-Path $classic 'rpm_face.png') 200 -135 135 18 2 @(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) -1 'x1000 rpm'
-Draw-Needle (Join-Path $classic 'speed_needle.png') 14 132 24 (Color 240 90 50)
-Draw-Needle (Join-Path $classic 'rpm_needle.png') 12 86 18 (Color 240 90 50)
-Draw-Atlas (Join-Path $classic 'digits_big.png') 28 42 'Segoe UI' (Color 240 242 248)
+Draw-Face (Join-Path $classic 'rpm_face.png') 300 -135 135 18 2 @(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) -1 'x1000 rpm'
+Draw-Needle (Join-Path $classic 'speed_needle.png') 12 86 18 (Color 240 90 50)
+Draw-Needle (Join-Path $classic 'rpm_needle.png') 14 132 24 (Color 240 90 50)
+Draw-Atlas (Join-Path $classic 'digits_big.png') 24 36 'Segoe UI' (Color 240 242 248)
 Draw-Cap (Join-Path $classic 'cap_big.png') 30
 Draw-Cap (Join-Path $classic 'cap_small.png') 22
 Draw-Atlas (Join-Path $classic 'digits_gear.png') 30 44 'Segoe UI' (Color 250 205 80)
@@ -134,17 +135,17 @@ $ini = @'
 [skin]
 name=Classic
 author=Racing Master Mod
-description=Two round dials: speed on the left, the tachometer on the right, the gear in the middle of the tachometer.
+description=Two round dials: a small speedometer with its number on the left, a big tachometer on the right with the gear in its middle.
 size=540x310
 
 [element.speed_dial]
 type=dial
 source=speed
 face=speed_face.png
-at=0,5
+at=0,55
 needle=speed_needle.png
-pivot=7,108
-centre=150,155
+pivot=6,68
+centre=100,155
 min_value=0
 max_value=280
 min_angle=-135
@@ -152,15 +153,15 @@ max_angle=135
 
 [element.speed_cap]
 type=image
-picture=cap_big.png
-at=135,140
+picture=cap_small.png
+at=89,144
 
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_big.png
-cell=28x42
-at=108,238
+cell=24x36
+at=64,207
 digits=3
 
 [element.rpm_dial]
@@ -168,10 +169,10 @@ type=dial
 source=rpm
 unit=rpm
 face=rpm_face.png
-at=320,55
+at=240,5
 needle=rpm_needle.png
-pivot=6,68
-centre=420,155
+pivot=7,108
+centre=390,155
 max_value=9000
 min_angle=-135
 max_angle=135
@@ -180,9 +181,9 @@ max_angle=135
 type=zone
 source=rpm
 unit=rpm
-centre=420,155
-radius=76
-thickness=5
+centre=390,155
+radius=114
+thickness=7
 max_value=9000
 min_angle=-135
 max_angle=135
@@ -191,15 +192,15 @@ zone_width=1000
 
 [element.rpm_cap]
 type=image
-picture=cap_small.png
-at=409,144
+picture=cap_big.png
+at=375,140
 
 [element.gear]
 type=digits
 source=gear
 atlas=digits_gear.png
 cell=30x44
-at=405,190
+at=375,217
 '@
 Set-Content -Path (Join-Path $classic 'skin.ini') -Value $ini -Encoding utf8
 
