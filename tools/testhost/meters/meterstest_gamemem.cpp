@@ -172,8 +172,31 @@ void TestGameMemory() {
     grid.rpm = 800.0f;
     CarSample rolling = idle;
     rolling.speedKph = -3.0f;
-    Check(!CarIsRunning(idle) && CarIsRunning(grid) && CarIsRunning(rolling) && !CarIsRunning(CarSample()),
-          "reading: a car at 0 rpm and 0 km/h (the garage, the screens after a race) is not shown; an idling car on the grid and a car rolling backwards are");
+    CarSample garage = grid;   // idling at 800 rpm in neutral, not moving: the garage's car
+    garage.hasGear = true;
+    garage.rawGear = 0;
+    CarSample start = grid;    // the same on the starting grid: first gear
+    start.hasGear = true;
+    start.rawGear = 1;
+    Check(!CarLooksDriven(idle) && CarLooksDriven(grid) && CarLooksDriven(rolling) && !CarLooksDriven(CarSample()) && !CarLooksDriven(garage) &&
+              CarLooksDriven(start),
+          "reading: a car at 0 rpm and 0 km/h, and one idling in neutral (the garage), are not shown; an idling car in first gear on the grid and a car rolling backwards are");
+    DrivenFilter filter;
+    bool a = filter.Update(true, 1000);
+    bool b = filter.Update(true, 1300);
+    bool c = filter.Update(true, 1450);
+    Check(!a && !b && c, "reading: a car is shown only after 400 ms of looking driven");
+    bool d = filter.Update(false, 2000);
+    bool e = filter.Update(true, 2100);   // a blip of 100 ms: still shown, and the 300 ms of not driven starts again
+    bool f = filter.Update(false, 2200);
+    bool g2 = filter.Update(false, 2450);
+    bool h = filter.Update(false, 2500);
+    Check(d && e && f && g2 && !h, "reading: a 100 ms blip does not hide it, 300 ms of not driven does");
+    DrivenFilter blip;
+    blip.Update(false, 0);
+    blip.Update(true, 100);
+    blip.Update(false, 300);   // the garage car in second gear for 200 ms
+    Check(!blip.Update(false, 900), "reading: a blip of 200 ms never shows a car that was hidden");
     int32_t g = 99;
     Check(ToGear(0, &g) && g == 0 && ToGear(1, &g) && g == 1 && ToGear(9, &g) && g == 9 && ToGear(10, &g) && g == -1 && !ToGear(11, &g) &&
               !ToGear(-1, &g),

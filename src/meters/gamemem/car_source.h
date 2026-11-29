@@ -120,12 +120,38 @@ private:
 // game's own cannot be read. Returns false if the thread could not start.
 bool CarSourceStart(Channel* channel, unsigned typedRevLimit);
 
-// Is this car being driven? The garage and the screens after a race hold a car whose engine reads 0 rpm and whose
-// speed is 0 (owner's run, 2026-11-29: the skin showed in the lobby); in a race the engine idles at 800 or more
-// even on the grid. A car that is not being driven is not shown.
-inline bool CarIsRunning(const CarSample& sample) {
-    return (sample.hasRpm && sample.rpm >= 100.0f) || (sample.hasSpeed && (sample.speedKph >= 1.0f || sample.speedKph <= -1.0f));
+// Is this car being driven? The garage holds a car that idles at about 800 rpm in neutral (gear 0) at 0 km/h, and the
+// screens after a race one at 0 rpm (owner's runs, 2026-11-29: the skin showed in the garage); on the starting grid
+// the same kind of car is already in first gear. So a car in neutral that is not moving is not being driven, and
+// neither is one with a dead engine and no speed.
+inline bool CarLooksDriven(const CarSample& sample) {
+    const bool moving = sample.hasSpeed && (sample.speedKph >= 1.0f || sample.speedKph <= -1.0f);
+    if (moving) return true;
+    if (sample.hasGear && sample.rawGear == 0) return false;   // neutral and standing still
+    return sample.hasRpm && sample.rpm >= 100.0f;
 }
+
+// Smooths CarLooksDriven in time: the garage car blinks into second gear for a fraction of a second, and a car
+// stopped in a race must not make the skin flash. Shown after 400 ms of looking driven, hidden after 300 ms of not.
+class DrivenFilter {
+public:
+    bool Update(bool looksDriven, uint64_t nowMs) {
+        if (looksDriven != candidate_) {
+            candidate_ = looksDriven;
+            since_ = nowMs;
+        }
+        const uint64_t held = nowMs - since_;
+        if (candidate_ && !shown_ && held >= 400) shown_ = true;
+        if (!candidate_ && shown_ && held >= 300) shown_ = false;
+        return shown_;
+    }
+    void Reset() { candidate_ = false; shown_ = false; since_ = 0; }
+
+private:
+    bool candidate_ = false;
+    bool shown_ = false;
+    uint64_t since_ = 0;
+};
 
 // The reading a sample makes (shared with the tests).
 Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs);

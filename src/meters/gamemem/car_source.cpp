@@ -554,6 +554,7 @@ DWORD WINAPI CarThread(void*) {
     bool loggedWaiting = false;
     bool loggedFirst = false;
     bool loggedIdle = false;
+    DrivenFilter driven;
     int32_t lastRawGear = -99;
     int gearLines = 0;
     uint64_t lastLoss = 0;
@@ -580,6 +581,7 @@ DWORD WINAPI CarThread(void*) {
             if (now >= nextAttemptMs) {
                 if (finder->FindCar()) {
                     loggedFirst = false;
+                    driven.Reset();
                     Log("meters: found %s (%d car%s in memory)", finder->IdentifiedPlayer() ? "the player's car" : "a car, taken as the player's",
                         finder->Candidates(), finder->Candidates() == 1 ? "" : "s");
                 } else {
@@ -592,10 +594,10 @@ DWORD WINAPI CarThread(void*) {
         }
         CarSample sample;
         if (finder->Sample(&sample)) {
-            if (!CarIsRunning(sample)) {
+            if (!driven.Update(CarLooksDriven(sample), now)) {
                 if (!loggedIdle) {
                     loggedIdle = true;
-                    Log("meters: the car found is not being driven (engine 0 rpm, speed 0: the garage or a screen after the race); the skin stays hidden until it is");
+                    Log("meters: the car found is not being driven (neutral or a dead engine, and not moving: the garage or a screen after the race); the skin stays hidden until it is");
                 }
                 channel->Clear();
                 Sleep(50);
