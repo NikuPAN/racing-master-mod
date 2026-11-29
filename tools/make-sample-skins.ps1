@@ -4,7 +4,7 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\make-sample-skins.ps1
 #
 # Only what the game itself shows is drawn (a skin must not show anything else): speed, the
-# tachometer and the gear. The tachometer has four scales (0-9, 0-12, 0-15 and 0-24 thousand rpm), each
+# tachometer and the gear. The tachometer has five scales (0-9, 0-12, 0-15, 0-18 and 0-24 thousand rpm), each
 # with `rev_limit_range`, so the dial that fits the car's own rev limit is the one shown.
 
 $ErrorActionPreference = 'Stop'
@@ -264,21 +264,23 @@ function Draw-SportHub([string]$Path, [int]$Size) {
 
 # The tachometer scales. Ends in thousands of rpm; the rev limit range (rpm) each one is for follows the previous one's
 # without a gap, with 100 rpm to spare at the top of the first three because the game's own number is a float.
-# `Red` is where the red band starts, in thousands of rpm: the second-last number of the scale, so the band covers the last two
-# numbers and marks serious over-revving, whatever the car's own limit (the owner, 2026-11-29).
+# The red band is the mod's own element (zone_step=500): it starts at the 500 rpm mark just below the car's rev limit and runs to the
+# end of the dial (the owner, 2026-11-29: a 7300 limit on a 0-9000 dial gives 7000 to 9000), so the faces carry no red of their own.
 # Classic labels every 1000 rpm up to 15 and every 2000 on the 24 scale; Sport labels every 1000 (up to 12) or 2000 (15, 24),
 # every number the same size.
 $classicScales = @(
-    @{ Id = '9';  Red = 8;  Max = 9;  Range = '1-9100';      Numbers = @(0..9);   Ticks = 18; LongEvery = 2 },
-    @{ Id = '12'; Red = 11; Max = 12; Range = '9101-12100';  Numbers = @(0..12);  Ticks = 24; LongEvery = 2 },
-    @{ Id = '15'; Red = 14; Max = 15; Range = '12101-15100'; Numbers = @(0..15);  Ticks = 30; LongEvery = 2 },
-    @{ Id = '24'; Red = 22; Max = 24; Range = '15101-40000'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2 }
+    @{ Id = '9';   Max = 9;  Range = '1-9100';      Numbers = @(0..9);   Ticks = 18; LongEvery = 2 },
+    @{ Id = '12'; Max = 12; Range = '9101-12100';  Numbers = @(0..12);  Ticks = 24; LongEvery = 2 },
+    @{ Id = '15'; Max = 15; Range = '12101-15100'; Numbers = @(0..15);  Ticks = 30; LongEvery = 2 },
+    @{ Id = '18'; Max = 18; Range = '15101-18100'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18); Ticks = 18; LongEvery = 2 },
+    @{ Id = '24'; Max = 24; Range = '18101-40000'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2 }
 )
 $sportScales = @(
-    @{ Id = '9';  Red = 8;  Max = 9;  Range = '1-9100';      Major = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '12'; Red = 11; Max = 12; Range = '9101-12100';  Major = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '15'; Red = 12; Max = 15; Range = '12101-15100'; Major = 2; Mid = 1;   Minor = 0.5 },
-    @{ Id = '24'; Red = 22; Max = 24; Range = '15101-40000'; Major = 2; Mid = 1;   Minor = 0.5 }
+    @{ Id = '9';   Max = 9;  Range = '1-9100';      Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '12'; Max = 12; Range = '9101-12100';  Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '15'; Max = 15; Range = '12101-15100'; Major = 2; Mid = 1;   Minor = 0.5 },
+    @{ Id = '18'; Max = 18; Range = '15101-18100'; Major = 2; Mid = 1;   Minor = 0.5 },
+    @{ Id = '24'; Max = 24; Range = '18101-40000'; Major = 2; Mid = 1;   Minor = 0.5 }
 )
 
 # The speedometer scales, by the car's top speed in km/h (the game has four classes of car; the slowest, rally cars, need 240, the
@@ -299,7 +301,6 @@ $sportSpeedScales = @(
 function Get-TachElements($Scale, [string]$Face, [string]$At, [string]$Needle, [string]$Pivot, [string]$Centre, [int]$ZoneRadius, [int]$ZoneThickness) {
     $id = $Scale.Id
     $maxValue = [int]($Scale.Max * 1000)
-    $zoneFrom = [int]($Scale.Red * 1000)
     return @"
 
 [element.rpm_dial_$id]
@@ -328,7 +329,7 @@ max_value=$maxValue
 min_angle=-135
 max_angle=135
 colour=EB463C
-zone_from=$zoneFrom
+zone_step=500
 
 "@
 }
@@ -362,10 +363,9 @@ $classic = Join-Path $out 'classic'
 foreach ($s in $classicSpeedScales) {
     Draw-Face (Join-Path $classic "speed_face_$($s.Id).png") 200 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1
 }
-# The tachometer: one face per scale, over the same 270 degrees. The last two numbers and their ticks are red; the red band
-# is a skin element of its own (rpm_zone_*), drawn by the mod.
+# The tachometer: one face per scale, over the same 270 degrees; the red band is a skin element of its own (rpm_zone_*), drawn by the mod.
 foreach ($s in $classicScales) {
-    Draw-Face (Join-Path $classic "rpm_face_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers ($s.Red / $s.Max) 'x1000 rpm'
+    Draw-Face (Join-Path $classic "rpm_face_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 'x1000 rpm'
 }
 # Needles reach 20 px further than before, over the numbers and the inner ends of the ticks, with rounded edges.
 Draw-Needle (Join-Path $classic 'speed_needle.png') 12 106 18 (Color 240 90 50)
@@ -378,7 +378,7 @@ $ini = @'
 [skin]
 name=Classic
 author=Racing Master Mod
-description=Two round dials: a big tachometer on the left with the gear in its middle, and a small speedometer with its number at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
+description=Two round dials: a big tachometer on the left with the gear in its middle, and a small speedometer with its number at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
 size=510x310
 '@
 foreach ($s in $classicSpeedScales) {
@@ -397,6 +397,7 @@ atlas=digits_big.png
 cell=24x36
 at=368,157
 digits=3
+align=centre
 '@
 foreach ($s in $classicScales) {
     $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '0,5' 'rpm_needle.png' '7,128' '150,155' 125 7
@@ -422,9 +423,9 @@ $sport = Join-Path $out 'sport'
 foreach ($s in $sportSpeedScales) {
     Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(126, 228, 68, 32); Fill = (Color 150 168 70) } -1 'speed'
 }
-# The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24), the last two numbers red.
+# The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24).
 foreach ($s in $sportScales) {
-    Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } $s.Red 'rpm'
+    Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } -1 'rpm'
 }
 Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
 Draw-SportHub (Join-Path $sport 'hub.png') 46
@@ -434,7 +435,7 @@ $ini = @'
 [skin]
 name=Sport
 author=Racing Master Mod
-description=Two equal thin-rimmed dials with many ticks: the tachometer on the left with the gear, the speedometer with a readout at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
+description=Two equal thin-rimmed dials with many ticks: the tachometer on the left with the gear, the speedometer with a readout at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
 size=644x390
 '@
 foreach ($s in $sportSpeedScales) {
@@ -448,6 +449,7 @@ atlas=digits_lcd.png
 cell=19x26
 at=455,241
 digits=3
+align=centre
 
 [element.speed_hub]
 type=image

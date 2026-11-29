@@ -39,7 +39,7 @@ max_angle=135
 |---|---|---|---|
 | `image` | none | `picture`, `at` | |
 | `dial` | speed, rpm | `source`, `needle`, `min_angle`, `max_angle`, speed: `max_value`; with a `face`: `at`; without: `centre` | `face`, `pivot`, `centre`, `min_value`, `unit` |
-| `digits` | speed, gear | `source`, `atlas`, `cell=WxH`, `at` | `digits` (1 to 6, default 3 for speed and 1 for gear), `leading_zeros=0/1`, `spacing`, `unit` |
+| `digits` | speed, gear | `source`, `atlas`, `cell=WxH`, `at` | `digits` (1 to 6, default 3 for speed and 1 for gear), `leading_zeros=0/1`, `align=centre` (default right), `spacing`, `unit` |
 | `bar` | speed, rpm | `source`, `picture`, `at`, speed or rpm in rpm: `max_value` | `min_value`, `direction=right/up`, `unit` |
 | `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000), `zone_from` (fixed start, rpm) |
 
@@ -77,6 +77,10 @@ after the dial it sits over.
 **`zone_from=8000`** (2026-11-29, the owner's request) makes the zone a fixed band on the scale: from that value up to `max_value`,
 whatever the car's rev limit, so it can mark serious over-revving (the samples start it at the scale's second-last number: 8000 on a 9000 scale).
 It must be below `max_value`. Without it the zone follows the rev limit as described above.
+
+**`zone_step=500`** (2026-11-29, the owner's answer) is what the samples use now: the zone starts at the multiple of that many rpm just below the car's own rev
+limit and runs to the end of the dial (7300 rpm on a 0-9000 dial: 7000 to 9000; never narrower than one step). The faces carry no red of their own. The speed
+digits (`align=centre` on a digits element puts the shown digits in the middle of their places; the samples use it, 2026-11-29) drop the fraction as the game's own number does (154.9 shows 154).
 
 ## What the loader checks, and says
 
@@ -130,7 +134,7 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
 
 `%LOCALAPPDATA%\RacingMasterMod\skins\<name>\skin.ini` and the pictures; `ListSkinFolders` lists the
 folders that hold a `skin.ini`; `[meters] skin=<name>` chooses one (`demo=1` to see it move, until the screen reader
-exists). Two sample skins live in the repository, `skins/classic` (a big tachometer on the left with the gear in its hub, a small speedometer with its number at its top right, its middle 50 px above the tachometer's; the owner's layout of 2026-11-29) and `skins/sport` (two equal 320 px dials with a thin metal rim, the tachometer on the left and the speedometer, with a readout panel, at its top right; original art, styled after a sports gauge the owner sent). Both carry four tachometer scales (0-9, 0-12, 0-15, 0-24 thousand rpm) chosen by `rev_limit_range` (`1-9100`, `9101-12100`, `12101-15100`, `15101-40000`) and three speedometer scales (0-240, 0-320, 0-420 km/h) chosen by `top_speed_range` (`1-250`, `251-335`, `336-1000`). On every tachometer the last two numbers, their ticks and a red band (`zone_from` at the second-last number: 8000, 11000, 14000 or 12000 on Sport's 15 scale, 22000) are red. Needles reach 20 px further than the ticks' inner ends and have rounded edges. Sport labels every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24); its speedometer has lighter, smaller numbers than the tachometer. (A third, `digital`, was dropped on the owner's say-so, 2026-11-27: the game's own meter is already digital.) Drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by runs 53-53f (six screenshots in `out\screens`, one per skin and rev limit). How they reach a player (the release zip, an install line) is not decided yet.
+exists). Two sample skins live in the repository, `skins/classic` (a big tachometer on the left with the gear in its hub, a small speedometer with its number at its top right, its middle 50 px above the tachometer's; the owner's layout of 2026-11-29) and `skins/sport` (two equal 320 px dials with a thin metal rim, the tachometer on the left and the speedometer, with a readout panel, at its top right; original art, styled after a sports gauge the owner sent). Both carry five tachometer scales (0-9, 0-12, 0-15, 0-18, 0-24 thousand rpm; the 18 was added 2026-11-29 for electric cars that stop near 16000) chosen by `rev_limit_range` (`1-9100`, `9101-12100`, `12101-15100`, `15101-18100`, `18101-40000`) and three speedometer scales (0-240, 0-320, 0-420 km/h) chosen by `top_speed_range` (`1-250`, `251-335`, `336-1000`). On every tachometer the last two numbers, their ticks and a red band (`zone_from` at the second-last number: 8000, 11000, 14000 or 12000 on Sport's 15 scale, 22000) are red. Needles reach 20 px further than the ticks' inner ends and have rounded edges. Sport labels every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24); its speedometer has lighter, smaller numbers than the tachometer. (A third, `digital`, was dropped on the owner's say-so, 2026-11-27: the game's own meter is already digital.) Drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by runs 53-53f (six screenshots in `out\screens`, one per skin and rev limit). How they reach a player (the release zip, an install line) is not decided yet.
 
 **Why:** skin makers are not programmers; a skin that silently draws wrong is worse than one that
 refuses with the line number. The limits keep a bad or hostile skin from using the game's memory.
