@@ -103,15 +103,13 @@ void TestGameMemory() {
     me.revLimitRpm = 9000.0f;
     me.rawGear = 4;
     SetFakePlayerCar(me);
-    SetFakeManagerHolds(0);
-    SetFakeVehicleComponentsListed(false);   // no vehicle component can be listed: the first checks are of the IsPlayer guess, the fallback
     CarFinder finder;
     const bool discovered = finder.Discover();
     Check(discovered && finder.Discovered() && finder.HasRevLimitGetter(),
           "car: the getters are found through the table of native functions (a decoy entry for the same name is passed over), decoded, and the car class is found");
-    Check(finder.FindCar() && finder.HasCar() && finder.Candidates() == 2 && finder.IdentifiedPlayer(),
-          "car: of two cars (the class's default object has no state and is not one) the player's is chosen by the game's own IsPlayer test",
-          "candidates=%d", finder.Candidates());
+    Check(finder.FindCar() && finder.HasCar() && finder.RacerRoute() == 2 && finder.IdentifiedPlayer() && finder.Candidates() == 2,
+          "car: of the two cars on the track the player's is the one the game's own race-progress record holds",
+          "route=%d", finder.RacerRoute());
     CarSample sample;
     const bool sampled = finder.Sample(&sample);
     Check(sampled && sample.hasSpeed && sample.hasRpm && sample.hasRevLimit && sample.hasGear && Near(sample.speedKph, 100.0f, 0.1f) &&
@@ -127,25 +125,15 @@ void TestGameMemory() {
     finder.Sample(&sample);
     Check(Near(sample.speedKph, 212.5f, 0.1f) && Near(sample.rpm, 7345.0f, 1.0f) && sample.rawGear == 6, "car: a later sample follows the car");
 
-    // The car leaves the object array (a race ended): the next alive check notices and lets go.
-    RemoveFakePlayerCar();
+    // The cars leave the object table (a race ended): the next alive check notices and lets go.
+    SetFakeVehicleComponentsListed(false);
     Sleep(300);
     const bool gone = !finder.Sample(&sample) && !finder.HasCar();
-    Check(gone, "car: when the car's object leaves the object table the sample fails and the car is let go");
-    Check(!finder.FindCar() ? false : finder.Candidates() == 1 && !finder.IdentifiedPlayer(),
-          "car: with the player's car gone only the AI car is left, and it is not taken for the player's (it is the only running car, so it is used, and the log says it could not tell)",
-          "candidates=%d", finder.Candidates());
-    finder.Lose();
-    RestoreFakePlayerCar();
+    Check(gone, "car: when the car's vehicle component leaves the object table the sample fails and the car is let go");
+    Check(!finder.FindCar() && !finder.HasCar(), "car: with no car on the track nothing is chosen (the IsPlayer guess would pick one of the objects around)");
+    SetFakeVehicleComponentsListed(true);
     Check(finder.FindCar() && finder.IdentifiedPlayer() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
-          "car: the player's car back in the table is found again");
-
-    // The player's flag moves to the other car: the game's own test decides, not the order or the speed.
-    SwapFakePlayerFlags();
-    finder.Lose();
-    Check(finder.FindCar() && finder.IdentifiedPlayer() && finder.Sample(&sample) && Near(sample.rpm, 4000.0f, 1.0f),
-          "car: the car the game's IsPlayer test points at is the one read, wherever it is in memory");
-    SwapFakePlayerFlags();
+          "car: the player's car back on the track is found again");
 
     // ---- other players on the track ----
     // The IsPlayer test names every car there and the guess took another player's car (the owner's multiplayer runs, 2026-11-29). The cars are
@@ -192,10 +180,12 @@ void TestGameMemory() {
     Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the record lets go of the vehicle the car is let go");
     Check(!finder.FindCar() && !finder.HasCar(), "car: with the record empty and several cars there is no fallback to the guess");
 
-    // A lone car is the player's only while the record does not name some other vehicle.
+    // A lone car is not taken unless the record names it (the garage's showcase car is a lone car, and the gauge must not show there).
     SetFakeRivalListed(false);
-    Check(finder.FindCar() && finder.RacerRoute() == 1 && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
-          "car: the only car with a state, with the record empty, is the player's");
+    Check(!finder.FindCar() && !finder.HasCar(), "car: a lone car the record does not name (the garage's showcase car) is not taken");
+    SetFakeManagerHolds(1);
+    Check(finder.FindCar() && finder.RacerRoute() == 2 && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
+          "car: a lone car the record names is the player's (a time attack with no rival listed)");
     SetFakeManagerHolds(3);
     finder.Lose();
     Check(!finder.FindCar() && !finder.HasCar(), "car: a lone car is not taken while the record names some other vehicle");
@@ -269,6 +259,40 @@ void TestGameMemory() {
     motor.rpm = 3000.0f;   // the engine is alive (the Audi's two-speed car): the engine's numbers stay
     r = ReadingFromSample(motor, 0, 0);
     Check(Near(r.rpmFraction, 3000.0f / 8500.0f, 0.001f) && Near(r.revLimitRpm, 8500.0f, 0.1f), "reading: a live engine's own numbers are used, not the motor's");
+    // The class the game gives the car tells the speedometer's scale: A (Extreme) 420 km/h, B (Performance) 320; other letters leave it open.
+    CarSample classy;
+    classy.hasSpeed = classy.hasRpm = true;
+    classy.speedKph = 100.0f;
+    classy.classLetter = 'A';
+    Reading ra = ReadingFromSample(classy, 0, 0);
+    classy.classLetter = 'B';
+    Reading rb = ReadingFromSample(classy, 0, 0);
+    classy.classLetter = 'C';
+    Reading rc = ReadingFromSample(classy, 0, 0);
+    classy.classLetter = 'Z';
+    Reading rz = ReadingFromSample(classy, 0, 0);
+    Check((ra.valid & kHasTopSpeed) && Near(ra.topSpeedKph, 420.0f, 0.1f) && (rb.valid & kHasTopSpeed) && Near(rb.topSpeedKph, 320.0f, 0.1f) &&
+              (rc.valid & kHasTopSpeed) && Near(rc.topSpeedKph, 320.0f, 0.1f) && !(rz.valid & kHasTopSpeed),
+          "reading: class A (Extreme) gives a top speed of 420 km/h, B (Performance) and C (Sport) 320, and a class not matched yet gives none");
+    // A variable gearbox (the flag in the car's state) shows V in the car's gears; a one-gear car shows D; others show their number.
+    CarSample gears;
+    gears.hasGear = true;
+    gears.rawGear = 3;
+    gears.topGear = 6;
+    gears.gearboxFlag = 1;
+    Reading rv = ReadingFromSample(gears, 0, 0);
+    gears.gearboxFlag = 0;
+    Reading rn = ReadingFromSample(gears, 0, 0);
+    gears.topGear = 1;
+    gears.gearboxFlag = 0;
+    Reading rd = ReadingFromSample(gears, 0, 0);
+    gears.topGear = 6;
+    gears.gearboxFlag = 1;
+    gears.rawGear = 0;
+    Reading rneutral = ReadingFromSample(gears, 0, 0);
+    Check(rv.gear == kGearVariable && rn.gear == 3 && rd.gear == kGearDrive && rneutral.gear == 0,
+          "reading: a variable gearbox shows V, a one-gear car D, a normal car its gear, and neutral stays neutral",
+          "v=%d n=%d d=%d neutral=%d", rv.gear, rn.gear, rd.gear, rneutral.gear);
     int32_t g = 99;
     Check(ToGear(0, &g) && g == 0 && ToGear(1, &g) && g == 1 && ToGear(9, &g) && g == 9 && ToGear(10, &g) && g == -1 && !ToGear(11, &g) &&
               !ToGear(-1, &g),

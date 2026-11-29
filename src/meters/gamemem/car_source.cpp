@@ -27,7 +27,6 @@ enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, k
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
 constexpr int kMaxStringHits = 4;
-constexpr int kMaxCandidates = 16;
 
 uint64_t NowMs() {
     return GetTickCount64();
@@ -165,31 +164,7 @@ bool FunctionVisit(void* context, uintptr_t object, uint32_t) {
 
 // ---- finding the car ---------------------------------------------------------------------------------------------
 
-struct Candidate {
-    uintptr_t object;
-    bool player;
-    float rpm;
-};
-
-struct CarScan {
-    CarFinder* finder;
-    const UeReader* ue;
-    bool (*isCar)(CarFinder*, uintptr_t);
-    Candidate list[kMaxCandidates];
-    int count;
-    int seen;
-};
-
 }  // namespace
-
-bool CarFinder::IsCarClass(uintptr_t cls) {
-    if (cls == 0 || carClass_ == 0) return false;
-    const auto found = classMemo_.find(cls);
-    if (found != classMemo_.end()) return found->second != 0;
-    const bool car = ue_.IsSubclass(cls, carClass_);
-    classMemo_[cls] = car ? 1 : 0;
-    return car;
-}
 
 void ScanGetters(const ImageInfo& image, Getters* out) {
     GetterScan scan = {};
@@ -282,7 +257,7 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
         Log("meters: the game's memory: the gear getter was not recognised in this build, so no gear is shown");
     }
     if (player_.ok) {
-        Log("meters: the game's memory: the player's car is told apart by the game's own IsPlayer test");
+        Log("meters: the game's memory: the game's IsPlayer test exists but is not used (it is true for every car in a race)");
     } else {
         Log("meters: the game's memory: the game's IsPlayer test was not recognised, so the first running car is taken as yours");
     }
@@ -332,7 +307,6 @@ bool CarFinder::FindCarClass() {
     char name[96] = "?";
     ue_.ObjectName(best, name, sizeof(name));
     carClass_ = best;
-    classMemo_.clear();
     Log("meters: the game's memory: the car's class is \"%s\" (%s)", name, bestConfirmed ? "its functions point at the code found" : "matched by name only");
     return true;
 }
@@ -357,35 +331,6 @@ bool CarFinder::Discover() {
     FindFinishClass();
     return true;
 }
-
-bool CarFinder::CarState(uintptr_t car, uintptr_t* core) const {
-    const int32_t disp = rpm_.ok ? rpm_.coreDisp : speed_.coreDisp;
-    uint64_t pointer = 0;
-    if (!ReadMemory(car + disp, &pointer, 8) || !LooksLikePointer(pointer)) return false;
-    uint32_t probe = 0;
-    const int32_t field = rpm_.ok ? rpm_.fieldDisp : speed_.fieldDisp;
-    if (!ReadMemory(static_cast<uintptr_t>(pointer) + field, &probe, 4)) return false;
-    *core = static_cast<uintptr_t>(pointer);
-    return true;
-}
-
-namespace {
-
-bool CarVisit(void* context, uintptr_t object, uint32_t) {
-    CarScan* scan = static_cast<CarScan*>(context);
-    if (scan->count >= kMaxCandidates) return false;
-    const uintptr_t cls = scan->ue->ClassOf(object);
-    if (cls == 0 || !scan->isCar(scan->finder, cls)) return true;
-    ++scan->seen;
-    Candidate& c = scan->list[scan->count];
-    c.object = object;
-    c.player = false;
-    c.rpm = 0.0f;
-    ++scan->count;
-    return true;
-}
-
-}  // namespace
 
 namespace {
 
@@ -561,59 +506,6 @@ bool CarFinder::RaceFinished(bool* finished) const {
 
 namespace {
 
-// Objects whose class is, or derives from, `base` (a memo of the classes already asked about keeps the sweep short).
-struct DerivedScan {
-    const UeReader* ue;
-    uintptr_t base;
-    std::unordered_map<uintptr_t, char>* memo;
-    uintptr_t found[8];
-    int count;
-};
-
-bool DerivedVisit(void* context, uintptr_t object, uint32_t) {
-    DerivedScan* scan = static_cast<DerivedScan*>(context);
-    if (scan->count >= 8) return false;
-    const uintptr_t cls = scan->ue->ClassOf(object);
-    if (cls == 0) return true;
-    auto it = scan->memo->find(cls);
-    char is = 0;
-    if (it == scan->memo->end()) {
-        is = scan->ue->IsSubclass(cls, scan->base) ? 1 : 0;
-        (*scan->memo)[cls] = is;
-    } else {
-        is = it->second;
-    }
-    if (!is) return true;
-    char name[64];
-    if (scan->ue->ObjectName(object, name, sizeof(name)) && std::strncmp(name, "Default__", 9) == 0) return true;
-    scan->found[scan->count++] = object;
-    return true;
-}
-
-// The first pointer in the first bytes of `object` to an object of the pawn class: the pawn a controller possesses.
-bool HeldPawn(const UeReader& ue, uintptr_t controller, uintptr_t pawnClass, uintptr_t* pawn, int32_t* offset) {
-    static uint8_t body[0x800];
-    size_t size = sizeof(body);
-    while (size >= 0x100 && !ReadMemory(controller, body, size)) size /= 2;
-    if (size < 0x100) return false;
-    for (size_t at = 0x30; at + 8 <= size; at += 8) {
-        uint64_t q;
-        std::memcpy(&q, body + at, 8);
-        if (!LooksLikePointer(q)) continue;
-        const uintptr_t cls = ue.ClassOf(static_cast<uintptr_t>(q));
-        if (cls != 0 && ue.IsSubclass(cls, pawnClass)) {
-            *pawn = static_cast<uintptr_t>(q);
-            *offset = static_cast<int32_t>(at);
-            return true;
-        }
-    }
-    return false;
-}
-
-}  // namespace
-
-namespace {
-
 struct RacerScan {
     const UeReader* ue;
     uintptr_t componentClass;
@@ -720,12 +612,12 @@ int CarFinder::RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n,
 int CarFinder::FindByRacers() {
     uintptr_t racers[24];
     const int n = CollectRacers(racers, 24);
-    if (n <= 0) return 0;
+    if (n < 0) return 0;     // cannot be listed on this build
+    if (n == 0) return 2;    // no car with a state now (menus, a screen after the race)
     racerManager_ = 0;
     racerPointer_ = 0;
     int chosen = -1;
     const char* why = "";
-    bool managerHoldsSomething = false;
     if (managerClass_ != 0 && playerVehicle_.ok) {
         ManagerScan scan = {};
         scan.ue = &ue_;
@@ -734,7 +626,6 @@ int CarFinder::FindByRacers() {
         for (int i = 0; i < scan.count && chosen < 0; ++i) {
             uint64_t vehicle = 0;
             if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0 || !LooksLikePointer(vehicle)) continue;
-            managerHoldsSomething = true;
             int how[24], offset[24];
             const int r = RelateToRacers(static_cast<uintptr_t>(vehicle), racers, n, how, offset);
             if (r >= 0) {
@@ -746,11 +637,8 @@ int CarFinder::FindByRacers() {
             }
         }
     }
-    // A lone car is the player's only when the game's own record does not name some other vehicle (a race loading brings its cars one by one).
-    if (chosen < 0 && n == 1 && !managerHoldsSomething) {
-        chosen = 0;
-        why = "the only car with a state in the game";
-    }
+    // A car the record does not name is never taken, a lone car included: the garage's showcase car is a lone car (owner's run, 2026-11-29: the
+    // gauge showed while he picked a car), and the races seen so far, time attack with a shadow rival among them, all name theirs.
     if (chosen < 0) {
         if (!loggedAmbiguous_) {
             loggedAmbiguous_ = true;
@@ -763,11 +651,11 @@ int CarFinder::FindByRacers() {
     if (!ReadMemory(racers[chosen] + actorStateDisp_, &statePointer, 8)) return 2;
     car_ = racers[chosen];
     vehicleKind_ = 1;
-    racerRoute_ = racerManager_ != 0 ? 2 : 1;
+    racerRoute_ = 2;
     candidates_ = n;
     identifiedPlayer_ = racerManager_ != 0;
     Log("meters: the player's car is %s (%d car%s on the track)", why, n, n == 1 ? "" : "s");
-    ReadClassText(static_cast<uintptr_t>(statePointer));
+    ReadClassText(static_cast<uintptr_t>(statePointer), racers[chosen]);
     LogStateDump(static_cast<uintptr_t>(statePointer));
     FindFinishObject(static_cast<uintptr_t>(statePointer));
     lastAliveCheckMs_ = NowMs();
@@ -776,55 +664,8 @@ int CarFinder::FindByRacers() {
     return 1;
 }
 
-// What the camera looks at (the standard "view target"): the local PlayerController's camera manager holds pointers to actors.
-void CarFinder::LogViewTarget(const uintptr_t* racers, int n) {
-    const uintptr_t controllerClass = ue_.FindObject("PlayerController", "Class");
-    const uintptr_t cameraClass = ue_.FindObject("PlayerCameraManager", "Class");
-    const uintptr_t actorClass = ue_.FindObject("Actor", "Class");
-    if (controllerClass == 0 || cameraClass == 0 || actorClass == 0) {
-        Log("meters: view target: the classes PlayerController, PlayerCameraManager or Actor were not found");
-        return;
-    }
-    std::unordered_map<uintptr_t, char> memo;
-    DerivedScan scan = {};
-    scan.ue = &ue_;
-    scan.base = controllerClass;
-    scan.memo = &memo;
-    ue_.ForEachObject(&DerivedVisit, &scan);
-    for (int c = 0; c < scan.count && c < 2; ++c) {
-        uintptr_t camera = 0;
-        int32_t cameraOffset = 0;
-        if (!HeldPawn(ue_, scan.found[c], cameraClass, &camera, &cameraOffset)) {
-            Log("meters: view target: controller %d holds no camera manager", c + 1);
-            continue;
-        }
-        static uint8_t body[0x1800];
-        size_t size = sizeof(body);
-        while (size >= 0x200 && !ReadMemory(camera, body, size)) size /= 2;
-        if (size < 0x200) continue;
-        int listed = 0;
-        for (size_t at = 0x30; at + 8 <= size && listed < 10; at += 8) {
-            uint64_t q;
-            std::memcpy(&q, body + at, 8);
-            if (!LooksLikePointer(q)) continue;
-            const uintptr_t cls = ue_.ClassOf(static_cast<uintptr_t>(q));
-            if (cls == 0 || !ue_.IsSubclass(cls, actorClass)) continue;
-            ++listed;
-            char name[96] = "?", className[96] = "?";
-            ue_.ObjectName(static_cast<uintptr_t>(q), name, sizeof(name));
-            ue_.ObjectName(cls, className, sizeof(className));
-            int how[24], offset[24];
-            const int r = n > 0 ? RelateToRacers(static_cast<uintptr_t>(q), racers, n, how, offset) : -1;
-            Log("meters: view target: the camera manager (controller %d, at +0x%X) holds at +0x%X the actor \"%s\" of class \"%s\"%s", c + 1,
-                static_cast<unsigned>(cameraOffset), static_cast<unsigned>(at), name, className,
-                r >= 0 ? " <- it relates to one of the cars (see which in the racer lines)" : "");
-            if (r >= 0) Log("meters: view target:   relates to racer %d (bits %d: 1 equal, 2 the car holds it at +0x%X, 4 it holds the car)", r + 1, how[r], static_cast<unsigned>(offset[r]));
-        }
-    }
-}
-
-// For the next round: every car's state, what the game's race-progress object holds and how that relates to the cars, and what the camera
-// looks at. Written at the first reading and 15 s into a race (a few lines each).
+// Every car's state and what the game's race-progress object holds, and how that relates to the cars: the evidence the choice rests on.
+// Written at the first reading and 15 s into a race (a few lines each).
 void CarFinder::LogRacers() {
     static int reports = 0;
     if (reports >= 12) return;
@@ -874,7 +715,6 @@ void CarFinder::LogRacers() {
             }
         }
     }
-    LogViewTarget(racers, n);
 }
 
 bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
@@ -897,76 +737,14 @@ bool CarFinder::FindCar() {
     racerRoute_ = 0;
     const int byRacers = FindByRacers();
     if (byRacers == 1) return true;
-    if (byRacers == 2) return false;
-    // No vehicle component can be listed (the class or the state's place is not known): the IsPlayer test below, a guess that is only
-    // safe when there is one car.
-    struct Local {
-        static bool IsCar(CarFinder* f, uintptr_t cls) { return f->IsCarClass(cls); }
-    };
-    CarScan scan = {};
-    scan.finder = this;
-    scan.ue = &ue_;
-    scan.isCar = &Local::IsCar;
-    ue_.ForEachObject(&CarVisit, &scan);
-
-    // Keep the objects with a car state behind them (the class's default object has none).
-    Candidate usable[kMaxCandidates];
-    int usableCount = 0;
-    for (int i = 0; i < scan.count; ++i) {
-        uintptr_t core = 0;
-        if (!CarState(scan.list[i].object, &core)) continue;
-        Candidate c = scan.list[i];
-        if (rpm_.ok) {
-            float raw = 0.0f;
-            ReadMemory(core + rpm_.fieldDisp, &raw, 4);
-            c.rpm = raw * rpm_.scale;
-        }
-        if (player_.ok) {
-            uint64_t p1 = 0, p2 = 0, p3 = 0;
-            int32_t v = 1;
-            c.player = ReadMemory(c.object + player_.d0, &p1, 8) && LooksLikePointer(p1) &&
-                       ReadMemory(static_cast<uintptr_t>(p1) + player_.d1, &p2, 8) && LooksLikePointer(p2) &&
-                       ReadMemory(static_cast<uintptr_t>(p2) + player_.d2, &p3, 8) && LooksLikePointer(p3) &&
-                       ReadMemory(static_cast<uintptr_t>(p3) + player_.d3, &v, 4) && v == 0;
-        }
-        usable[usableCount++] = c;
-    }
-    candidates_ = usableCount;
-    if (usableCount == 0) return false;
-
-    int pick = -1;
-    if (player_.ok) {
-        for (int i = 0; i < usableCount; ++i) {
-            if (usable[i].player && (pick < 0 || usable[i].rpm > usable[pick].rpm)) pick = i;
-        }
-        identifiedPlayer_ = pick >= 0;
-    }
-    if (pick < 0) {
-        // Could not tell: the one whose engine is running (highest rpm), the first on a tie.
-        pick = 0;
-        for (int i = 1; i < usableCount; ++i) {
-            if (usable[i].rpm > usable[pick].rpm) pick = i;
+    if (byRacers == 0) {
+        static bool said = false;
+        if (!said) {
+            said = true;
+            Log("meters: the cars on the track cannot be listed on this build, so the player's car cannot be told and nothing is shown");
         }
     }
-    car_ = usable[pick].object;
-    uintptr_t pickedCore = 0;
-    if (CarState(car_, &pickedCore)) {
-        ReadClassText(pickedCore);
-        LogStateDump(pickedCore);
-        FindFinishObject(pickedCore);
-    }
-    // What the first real run needs to see: every car with a state, by name, and which one was taken.
-    for (int i = 0; i < usableCount && i < 8; ++i) {
-        char objectName[96] = "?", className[96] = "?";
-        ue_.ObjectName(usable[i].object, objectName, sizeof(objectName));
-        ue_.ObjectName(ue_.ClassOf(usable[i].object), className, sizeof(className));
-        Log("meters: car %d: \"%s\" of class \"%s\", %s, engine %.0f rpm%s", i + 1, objectName, className,
-            player_.ok ? (usable[i].player ? "the game says it is the player's" : "the game says it is not the player's") : "player test not available",
-            static_cast<double>(usable[i].rpm), i == pick ? "  <- read" : "");
-    }
-    lastAliveCheckMs_ = NowMs();
-    badSamples_ = 0;
-    return true;
+    return false;
 }
 
 namespace {
@@ -990,9 +768,10 @@ bool ActorVisit(void* context, uintptr_t object, uint32_t) {
 
 }  // namespace
 
-void CarFinder::ReadClassText(uintptr_t core) {
-    ActorScan scan = {core, 0};
-    ue_.ForEachObject(&ActorVisit, &scan);
+void CarFinder::ReadClassText(uintptr_t core, uintptr_t actor) {
+    classLetter_ = 0;
+    ActorScan scan = {core, actor};
+    if (actor == 0) ue_.ForEachObject(&ActorVisit, &scan);
     if (scan.found == 0) {
         Log("meters: the car's class text (GetCarClass) could not be read: no object points at this car's state through 0xC0");
         return;
@@ -1015,6 +794,7 @@ void CarFinder::ReadClassText(uintptr_t core) {
     char objectName[96] = "?", className[96] = "?";
     ue_.ObjectName(scan.found, objectName, sizeof(objectName));
     ue_.ObjectName(ue_.ClassOf(scan.found), className, sizeof(className));
+    if (text[0] != 0 && text[1] == 0 && text[0] >= 'A' && text[0] <= 'Z') classLetter_ = text[0];
     Log("meters: this car's class text (GetCarClass): \"%s\" (from object \"%s\" of class \"%s\")", text, objectName, className);
 }
 
@@ -1046,18 +826,10 @@ bool CarFinder::Sample(CarSample* out) {
             if (!lost && racerRoute_ == 2) {
                 lost = !ue_.StillAlive(racerManager_) || !ReadMemory(racerManager_ + playerVehicle_.disp, &held, 8) || held != racerPointer_;
             }
-            if (!lost && racerRoute_ == 1 && now - lastRacerCheckMs_ >= 2000) {
-                lastRacerCheckMs_ = now;
-                uintptr_t others[24];
-                lost = CollectRacers(others, 24) != 1;
-            }
             if (lost) {
                 car_ = 0;
                 return false;
             }
-        } else if (!ue_.StillAlive(car_) || !IsCarClass(ue_.ClassOf(car_))) {
-            car_ = 0;
-            return false;
         }
     }
     CarSample s;
@@ -1096,8 +868,15 @@ bool CarFinder::Sample(CarSample* out) {
         s.hasGear = true;
         s.rawGear = whole;
     }
-    if (readInt(topGear_, &whole)) s.topGear = whole;
+    if (readInt(topGear_, &whole)) {
+        s.topGear = whole;
+        // The Honda Fit (variable gearbox) holds 1 at 0x10 beyond the forward-gear count in its state, and six other cars hold 0 there (the owner's
+        // logs, 2026-11-29); no code of the game reads that place, so it is an observation, logged for each car to check against the game's V.
+        int32_t flag = -1;
+        if (ReadMemory(core + topGear_.fieldDisp + 0x10, &flag, 4)) s.gearboxFlag = flag;
+    }
     if (readInt(carClass_Field_, &whole)) s.carClassValue = whole;
+    s.classLetter = classLetter_;
     if (readFloat(maxSpeed_, &number)) s.maxSpeed = number;
     if (readFloat(estTopSpeed_, &number)) s.estTopSpeed = number;
     // An electric car's motor has its own speed and limit; some cars leave the engine's at 0 (the owner's run, 2026-11-29).
@@ -1149,8 +928,15 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
     if (sample.hasGear && ToGear(sample.rawGear, &gear)) {
         // A car with a single forward gear (an electric car) shows D, as the game's own display does.
         if (gear >= 1 && sample.topGear == 1) gear = kGearDrive;
+        else if (gear >= 1 && sample.gearboxFlag == 1) gear = kGearVariable;   // a variable gearbox shows V, as the game's own display does
         r.gear = gear;
         r.valid |= kHasGear;
+    }
+    // The car's class tells the speedometer's scale: Extreme (A) cars reach 420 km/h, Performance (B) and Sport (C) cars 320 (the owner's classes,
+    // matched against the log 2026-11-29). Other letters (Off-road has not been matched yet) leave it to the guess from the speed reached.
+    if (sample.classLetter == 'A' || sample.classLetter == 'B' || sample.classLetter == 'C') {
+        r.topSpeedKph = sample.classLetter == 'A' ? 420.0f : 320.0f;
+        r.valid |= kHasTopSpeed;
     }
     // The car's top speed, when the game's own number is a plausible one in km/h.
     const float candidates[2] = {sample.maxSpeed, sample.estTopSpeed};
@@ -1257,8 +1043,8 @@ DWORD WINAPI CarThread(void*) {
                 lastRawGear = sample.rawGear;
                 if (gearLines < 40) {
                     ++gearLines;
-                    Log("meters: gear is now %d in the game's numbers (forward gears of this car: %d, class %d)", static_cast<int>(sample.rawGear),
-                        static_cast<int>(sample.topGear), static_cast<int>(sample.carClassValue));
+                    Log("meters: gear is now %d in the game's numbers (forward gears of this car: %d, variable-gearbox flag %d)", static_cast<int>(sample.rawGear),
+                        static_cast<int>(sample.topGear), static_cast<int>(sample.gearboxFlag));
                 }
             }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
@@ -1268,8 +1054,8 @@ DWORD WINAPI CarThread(void*) {
                 Log("meters: first reading from the game: %.0f km/h, %.0f rpm, rev limit %.0f rpm%s, gear %d (the game's own number)",
                     static_cast<double>(sample.speedKph), static_cast<double>(sample.rpm), static_cast<double>(sample.revLimitRpm),
                     sample.hasRevLimit ? "" : " (not read)", static_cast<int>(sample.rawGear));
-                Log("meters: this car: forward gears %d, class %d, GetMaxSpeed %.1f, GetEstimatedTopSpeed %.1f (-1 = not read)",
-                    static_cast<int>(sample.topGear), static_cast<int>(sample.carClassValue), static_cast<double>(sample.maxSpeed),
+                Log("meters: this car: forward gears %d, variable-gearbox flag %d, GetMaxSpeed %.1f, GetEstimatedTopSpeed %.1f (-1 = not read)",
+                    static_cast<int>(sample.topGear), static_cast<int>(sample.gearboxFlag), static_cast<double>(sample.maxSpeed),
                     static_cast<double>(sample.estTopSpeed));
                 // Who else is on the track right now, and again a while into the race (when the cars are moving).
                 finder->LogRacers();

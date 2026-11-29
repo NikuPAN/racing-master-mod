@@ -39,6 +39,8 @@ struct CarSample {
     // What kind of car it is, from the optional getters (-1 = not read). topGear is the number of forward gears.
     int32_t topGear = -1;
     int32_t carClassValue = -1;
+    int32_t gearboxFlag = -1;   // the variable-gearbox flag of the car's state (1 = variable, 0 = not, -1 = not read); see Sample
+    char classLetter = 0;    // the car's class as the game writes it (GetCarClass): A is Extreme, B Performance, C Sport (owner, 2026-11-29); 0 = not read
     float maxSpeed = -1.0f;
     float estTopSpeed = -1.0f;
     float elecRpm = -1.0f;   // the electric motor's speed and limit (rpm), -1 = not read
@@ -105,8 +107,6 @@ public:
     bool HasRevLimitGetter() const { return limit_.ok; }
 
 private:
-    bool IsCarClass(uintptr_t cls);
-    bool CarState(uintptr_t car, uintptr_t* core) const;
     bool FindGetters(const ImageInfo& image);
     bool FindCarClass();
     bool FindManagerClass();
@@ -115,11 +115,10 @@ private:
     int FindByRacers();
     int CollectRacers(uintptr_t* out, int max) const;
     int RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n, int* how, int* offset) const;
-    void LogViewTarget(const uintptr_t* racers, int n);
     bool PlausibleState(uintptr_t core) const;
     bool RaceFinished(bool* finished) const;
     bool StateOf(uintptr_t vehicle, uintptr_t* core) const;
-    void ReadClassText(uintptr_t core);
+    void ReadClassText(uintptr_t core, uintptr_t actor = 0);
     void LogStateDump(uintptr_t core) const;
 
     UeReader ue_;
@@ -136,6 +135,7 @@ private:
     int32_t actorStateDisp_ = 0;        // where an actor keeps its pointer to the state (from an actor-style getter), 0 = not known
     uintptr_t managerClass_ = 0;        // the class that owns GetPlayerVehicle
     int vehicleKind_ = 0;               // 0: the object reaches the state through the car object's pointer, 1: through the actor's
+    char classLetter_ = 0;              // the class letter of the car now read
     int racerRoute_ = 0;                // how the car was chosen among the vehicle components (RacerRoute)
     uintptr_t racerManager_ = 0;        // the race-progress object whose vehicle was chosen, and the vehicle it held
     uintptr_t racerPointer_ = 0;
@@ -148,7 +148,6 @@ private:
     int candidates_ = 0;
     int badSamples_ = 0;
     bool identifiedPlayer_ = false;
-    std::unordered_map<uintptr_t, char> classMemo_;   // class -> 1 car class / 0 not
 };
 
 // Worker thread, once: starts the thread that finds the car and publishes it to `channel` (about 120 times a
