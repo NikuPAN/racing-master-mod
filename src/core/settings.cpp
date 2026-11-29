@@ -126,7 +126,7 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
             meters->corner = corner;
         } else {
             Log("settings: \"corner=%s\" under [meters] is not top-left, top-centre, top-right, bottom-left, "
-                "bottom-centre or bottom-right (in %s); using bottom-left",
+                "bottom-centre or bottom-right (in %s); using bottom-right",
                 value, path8);
         }
     } else if (_stricmp(key, "scale") == 0) {

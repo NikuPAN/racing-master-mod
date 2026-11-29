@@ -54,7 +54,7 @@ struct MeterSettings {
     // Show the demo drive (src/meters/demo_source.h) instead of the player's car read from the game's memory
     // (src/meters/gamemem): lets a skin maker see a skin move without racing.
     bool demo = false;
-    unsigned corner = UiCornerBottomLeft;   // the same six places as the panel's
+    unsigned corner = UiCornerBottomRight;   // the same six places as the panel's (the owner, 2026-11-29: bottom right)
     unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
     unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
     // The car's rev limit in rpm (1000 to 40000), 0 = not given. A fallback only: the mod reads the car's own

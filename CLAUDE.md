@@ -344,7 +344,7 @@ skin=                ; the name of a folder under %LOCALAPPDATA%\RacingMasterMod
                      ; is refused with a reason). Empty: none chosen, the log says how to choose one.
 demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the player's car read from
                      ; the game's memory (the default). For skin makers; the log says it is on.
-corner=bottom-left   ; the same six places as [panel] corner
+corner=bottom-right  ; the same six places as [panel] corner (default bottom-right since 2026-11-29)
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
 rev_limit=0          ; 1000 to 40000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
