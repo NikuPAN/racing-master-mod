@@ -28,3 +28,4 @@ type: project
 - A new delay-loaded DLL changes the list of the variants that use it (`$delayLoads`, `$hudDelayLoads` in `build.ps1`).
 - A tag release checks `out\music\version.dll` (music) or `out\hud\version.dll` (hud) against the tag's version.
 - Objects of a variant live in `out\obj\variant-<name>`; PDB and map next to them, never next to the DLL in `out\<name>`.
+- A hud release needs a section for its version in `docs/release/CHANGELOG-hud.md` (English and Traditional Chinese); `release-hud.yml` fails without it, puts the section in the release notes and the whole file in the zip.
