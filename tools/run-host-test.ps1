@@ -654,7 +654,7 @@ try {
     $run = Invoke-Run '39. [panel] mode=off: no panel, no music player, no other-app control' (Join-Path $work 'testhost.exe') @('quick', $work, '2') $flag $offRoot
     $log = Read-Log $run.Log
     Record 'mode=off: the loader still runs (hook attached, detection marker shown) and the log says why nothing of the music started' (($run.Lines -match '^marker: found').Count -eq 1 -and $log.Contains('panel: off ([panel] mode=off)') -and $log.Contains('music: neither your own songs nor other music apps are started, because the panel is off ([panel] mode=off)'))
-    Record 'mode=off: the meters, switched on, say once that they need the panel and stay off' ($log.Contains('meters: switched on in settings, but the meters are drawn through the panel and [panel] mode is off, so they stay off') -and -not $log.Contains('meters: the skin'))
+    Record 'mode=off: the meters, switched on and drawn through the panel''s frame, say once that they need the panel and stay off' ($log.Contains('meters: switched on in settings, but display=frame draws the meters through the panel and [panel] mode is off, so they stay off') -and -not $log.Contains('meters: the skin'))
     Record 'mode=off: no music player, no other-app control, no window procedure, no music folder' (-not $log.Contains('the player for your own songs has started') -and -not $log.Contains('other app:') -and -not $log.Contains('music apps:') -and -not $log.Contains('watching the game window') -and -not (Test-Path (Join-Path $offRoot 'RacingMasterMod\music')))
 
     # 40. End to end, "My files": the panel driving the real music engine inside version.dll, with
@@ -843,6 +843,7 @@ try {
     Write-TestSkin $title 'pixel' 'good'
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100')
     $gameLog = $panelRun.Log
+    foreach ($costLine in ($gameLog -split "`n" | Where-Object { $_ -match 'meters window cost|meters reading cost|looking for the car took' })) { Write-Host "    $costLine" }
     Record 'game memory: the name table, the object table and the object layout are found, and the car class is found through its functions' ($gameLog.Contains('the game''s memory: name table found') -and $gameLog.Contains('the game''s memory: object table found (6000 objects)') -and $gameLog.Contains('object layout confirmed (the super-class field of a class is at 0x40)') -and $gameLog.Contains('the car''s class is "FakeCar" (its functions point at the code found)'))
     Record 'game memory: each number''s place is read from the game''s own getter code, not remembered' ($gameLog.Contains('engine speed is at 0x1618 in the car''s state (pointer at 0x38 in the car object)') -and $gameLog.Contains('the rev limit is at 0x150C in the car''s state') -and $gameLog.Contains('speed is at 0x1888 in the car''s state') -and $gameLog.Contains('the gear is at 0x17B0 in the car''s state') -and $gameLog.Contains('the game''s IsPlayer test exists but is not used'))
     Record 'game memory: the player''s car is the vehicle the game''s race-progress object holds, and the first reading is logged' ($gameLog.Contains('the player''s car is the vehicle the game''s race-progress object holds') -and $gameLog.Contains('meters: found the player''s car (2 cars in memory)') -and $gameLog.Contains('meters: first reading from the game: '))
@@ -859,6 +860,8 @@ try {
     Remove-Item $windowShot -ErrorAction SilentlyContinue
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $windowShot } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'display=window', 'rev_limit=9000')
     $windowLog = $panelRun.Log
+    # What the thread costs, as the mod measured it in this run (printed for the person reading the output; not a pass or fail).
+    foreach ($costLine in ($windowLog -split "`n" | Where-Object { $_ -match 'meters window cost|meters reading cost|looking for the car took' })) { Write-Host "    $costLine" }
     Record 'meter window: the window starts with its own device and context, and the log says the skin is drawn in a window' ($windowLog.Contains('meters window: started (own device, own drawing context') -and $windowLog.Contains('the skin is drawn in a window of its own above the game'))
     $windowPixels = 0
     $windowWidth = 0
@@ -871,6 +874,22 @@ try {
         $windowBitmap.Dispose()
     }
     Record 'meter window: nothing of the skin went through the game''s frames, and nothing was reported wrong' (-not $windowLog.Contains('meters window: a fault') -and -not $windowLog.Contains('meters window: the drawing failed') -and -not $windowLog.Contains('meters: problem:'))
+
+    # 56b. The panel off and the meters in their window: nothing needs the game's present call, so nothing hooks it (no creation watch, no
+    # patched table), and the window still finds the game's window by itself, loads what it needs and draws.
+    $title = '56b. meters in a window with the panel off: no hook on the present call'
+    $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\classic') (Join-Path $skinRoot 'classic') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[panel]', 'mode=off', '', '[meters]', 'mode=on', 'skin=classic', 'demo=1', 'display=window', 'rev_limit=9000') 'utf8'
+    $noHookShot = Join-Path $work 'meters-window-nohook.bmp'
+    Remove-Item $noHookShot -ErrorAction SilentlyContinue
+    $run = Invoke-Run $title (Join-Path $work 'testhost.exe') @('quick', $work, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $noHookShot }) $logRoot $false
+    $noHookLog = Read-Log $run.Log
+    Record 'no hook: the host ends cleanly' ($run.Exit -eq 0)
+    Record 'no hook: the log says nothing hooks the game''s present call, and no hook or creation watch was installed' ($noHookLog.Contains('no hook on the game''s present call is installed') -and -not $noHookLog.Contains('attached to the frame presentation functions') -and -not $noHookLog.Contains('swap chain'))
+    Record 'no hook: the meter window found the game window itself and drew the skin (more than 50,000 pixels that are not clear)' ($noHookLog -match 'meters window: test picture 510x310 saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
 
 
     Write-Host ''

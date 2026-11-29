@@ -18,6 +18,8 @@
 
 namespace {
 
+volatile HWND g_gameWindow = nullptr;   // the game's window, found by the worker from the process's own windows
+
 constexpr char kVersion[] = "0.4.0 (music panel, music player, control of other music apps)";
 
 HMODULE g_self = nullptr;
@@ -535,7 +537,14 @@ DWORD WINAPI ModThread(LPVOID) {
             CloseHandle(ready);
         }
     }
-    InstallCreationWatch();
+    // Does anything need the game's frames? The music panel does (it draws and takes clicks through them), and so do meters drawn through the
+    // panel's frame (display=frame). A panel that is off and meters in a window of their own need nothing from the game's present call: then
+    // nothing hooks it, nothing is patched, and the game runs as it would without the mod beside reading memory and a window of its own.
+    const bool metersInFrame = settings.meters.enabled && (settings.meters.display == 2 || (settings.meters.display == 0 && g_testHost));
+    const bool needFrames = settings.ui.mode != UiModeOff || metersInFrame;
+    if (needFrames) {
+        InstallCreationWatch();
+    }
 
     // Wait until the game has its window before touching Direct3D. Poll four times a second,
     // once a second after two minutes.
@@ -553,6 +562,7 @@ DWORD WINAPI ModThread(LPVOID) {
         }
     }
     Log("game window found");
+    g_gameWindow = search.found;
     {
         // user32 is delay-loaded. The frame thread uses these three functions to recognise the
         // game's swap chain, so each is called once here and never resolved on the frame thread.
@@ -573,6 +583,10 @@ DWORD WINAPI ModThread(LPVOID) {
     const bool musicStarted = StartMusicParts(settings.ui);
     MetersStart(settings.meters, settings.ui.mode != UiModeOff);
 
+    if (!needFrames) {
+        Log("no hook on the game's present call is installed: the music panel is off and the meters have a window of their own, so nothing needs the game's frames");
+        return 0;
+    }
     PresentHookOptions options;
     options.acceptHiddenWindow = g_testHost;
     if (g_testHost) {
@@ -608,6 +622,10 @@ DWORD WINAPI ModThread(LPVOID) {
 
 bool ModIsTestHost() {
     return g_testHost;
+}
+
+HWND ModGameWindow() {
+    return g_gameWindow;
 }
 
 void StartModThread(HMODULE self, bool testHost) {

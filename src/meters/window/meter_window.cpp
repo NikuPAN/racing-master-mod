@@ -4,10 +4,13 @@
 
 #include "../../core/log.h"
 #include "../../core/settings.h"
+#include "../../core/worker.h"
 #include "../../music/panel/imgui_errors.h"
 #include "../../music/panel/overlay.h"
 
 #include <windows.h>
+
+#include <delayimp.h>
 
 #include <d3d11.h>
 
@@ -52,6 +55,12 @@ struct State {
     LARGE_INTEGER lastFrame = {};
     LARGE_INTEGER frequency = {};
     unsigned frames = 0;
+    // What the thread costs, logged every 30 s (and once after 5 s): frames drawn, the average and the largest time a frame's work took.
+    unsigned long long reportAt = 0;
+    unsigned long long reportSince = 0;
+    unsigned reportFrames = 0;
+    double reportWorkMs = 0.0, reportWorstMs = 0.0;
+    unsigned long long reportWakes = 0;
     wchar_t shotPath[MAX_PATH] = L"";
     bool shotDone = false;
 };
@@ -335,11 +344,31 @@ int GuardedFrame(State* s) {
     }
 }
 
+// The DLLs the mod delay-loads are prepared here, on this thread, before first use: the panel does it for itself in PanelStart, which does
+// nothing when the panel is off, and the window must not depend on that. Calling it twice is harmless.
+void PrepareDelayLoads() {
+    wchar_t compiler[MAX_PATH];
+    const UINT length = GetSystemDirectoryW(compiler, MAX_PATH);
+    if (length > 0 && length < MAX_PATH - 24) {
+        lstrcatW(compiler, L"\\d3dcompiler_47.dll");
+        LoadLibraryExW(compiler, nullptr, 0);
+    }
+    static const char* const kCompilerNames[] = {"d3dcompiler_47.dll", "D3DCOMPILER_47.dll"};
+    for (const char* name : kCompilerNames) {
+        if (SUCCEEDED(__HrLoadAllImportsForDll(name))) break;
+    }
+    static const char* const kUser32Names[] = {"USER32.dll", "user32.dll"};
+    for (const char* name : kUser32Names) {
+        if (SUCCEEDED(__HrLoadAllImportsForDll(name))) break;
+    }
+}
+
 DWORD WINAPI WindowThread(void* parameter) {
     State* s = static_cast<State*>(parameter);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    // The game's window is known once the panel has had its first frame.
-    while ((s->game = PanelGameWindow()) == nullptr) Sleep(250);
+    PrepareDelayLoads();
+    // The game's window: the one the worker found among the process's own windows, else the one the panel's frame hook saw.
+    while ((s->game = ModGameWindow()) == nullptr && (s->game = PanelGameWindow()) == nullptr) Sleep(250);
     QueryPerformanceFrequency(&s->frequency);
     QueryPerformanceCounter(&s->lastFrame);
     if (!LoadGdi(&s->gdi) || !CreateOurWindow(s) || !CreateDevice(s) || !StartImGui(s)) {
@@ -356,7 +385,34 @@ DWORD WINAPI WindowThread(void* parameter) {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        LARGE_INTEGER workStart, workEnd;
+        QueryPerformanceCounter(&workStart);
         int result = s->dead ? 0 : GuardedFrame(s);
+        QueryPerformanceCounter(&workEnd);
+        ++s->reportWakes;
+        if (result > 0) {
+            const double ms = static_cast<double>(workEnd.QuadPart - workStart.QuadPart) * 1000.0 / static_cast<double>(s->frequency.QuadPart);
+            ++s->reportFrames;
+            s->reportWorkMs += ms;
+            if (ms > s->reportWorstMs) s->reportWorstMs = ms;
+        }
+        const unsigned long long tick = GetTickCount64();
+        if (s->reportAt == 0) {
+            s->reportAt = tick + 3000;
+            s->reportSince = tick;
+        }
+        if (tick >= s->reportAt) {
+            const double seconds = static_cast<double>(tick - s->reportSince) / 1000.0;
+            if (s->reportFrames > 0 && seconds > 0.0) {
+                Log("meters window cost: %u frames in %.0f s (%.0f a second), %.2f ms of work a frame on average, %.2f ms at worst; the thread woke %llu times",
+                    s->reportFrames, seconds, s->reportFrames / seconds, s->reportWorkMs / s->reportFrames, s->reportWorstMs, s->reportWakes);
+            }
+            s->reportSince = tick;
+            s->reportFrames = 0;
+            s->reportWorkMs = s->reportWorstMs = 0.0;
+            s->reportWakes = 0;
+            s->reportAt = tick + 30000;
+        }
         if (result < 0) {
             s->dead = true;
             HideWindow(s);

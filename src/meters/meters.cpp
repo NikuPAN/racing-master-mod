@@ -47,8 +47,9 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
     if (!settings.enabled) {
         return;   // off by default: a feature the player did not ask for says nothing
     }
-    if (!panelOn) {
-        Log("meters: switched on in settings, but the meters are drawn through the panel and [panel] mode is off, so "
+    const bool window = settings.display == 1 || (settings.display == 0 && !ModIsTestHost());
+    if (!panelOn && !window) {
+        Log("meters: switched on in settings, but display=frame draws the meters through the panel and [panel] mode is off, so "
             "they stay off");
         return;
     }
@@ -64,7 +65,6 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
 
     // A window of its own is the default in the game (the skin flickered with NVIDIA Smooth Motion when drawn into the game's frames); the
     // test host's runs draw through the panel's frame unless a test asks for the window.
-    const bool window = settings.display == 1 || (settings.display == 0 && !ModIsTestHost());
     if (window) {
         meters::DrawSetWindowMode(true);
     } else {

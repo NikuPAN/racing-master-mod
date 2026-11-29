@@ -232,6 +232,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe, gamecheck.exe
+                                                                   # and a copy at out\all\version.dll: the folder name says what the DLL holds (all = music player + meters);
+                                                                   # out\music (music only) and out\hud (meters only) are planned, not built yet. The owner copies from out\<name>\.
 powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 63 hidden runs, 747 checks (2026-11-28), exit 0 = pass (about 5 min)
 ```
 

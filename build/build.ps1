@@ -464,8 +464,16 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'gamecheck.exe')", '/SUBS
     "/PDB:$(Join-Path $obj 'gamecheck.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $gameCheckObjects +
     $meterLogicObjects + @((Join-Path $obj 'log.obj')))
 
+# The DLL a player (or the owner) copies into the game folder lives in a folder named for what it contains, always called version.dll:
+# out\all (music player and meters, the only variant built so far), later out\music (music only) and out\hud (meters only).
+# out\version.dll stays where it is: the test scripts use it.
+$allDir = Join-Path $out 'all'
+New-Item -ItemType Directory -Force $allDir | Out-Null
+Copy-Item $dll (Join-Path $allDir 'version.dll') -Force
+
 Write-Host ''
 Write-Host "Built: $dll"
+Write-Host "Built: $(Join-Path $allDir 'version.dll')  (music player and meters; copy this one into the game)"
 Write-Host "Built: $(Join-Path $out 'testhost.exe')"
 Write-Host "Built: $(Join-Path $out 'bystander.exe')"
 Write-Host "Built: $(Join-Path $out 'musictest.exe')"
