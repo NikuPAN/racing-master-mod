@@ -807,12 +807,12 @@ try {
     $sampleCases = @(
         @{ Skin = 'classic'; Limit = 9000;  Label = '53';  Elements = '22 elements, 24 pictures'; Shot = 'meters-classic' },
         @{ Skin = 'classic'; Limit = 13000; Label = '53b'; Elements = '22 elements, 24 pictures'; Shot = 'meters-classic-13000' },
-        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '22 elements, 22 pictures'; Shot = 'meters-sport' },
-        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '22 elements, 22 pictures'; Shot = 'meters-sport-11000' },
-        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '22 elements, 22 pictures'; Shot = 'meters-sport-13000' },
-        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '22 elements, 22 pictures'; Shot = 'meters-sport-22000' },
+        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport' },
+        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-11000' },
+        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-13000' },
+        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-22000' },
         @{ Skin = 'classic'; Limit = 16000; Label = '53g'; Elements = '22 elements, 24 pictures'; Shot = 'meters-classic-16000' },
-        @{ Skin = 'sport';   Limit = 16000; Label = '53h'; Elements = '22 elements, 22 pictures'; Shot = 'meters-sport-16000' })
+        @{ Skin = 'sport';   Limit = 16000; Label = '53h'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-16000' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"

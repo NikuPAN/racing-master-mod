@@ -402,10 +402,10 @@ smooth=40
 "@
 }
 
-# ---- classic: a big tachometer with the gear in its hub, and a small speedometer at its top right, with its number --------
+# ---- classic: a small speedometer on the left, with its number, and a big tachometer on the right with the gear in its hub --------
 $classic = Join-Path $out 'classic'
 # The speedometer is the small dial (200 px) and the tachometer the big one (300 px): the owner's choice, 2026-11-28. Since
-# 2026-11-29 the tachometer is on the left and the speedometer sits right against it, its middle 50 px above the tachometer's, so the
+# 2026-11-29 the speedometer is on the left (the owner, 2026-11-30: speed left, revs right) and sits right against the tachometer, its middle 50 px above the tachometer's, so the
 # pair fits the bottom right corner without covering the game's own meters.
 foreach ($s in $classicSpeedScales) {
     Draw-Face (Join-Path $classic "speed_face_$($s.Id).png") 200 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 '' '' $s.Font
@@ -428,50 +428,51 @@ $ini = @'
 [skin]
 name=Classic
 author=Racing Master Mod
-description=Two round dials: a big tachometer on the left with the gear in its middle, and a small speedometer with its number at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
+description=Two round dials: a small speedometer with its number on the left, and a big tachometer on the right with the gear in its middle. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's class (0-260, 0-300 or 0-360 km/h).
 size=510x310
 '@
 foreach ($s in $classicSpeedScales) {
-    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '304,5' 'speed_needle.png' '6,88' '404,105'
+    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '0,5' 'speed_needle.png' '6,88' '100,105'
 }
 $ini += @'
 [element.speed_cap]
 type=image
 picture=cap_small.png
-at=393,94
+at=89,94
 
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_big.png
 cell=24x36
-at=368,157
+at=64,157
 digits=3
 align=centre
 '@
 foreach ($s in $classicScales) {
-    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '0,5' 'rpm_needle.png' '7,128' '150,155' 125 7
+    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '204,5' 'rpm_needle.png' '7,128' '354,155' 125 7
 }
 $ini += @'
 [element.rpm_cap]
 type=image
 picture=cap_big.png
-at=135,140
+at=339,140
 
 [element.gear]
 type=digits
 source=gear
 atlas=digits_gear.png
 cell=30x44
-at=135,217
+at=339,217
 '@
 Set-Content -Path (Join-Path $classic 'skin.ini') -Value $ini -Encoding utf8
 
-# ---- sport: two equal dials (320 px) with a thin rim, many ticks and a readout; the speedometer at the top right ----------
+# ---- sport: a big tachometer (320 px) and a smaller speedometer (200 px, as in classic) with a thin rim, many ticks and a readout;
+# the speedometer on the left, its middle 50 px above the tachometer's; its readout follows the 320 px design at the 200/320 ratio (the owner, 2026-11-30) ----------
 $sport = Join-Path $out 'sport'
 # Speed: big numbers every 40 (60 on the 0-420 scale), small ones in between, a medium tick every 10 and a minor one every 5.
 foreach ($s in $sportSpeedScales) {
-    Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(115, 224, 90, 46); Fill = (Color 150 168 70) } -1 'speed'
+    Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 200 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(72, 140, 56, 29); Fill = (Color 150 168 70) } -1 'speed'
 }
 # The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24).
 foreach ($s in $sportScales) {
@@ -480,49 +481,51 @@ foreach ($s in $sportScales) {
     Draw-SportFace (Join-Path $sport "rpm_red_numbers_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor '' 0.05 0.64 $null -1 'rpm' 'numbers'
 }
 Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
+Draw-SportNeedle (Join-Path $sport 'speed_needle.png') 10 113 21
 Draw-SportHub (Join-Path $sport 'hub.png') 46
-Draw-Atlas (Join-Path $sport 'digits_lcd.png') 27 52 'Segoe UI' (Color 28 36 14) 0.865
+Draw-SportHub (Join-Path $sport 'speed_hub.png') 30
+Draw-Atlas (Join-Path $sport 'digits_lcd.png') 17 33 'Segoe UI' (Color 28 36 14) 0.865
 Draw-Atlas (Join-Path $sport 'digits_gear.png') 26 36 'Segoe UI' (Color 250 190 60)
 $ini = @'
 [skin]
 name=Sport
 author=Racing Master Mod
-description=Two equal thin-rimmed dials with many ticks: the tachometer on the left with the gear, the speedometer with a readout at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
-size=644x390
+description=Two thin-rimmed dials with many ticks: a smaller speedometer on the left with a readout, and a big tachometer on the right with the gear. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm) and the speedometer scale the car's class (0-260, 0-300 or 0-360 km/h).
+size=524x330
 '@
 foreach ($s in $sportSpeedScales) {
-    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '324,10' 'needle.png' '7,146' '484,170'
+    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '0,15' 'speed_needle.png' '5,92' '100,115'
 }
 $ini += @'
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_lcd.png
-cell=27x52
-at=443,231
+cell=17x33
+at=74,153
 digits=3
 align=centre
 
 [element.speed_hub]
 type=image
-picture=hub.png
-at=461,147
+picture=speed_hub.png
+at=85,100
 '@
 foreach ($s in $sportScales) {
-    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '0,60' 'needle.png' '7,146' '160,220' 152 5
+    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '204,5' 'needle.png' '7,146' '364,165' 152 5
 }
 $ini += @'
 [element.rpm_hub]
 type=image
 picture=hub.png
-at=137,197
+at=341,142
 
 [element.gear]
 type=digits
 source=gear
 atlas=digits_gear.png
 cell=26x36
-at=147,298
+at=351,243
 '@
 Set-Content -Path (Join-Path $sport 'skin.ini') -Value $ini -Encoding utf8
 
