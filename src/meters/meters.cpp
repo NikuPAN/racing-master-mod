@@ -9,6 +9,7 @@
 #include "../core/log.h"
 #include "../core/worker.h"
 #include "../music/panel/overlay.h"
+#include "window/meter_window.h"
 
 #include <windows.h>
 
@@ -61,13 +62,20 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
     }
     meters::DrawConfigure(settings, &GameChannel(), fixedDemo);
 
-    OverlayClient client = {};
-    client.deviceChanged = &meters::DrawDeviceChanged;
-    client.wantsFrame = &meters::DrawWantsFrame;
-    client.draw = &meters::DrawFrame;
-    if (!OverlayAddClient(client)) {
-        Log("meters: the panel's frame has no room for the meters; they stay off");
-        return;
+    // A window of its own is the default in the game (the skin flickered with NVIDIA Smooth Motion when drawn into the game's frames); the
+    // test host's runs draw through the panel's frame unless a test asks for the window.
+    const bool window = settings.display == 1 || (settings.display == 0 && !ModIsTestHost());
+    if (window) {
+        meters::DrawSetWindowMode(true);
+    } else {
+        OverlayClient client = {};
+        client.deviceChanged = &meters::DrawDeviceChanged;
+        client.wantsFrame = &meters::DrawWantsFrame;
+        client.draw = &meters::DrawFrame;
+        if (!OverlayAddClient(client)) {
+            Log("meters: the panel's frame has no room for the meters; they stay off");
+            return;
+        }
     }
     g_running = 1;
 
@@ -118,6 +126,16 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
             }
         } else {
             Log("meters: the demo drive is on: the skin shows a made-up drive, not the game's numbers");
+        }
+        if (window) {
+            if (MeterWindowStart(settings, ModIsTestHost())) {
+                Log("meters: the skin is drawn in a window of its own above the game (no part of it goes through the game's frames)");
+            } else {
+                Log("meters: the thread of the meter window could not start, so the skin is not shown. Under [meters] write display=frame to draw it "
+                    "through the game's frames instead.");
+            }
+        } else {
+            Log("meters: the skin is drawn through the game's frames (display=frame)");
         }
     }
 }

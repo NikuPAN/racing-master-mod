@@ -308,7 +308,8 @@ $uiObjects = @(Build-Objects $uiSources $uiIncludes)
 # The meters' drawing glue: it registers with the panel's frame (overlay.h) and draws with Dear ImGui.
 $meterGlueSources = @(
     'src\meters\meters.cpp',
-    'src\meters\skin_draw.cpp'
+    'src\meters\skin_draw.cpp',
+    'src\meters\window\meter_window.cpp'
 )
 $meterGlueObjects = @(Build-Objects $meterGlueSources $uiIncludes)
 $meterObjects = $meterLogicObjects + $meterGlueObjects

@@ -848,6 +848,30 @@ try {
     Record 'game memory: the player''s car is the vehicle the game''s race-progress object holds, and the first reading is logged' ($gameLog.Contains('the player''s car is the vehicle the game''s race-progress object holds') -and $gameLog.Contains('meters: found the player''s car (2 cars in memory)') -and $gameLog.Contains('meters: first reading from the game: '))
     Record 'game memory: nothing is reported wrong, and the skin is on screen' (-not $gameLog.Contains('meters: problem:') -and -not $gameLog.Contains('could not be read yet') -and -not $gameLog.Contains('frame code failed') -and $gameLog.Contains('meters: the skin "Pixel test" is on screen (100%, 8 elements)'))
 
+    # 56. The meter window (display=window): the skin is drawn by a thread of its own into a transparent window above the game, with its own
+    # Direct3D device and Dear ImGui context. The host never shows it; the window's picture is saved (on a grey, as a bitmap) and checked.
+    # Nothing of the skin may go through the game's frames (the host's "nothing is drawn" check), and the picture must hold the dials.
+    $title = '56. meters: the sample skin classic in a window of its own'
+    $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\classic') (Join-Path $skinRoot 'classic') -Recurse
+    $windowShot = Join-Path $work 'meters-window-classic.bmp'
+    Remove-Item $windowShot -ErrorAction SilentlyContinue
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $windowShot } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'display=window', 'rev_limit=9000')
+    $windowLog = $panelRun.Log
+    Record 'meter window: the window starts with its own device and context, and the log says the skin is drawn in a window' ($windowLog.Contains('meters window: started (own device, own drawing context') -and $windowLog.Contains('the skin is drawn in a window of its own above the game'))
+    $windowPixels = 0
+    $windowWidth = 0
+    if ($windowLog -match 'meters window: test picture (\d+)x(\d+) saved, (\d+) of its pixels are not clear') { $windowWidth = [int]$Matches[1]; $windowPixels = [long]$Matches[3] }
+    Record 'meter window: its picture has the skin''s size (510x310 at 100 percent) and holds both dials (more than 50,000 pixels that are not clear)' ($windowWidth -eq 510 -and $windowPixels -gt 50000)
+    if (Test-Path $windowShot) {
+        Add-Type -AssemblyName System.Drawing
+        $windowBitmap = [System.Drawing.Bitmap]::FromFile($windowShot)
+        $windowBitmap.Save((Join-Path $root 'out\screens\meters-window-classic.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $windowBitmap.Dispose()
+    }
+    Record 'meter window: nothing of the skin went through the game''s frames, and nothing was reported wrong' (-not $windowLog.Contains('meters window: a fault') -and -not $windowLog.Contains('meters window: the drawing failed') -and -not $windowLog.Contains('meters: problem:'))
+
 
     Write-Host ''
     Write-Host 'Summary'

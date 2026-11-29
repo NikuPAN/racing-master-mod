@@ -61,6 +61,7 @@ volatile int* volatile g_faultTarget = nullptr;
 enum class InitState { NotYet, Ready, Unavailable };
 InitState g_init = InitState::NotYet;
 std::atomic<bool> g_dead{false};          // fault or ImGui assertion: never call ImGui again
+ImGuiContext* g_imguiContext = nullptr;    // the panel's context; set as the thread's current one at every frame (it is per thread, imconfig_mod.h)
 ID3D11Device* g_device = nullptr;          // AddRef'd; compared with the swap chain's device every frame
 ID3DDeviceContextState* g_state = nullptr; // our pipeline state; holds no bindings between frames
 HWND g_window = nullptr;
@@ -261,7 +262,7 @@ bool InitOnFrameThread(IDXGISwapChain* swapChain, FrameRefs& refs) {
     g_lastSwapChain = swapChain;
 
     IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
+    g_imguiContext = ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;   // nothing is written into the game folder
     io.LogFilename = nullptr;
@@ -274,6 +275,7 @@ bool InitOnFrameThread(IDXGISwapChain* swapChain, FrameRefs& refs) {
 
     if (!CreateDeviceObjects(refs.device)) {
         ImGui::DestroyContext();
+        g_imguiContext = nullptr;
         return false;
     }
     ClientsDeviceChanged(refs.device);
@@ -802,6 +804,8 @@ bool PanelOnFrame(IDXGISwapChain* swapChain, UINT presentFlags, FrameRefs& refs)
     if (!g_started || g_dead.load(std::memory_order_relaxed)) {
         return false;
     }
+    // The current context is one per thread, and the game may move its presents to another thread: this thread draws with the panel's.
+    if (g_imguiContext) ImGui::SetCurrentContext(g_imguiContext);
     if (WindowProcedureFaulted()) {
         // Without the window procedure nothing could close an open panel or reach the music any
         // more (Insert and F5-F9 now go to the game), so the panel closes for the session, as

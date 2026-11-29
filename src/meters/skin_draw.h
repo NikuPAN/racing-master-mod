@@ -28,6 +28,13 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
 // is replaced). A skin not yet taken by the frame thread is deleted by this call.
 void DrawSetSkin(LoadedSkin* skin);
 
+// Window mode (src/meters/window): the skin is drawn at the top-left of a window of its own, by that window's thread with its own Dear ImGui
+// context, instead of through the panel's frame. Worker, before the thread starts.
+void DrawSetWindowMode(bool on);
+// The window's thread, each frame: takes a skin the worker handed over and says how big the skin is on screen (its design size times the scale,
+// rounded up). False when there is no skin yet or the meters are off.
+bool DrawWindowPrepare(int* width, int* height);
+
 // The OverlayClient functions (frame thread).
 void DrawDeviceChanged(ID3D11Device* device);
 bool DrawWantsFrame(unsigned long long nowMs);

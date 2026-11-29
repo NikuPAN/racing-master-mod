@@ -129,6 +129,16 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
                 "bottom-centre or bottom-right (in %s); using bottom-right",
                 value, path8);
         }
+    } else if (_stricmp(key, "display") == 0) {
+        if (_stricmp(value, "auto") == 0) {
+            meters->display = 0;
+        } else if (_stricmp(value, "window") == 0) {
+            meters->display = 1;
+        } else if (_stricmp(value, "frame") == 0) {
+            meters->display = 2;
+        } else {
+            Log("settings: \"display=%s\" under [meters] is not auto, window or frame (in %s); using auto", value, path8);
+        }
     } else if (_stricmp(key, "scale") == 0) {
         unsigned percent = 0;
         if (ParseNumber(value, &percent) && percent >= 25 && percent <= 400) {

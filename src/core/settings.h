@@ -56,6 +56,9 @@ struct MeterSettings {
     bool demo = false;
     unsigned corner = UiCornerBottomRight;   // the same six places as the panel's (the owner, 2026-11-29: bottom right)
     unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
+    // How the skin reaches the screen: 0 = auto (a window of its own in the game, through the panel's frame in the test host), 1 = window, 2 = frame
+    // (drawn into the game's frames through the panel, as before; the way for exclusive full screen).
+    unsigned display = 0;
     unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
     // The car's rev limit in rpm (1000 to 40000), 0 = not given. A fallback only: the mod reads the car's own
     // rev limit from the game's memory, and uses this number when that cannot be read (and for the demo drive).

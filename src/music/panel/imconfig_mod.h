@@ -10,6 +10,13 @@
 void ModImGuiAssertFail(const char* expression, const char* file, int line);
 #define IM_ASSERT(_EXPR) ((void)((!!(_EXPR)) || (ModImGuiAssertFail(#_EXPR, __FILE__, __LINE__), 0)))
 
+// The current context is one per thread (the meters' window has its own thread and its own context beside the panel's on the frame thread).
+// The variable is defined in imgui_errors.cpp. A thread that draws with a context sets it first (ImGui::SetCurrentContext): the frame thread
+// does at every frame, as the game may move its presents to another thread.
+struct ImGuiContext;
+extern thread_local ImGuiContext* g_modImGuiContext;
+#define GImGui g_modImGuiContext
+
 #define IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 #define IMGUI_DISABLE_DEMO_WINDOWS
 #define IMGUI_DISABLE_DEBUG_TOOLS

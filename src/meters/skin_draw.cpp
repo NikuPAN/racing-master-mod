@@ -27,6 +27,7 @@ std::atomic<LoadedSkin*> g_mailbox{nullptr};   // a skin waiting for the frame t
 MeterSettings g_settings;                      // written before the frame hook exists, read-only after
 const Channel* g_channel = nullptr;            // the same
 double g_fixedDemoSeconds = -1.0;              // the same
+bool g_windowMode = false;                     // the skin has a window of its own: drawn at its top-left, no corner and margin
 
 // ---- frame thread only ----------------------------------------------------------------------------------
 
@@ -362,6 +363,10 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
 Placement Place(float displayWidth, float displayHeight) {
     Placement p;
     p.scale = static_cast<float>(g_settings.scalePercent) / 100.0f;
+    if (g_windowMode) {
+        p.origin = ImVec2(0.0f, 0.0f);   // the window is placed in the corner, the skin fills it
+        return p;
+    }
     const float w = g_skin->def.width * p.scale, h = g_skin->def.height * p.scale;
     const float margin = static_cast<float>(g_settings.margin);
     const bool right = g_settings.corner == UiCornerTopRight || g_settings.corner == UiCornerBottomRight;
@@ -374,6 +379,24 @@ Placement Place(float displayWidth, float displayHeight) {
 }
 
 }  // namespace
+
+void DrawSetWindowMode(bool on) {
+    g_windowMode = on;
+}
+
+bool DrawWindowPrepare(int* width, int* height) {
+    if (!g_settings.enabled) {
+        return false;
+    }
+    TakeMailbox();
+    if (!g_skin) {
+        return false;
+    }
+    const float scale = static_cast<float>(g_settings.scalePercent) / 100.0f;
+    *width = static_cast<int>(std::ceil(g_skin->def.width * scale));
+    *height = static_cast<int>(std::ceil(g_skin->def.height * scale));
+    return *width > 0 && *height > 0;
+}
 
 void DrawConfigure(const MeterSettings& settings, const Channel* channel, double fixedDemoSeconds) {
     g_settings = settings;

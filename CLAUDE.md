@@ -344,6 +344,10 @@ skin=                ; the name of a folder under %LOCALAPPDATA%\RacingMasterMod
                      ; is refused with a reason). Empty: none chosen, the log says how to choose one.
 demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the player's car read from
                      ; the game's memory (the default). For skin makers; the log says it is on.
+display=auto         ; auto | window | frame. window (the game's default since 2026-11-29): the skin is drawn by a thread of its own into a transparent,
+                     ; click-through window above the game window (src/meters/window): nothing goes through the game's frames, so NVIDIA Smooth Motion
+                     ; cannot flicker it. frame: drawn through the panel's frame as before (for exclusive full screen, where a window is not seen).
+                     ; The test host's default is frame.
 corner=bottom-right  ; the same six places as [panel] corner (default bottom-right since 2026-11-29)
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
@@ -458,6 +462,10 @@ names and the notes in `docs/agent-notes/local/` use those names.
   instruction bytes of build `43bf8d49b58`), `meterstest_gamemem.cpp` + `fake_game.cpp` (a stand-in game: table shapes, getters with other
   offsets, a decoy table entry, AI and player cars), run 55, and `gamecheck.cpp` (`out\gamecheck.exe`: the getter search on the installed
   game's file; run it after every game update).
+- `src/meters/window/` — the meter window (`meter_window.cpp`, `docs/agent-notes/meters-window.md`): its own thread, its own Direct3D device and Dear ImGui
+  context (the current ImGui context is per thread since 2026-11-29, `imconfig_mod.h`; the panel sets its own at every frame), the picture rendered off screen,
+  read back and handed to `UpdateLayeredWindow` (no swap chain is made). gdi32's five functions are looked up with `GetProcAddress` (the build allows
+  kernel32 as the only static import). Hidden unless the game's window is in front and there is a reading.
 - `skins/` — the sample meter skins `classic` and `sport` (PNGs and `skin.ini`; each tachometer has four scales picked by `rev_limit_range`, see `meters-skins.md`), made by `tools/make-sample-skins.ps1` with System.Drawing:
   remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-53f load
   them at several rev limits and save screenshots (`out/screens/meters-*.png`) for the owner to look at.

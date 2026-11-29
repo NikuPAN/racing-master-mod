@@ -20,6 +20,8 @@
 
 #include <cstring>
 
+thread_local ImGuiContext* g_modImGuiContext = nullptr;   // see imconfig_mod.h
+
 namespace {
 
 volatile bool g_assertTripped = false;
