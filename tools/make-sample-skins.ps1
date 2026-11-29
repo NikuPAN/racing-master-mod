@@ -35,16 +35,21 @@ function Color([int]$R, [int]$G, [int]$B, [int]$A = 255) { [System.Drawing.Color
 
 # A dial face: a dark disc with a rim, ticks and, when $Numbers is given, a number at each long tick.
 # Angles are degrees clockwise from straight up, the same as skin.ini's min_angle and max_angle.
-function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom, [string]$Caption = '') {
+function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom, [string]$Caption = '', [bool]$RedLayer = $false) {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $mid = $Size / 2.0
-    $disc = New-Object System.Drawing.SolidBrush((Color 18 20 26 235))
-    $g.FillEllipse($disc, 2, 2, $Size - 4, $Size - 4)
-    $rim = New-Object System.Drawing.Pen((Color 90 96 110), 3)
-    $g.DrawEllipse($rim, 3, 3, $Size - 6, $Size - 6)
-    $inner = New-Object System.Drawing.Pen((Color 40 44 54), 2)
-    $g.DrawEllipse($inner, 9, 9, $Size - 18, $Size - 18)
+    # With $RedLayer only the ticks and numbers are drawn, all in red and a little fatter: the mod shows that picture inside the red band
+    # only, over the white ones, so the numbers and ticks beyond the band's start turn red.
+    if (-not $RedLayer) {
+        $disc = New-Object System.Drawing.SolidBrush((Color 18 20 26 235))
+        $g.FillEllipse($disc, 2, 2, $Size - 4, $Size - 4)
+        $rim = New-Object System.Drawing.Pen((Color 90 96 110), 3)
+        $g.DrawEllipse($rim, 3, 3, $Size - 6, $Size - 6)
+        $inner = New-Object System.Drawing.Pen((Color 40 44 54), 2)
+        $g.DrawEllipse($inner, 9, 9, $Size - 18, $Size - 18)
+    }
+    $extra = if ($RedLayer) { 0.9 } else { 0.0 }
     $font = New-Object System.Drawing.Font('Segoe UI Semibold', [single]($Size * 0.062), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'
@@ -57,19 +62,24 @@ function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAng
         $r1 = $mid - $Size * 0.045
         $r0 = $r1 - $Size * $(if ($long) { 0.0375 } else { 0.02 })
         $red = ($RedFrom -ge 0) -and ($t -ge $RedFrom - 1e-9)
-        $colour = if ($red) { Color 235 70 60 } else { Color 210 214 224 }
-        $pen = New-Object System.Drawing.Pen($colour, $(if ($long) { [single]($Size * 0.0085) } else { [single]($Size * 0.005) }))
+        $colour = if ($red -or $RedLayer) { Color 235 70 60 } else { Color 210 214 224 }
+        $pen = New-Object System.Drawing.Pen($colour, $(if ($long) { [single]($Size * 0.0085 + $extra) } else { [single]($Size * 0.005 + $extra) }))
         $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
         $g.DrawLine($pen, [single]($mid + $dx * $r0), [single]($mid + $dy * $r0), [single]($mid + $dx * $r1), [single]($mid + $dy * $r1))
         $pen.Dispose()
         if ($long -and $Numbers -and $Numbers.Count -gt ($i / $LongEvery)) {
             $rn = $r0 - $Size * 0.022 - (Get-LabelReach $g ([string]$Numbers[[int]($i / $LongEvery)]) $font $dx $dy)
-            $brush = New-Object System.Drawing.SolidBrush($(if ($red) { Color 235 70 60 } else { Color 235 238 245 }))
+            $brush = New-Object System.Drawing.SolidBrush($(if ($red -or $RedLayer) { Color 235 70 60 } else { Color 235 238 245 }))
             $g.DrawString([string]$Numbers[[int]($i / $LongEvery)], $font, $brush, [single]($mid + $dx * $rn), [single]($mid + $dy * $rn), $format)
+            if ($RedLayer) {
+                foreach ($o in @(@(0.6, 0), @(-0.6, 0), @(0, 0.6), @(0, -0.6))) {
+                    $g.DrawString([string]$Numbers[[int]($i / $LongEvery)], $font, $brush, [single]($mid + $dx * $rn + $o[0]), [single]($mid + $dy * $rn + $o[1]), $format)
+                }
+            }
             $brush.Dispose()
         }
     }
-    if ($Caption) {
+    if ($Caption -and -not $RedLayer) {
         # What the numbers mean, under the middle of the dial (for the tachometer: "x1000 rpm").
         $captionFont = New-Object System.Drawing.Font('Segoe UI', [single]($Size * 0.052), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
         $g.DrawString($Caption, $captionFont, (New-Object System.Drawing.SolidBrush((Color 170 176 190))), [single]$mid, [single]($mid + $Size * 0.17), $format)
@@ -143,31 +153,34 @@ function Get-LabelReach($Graphics, [string]$Text, $Font, [double]$dx, [double]$d
     return [Math]::Abs($dx) * $halfW + [Math]::Abs($dy) * $halfH
 }
 
-function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm') {
+function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [bool]$RedLayer = $false) {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $r = $Size / 2.0
     $bezel = $Size * 0.02   # a thin metal rim, like the classic skin's (the owner, 2026-11-29)
-    # The metal rim: light at the top left, dark at the bottom right.
-    $rect = New-Object System.Drawing.RectangleF(1, 1, ($Size - 2), ($Size - 2))
-    $metal = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, (Color 235 237 242), (Color 120 124 134), 45.0)
-    $blend = New-Object System.Drawing.Drawing2D.ColorBlend(5)
-    $blend.Colors = [System.Drawing.Color[]]@((Color 238 240 245), (Color 168 172 182), (Color 92 96 106), (Color 176 180 190), (Color 226 228 234))
-    $blend.Positions = [single[]]@(0.0, 0.3, 0.55, 0.8, 1.0)
-    $metal.InterpolationColors = $blend
-    $g.FillEllipse($metal, 1, 1, ($Size - 2), ($Size - 2))
-    $g.DrawEllipse((New-Object System.Drawing.Pen((Color 60 63 72), 1.5)), 1, 1, ($Size - 2), ($Size - 2))
-    # The black face, a little lighter in the middle.
-    $faceX = $bezel; $faceSize = $Size - 2 * $bezel
-    $facePath = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $facePath.AddEllipse([single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
-    $face = New-Object System.Drawing.Drawing2D.PathGradientBrush($facePath)
-    $face.CenterColor = Color 34 36 42
-    $face.SurroundColors = [System.Drawing.Color[]]@((Color 9 10 12))
-    $g.FillPath($face, $facePath)
-    $g.DrawEllipse((New-Object System.Drawing.Pen((Color 20 21 25), 2)), [single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
+    if (-not $RedLayer) {
+        # The metal rim: light at the top left, dark at the bottom right.
+        $rect = New-Object System.Drawing.RectangleF(1, 1, ($Size - 2), ($Size - 2))
+        $metal = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, (Color 235 237 242), (Color 120 124 134), 45.0)
+        $blend = New-Object System.Drawing.Drawing2D.ColorBlend(5)
+        $blend.Colors = [System.Drawing.Color[]]@((Color 238 240 245), (Color 168 172 182), (Color 92 96 106), (Color 176 180 190), (Color 226 228 234))
+        $blend.Positions = [single[]]@(0.0, 0.3, 0.55, 0.8, 1.0)
+        $metal.InterpolationColors = $blend
+        $g.FillEllipse($metal, 1, 1, ($Size - 2), ($Size - 2))
+        $g.DrawEllipse((New-Object System.Drawing.Pen((Color 60 63 72), 1.5)), 1, 1, ($Size - 2), ($Size - 2))
+        # The black face, a little lighter in the middle.
+        $faceX = $bezel; $faceSize = $Size - 2 * $bezel
+        $facePath = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $facePath.AddEllipse([single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
+        $face = New-Object System.Drawing.Drawing2D.PathGradientBrush($facePath)
+        $face.CenterColor = Color 34 36 42
+        $face.SurroundColors = [System.Drawing.Color[]]@((Color 9 10 12))
+        $g.FillPath($face, $facePath)
+        $g.DrawEllipse((New-Object System.Drawing.Pen((Color 20 21 25), 2)), [single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
 
-    # The speedometer's numbers are lighter and smaller than the tachometer's, so that its many numbers do not crowd the dial.
+        # The speedometer's numbers are lighter and smaller than the tachometer's, so that its many numbers do not crowd the dial.
+    }
+
     $bigFont = $null
     $bigNames = if ($Kind -eq 'speed') { @('Segoe UI Semibold') } else { @('Segoe UI Black', 'Segoe UI') }
     $bigSize = if ($Kind -eq 'speed') { 0.056 } else { 0.072 }
@@ -194,8 +207,8 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         elseif (Test-Multiple $v $Mid)        { $len = $Size * 0.023;  $w = $Size * 0.0065; $col = Color 190 194 204; $kind = 'mid' }
         else                                  { $len = $Size * 0.015;  $w = $Size * 0.005;  $col = Color 150 154 166; $kind = 'minor' }
         $red = ($RedFrom -ge 0) -and ($v -ge $RedFrom - 1e-9)
-        if ($red) { $col = Color 235 70 60 }
-        $pen = New-Object System.Drawing.Pen($col, [single]$w)
+        if ($red -or $RedLayer) { $col = Color 235 70 60 }
+        $pen = New-Object System.Drawing.Pen($col, [single]($w + $(if ($RedLayer) { 0.9 } else { 0.0 })))
         $pen.StartCap = 'Flat'; $pen.EndCap = 'Flat'
         $g.DrawLine($pen, [single]($r + $dx * ($outer - $len)), [single]($r + $dy * ($outer - $len)), [single]($r + $dx * $outer), [single]($r + $dy * $outer))
         $pen.Dispose()
@@ -204,11 +217,16 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
             $text = [string][int][Math]::Round($v)
             $gap = if ($kind -eq 'major') { $Size * 0.012 } else { $Size * 0.008 }   # numbers close to their ticks
             $radius = $outer - $len - $gap - (Get-LabelReach $g $text $font $dx $dy)
-            $brush = if ($red) { $redBrush } elseif ($kind -eq 'major') { $bigBrush } else { $smallBrush }
+            $brush = if ($red -or $RedLayer) { $redBrush } elseif ($kind -eq 'major') { $bigBrush } else { $smallBrush }
             $g.DrawString($text, $font, $brush, [single]($r + $dx * $radius), [single]($r + $dy * $radius), $format)
+            if ($RedLayer) {
+                foreach ($o in @(@(0.6, 0), @(-0.6, 0), @(0, 0.6), @(0, -0.6))) {
+                    $g.DrawString($text, $font, $brush, [single]($r + $dx * $radius + $o[0]), [single]($r + $dy * $radius + $o[1]), $format)
+                }
+            }
         }
     }
-    if ($Panel) {
+    if ($Panel -and -not $RedLayer) {
         $px = [single]$Panel.Rect[0]; $py = [single]$Panel.Rect[1]; $pw = [single]$Panel.Rect[2]; $ph = [single]$Panel.Rect[3]
         $d = [single]8.0
         $round = New-Object System.Drawing.Drawing2D.GraphicsPath
@@ -220,7 +238,7 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         $g.FillPath((New-Object System.Drawing.SolidBrush($Panel.Fill)), $round)
         $g.DrawPath((New-Object System.Drawing.Pen((Color 70 74 84), 2)), $round)
     }
-    if ($Unit) {
+    if ($Unit -and -not $RedLayer) {
         $unitFont = New-Object System.Drawing.Font('Segoe UI', [single]($Size * $UnitSize), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
         $g.DrawString($Unit, $unitFont, (New-Object System.Drawing.SolidBrush((Color 238 240 246))), [single]$r, [single]($Size * $UnitY), $format)
     }
@@ -322,6 +340,8 @@ type=zone
 source=rpm
 unit=rpm
 rev_limit_range=$($Scale.Range)
+picture=$($Face -replace 'rpm_face_', 'rpm_red_')
+at=$At
 centre=$Centre
 radius=$ZoneRadius
 thickness=$ZoneThickness
@@ -366,6 +386,8 @@ foreach ($s in $classicSpeedScales) {
 # The tachometer: one face per scale, over the same 270 degrees; the red band is a skin element of its own (rpm_zone_*), drawn by the mod.
 foreach ($s in $classicScales) {
     Draw-Face (Join-Path $classic "rpm_face_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 'x1000 rpm'
+    # The same numbers and ticks in red: shown by the zone, inside the red band only.
+    Draw-Face (Join-Path $classic "rpm_red_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 '' $true
 }
 # Needles reach 20 px further than before, over the numbers and the inner ends of the ticks, with rounded edges.
 Draw-Needle (Join-Path $classic 'speed_needle.png') 12 106 18 (Color 240 90 50)
@@ -426,6 +448,7 @@ foreach ($s in $sportSpeedScales) {
 # The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24).
 foreach ($s in $sportScales) {
     Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } -1 'rpm'
+    Draw-SportFace (Join-Path $sport "rpm_red_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor '' 0.05 0.64 $null -1 'rpm' $true
 }
 Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
 Draw-SportHub (Join-Path $sport 'hub.png') 46

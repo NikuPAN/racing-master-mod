@@ -242,7 +242,7 @@ const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
-                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step"};
+                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "picture", "at"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -565,6 +565,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(minAngleSeen && maxAngleSeen, "both angles, the same as the dial it sits over, for example min_angle=-135 "
                  "and max_angle=135");
             need(maxValueSeen, "the rpm at the end of the dial's scale, for example max_value=9000");
+            if (!e.picture.empty()) need(e.hasAt, "a place for its picture, for example at=0,5 (the same as the face it sits over)");
             if (radiusSeen && thicknessSeen && (!(e.radius > 0.0f) || !(e.thickness > 0.0f) || e.thickness > e.radius * 2.0f)) {
                 sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
                             "thicker than twice its radius.", id8, e.radius, e.thickness);

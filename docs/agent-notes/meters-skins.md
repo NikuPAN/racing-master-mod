@@ -79,7 +79,8 @@ whatever the car's rev limit, so it can mark serious over-revving (the samples s
 It must be below `max_value`. Without it the zone follows the rev limit as described above.
 
 **`zone_step=500`** (2026-11-29, the owner's answer) is what the samples use now: the zone starts at the multiple of that many rpm just below the car's own rev
-limit and runs to the end of the dial (7300 rpm on a 0-9000 dial: 7000 to 9000; never narrower than one step). The faces carry no red of their own. The speed
+limit and runs to the end of the dial (7300 rpm on a 0-9000 dial: 7000 to 9000; never narrower than one step). The faces carry no red of their own.
+A zone may also carry a `picture` and an `at` (the same place as the dial's face): the picture is drawn only inside the zone's sector (a fan of triangles from `centre`, textured with the picture), after the arc. The samples give each zone a `rpm_red_<scale>.png`, the same numbers and ticks in red (a little fatter than the white ones so their edges cover them), so the numbers and ticks inside the band turn red (the owner's request, 2026-11-29). The speed
 digits (`align=centre` on a digits element puts the shown digits in the middle of their places; the samples use it, 2026-11-29) drop the fraction as the game's own number does (154.9 shows 154).
 
 ## What the loader checks, and says

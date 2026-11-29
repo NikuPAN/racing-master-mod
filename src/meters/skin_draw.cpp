@@ -311,6 +311,36 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
     list->PathArcTo(At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), 48);
     list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
+    if (e.pictureIndex >= 0) {
+        // The picture (numbers and ticks in the zone's colour) shows only inside the zone's sector: a fan of triangles from the dial's
+        // centre, textured with the picture placed where the face is. The fan is longer than the picture; outside it the texture is clear.
+        const Picture& art = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+        const ImVec2 origin = At(p, e.x, e.y);
+        const float width = art.width * p.scale, height = art.height * p.scale;
+        const ImVec2 centre = At(p, e.centreX, e.centreY);
+        const float reach = std::sqrt(width * width + height * height);
+        const float lo = std::min(a0, a1), hi = std::max(a0, a1);
+        int segments = static_cast<int>(std::ceil((hi - lo) / (kPi / 36.0f)));
+        if (segments < 1) segments = 1;
+        const ImU32 white = IM_COL32(255, 255, 255, 255);
+        auto uv = [&](const ImVec2& pos) { return ImVec2((pos.x - origin.x) / width, (pos.y - origin.y) / height); };
+        list->PushTexture(TextureOf(e.pictureIndex));
+        list->PrimReserve(segments * 3, segments * 3);
+        for (int i = 0; i < segments; ++i) {
+            const float b0 = lo + (hi - lo) * static_cast<float>(i) / static_cast<float>(segments);
+            const float b1 = lo + (hi - lo) * static_cast<float>(i + 1) / static_cast<float>(segments);
+            const ImVec2 q0(centre.x + std::cos(b0) * reach, centre.y + std::sin(b0) * reach);
+            const ImVec2 q1(centre.x + std::cos(b1) * reach, centre.y + std::sin(b1) * reach);
+            const ImDrawIdx base = static_cast<ImDrawIdx>(list->_VtxCurrentIdx);
+            list->PrimWriteIdx(base);
+            list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1));
+            list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+            list->PrimWriteVtx(centre, uv(centre), white);
+            list->PrimWriteVtx(q0, uv(q0), white);
+            list->PrimWriteVtx(q1, uv(q1), white);
+        }
+        list->PopTexture();
+    }
 }
 
 Placement Place(float displayWidth, float displayHeight) {

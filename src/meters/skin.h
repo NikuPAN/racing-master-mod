@@ -104,6 +104,9 @@ struct SkinElement {
     // of the dial's scale (the owner, 2026-11-29: a 7300 rpm limit on a 0-9000 dial gives 7000 to 9000). 0 = not given.
     float zoneStep = 0.0f;
     uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
+    // A zone may also name a `picture` (with `at`, the same place and size as the dial's face): it is drawn only inside the zone's
+    // sector, so a picture of the face's numbers and ticks in the zone's colour turns the ones beyond the zone's start red
+    // (the owner, 2026-11-29). The picture is drawn after the zone's arc.
 
     // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
     // that range (both ends included), so one skin can carry a tachometer scale for each kind of car (0-9, 0-14,

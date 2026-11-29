@@ -240,7 +240,7 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 break;
             }
             case ElementType::Zone:
-                break;   // an arc: no picture to check
+                break;   // an arc; its picture, when it has one, is drawn inside the arc's sector and may be any size
         }
         // A face-less dial and a zone have no top-left to measure from.
         const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone;
