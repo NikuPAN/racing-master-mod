@@ -1,6 +1,7 @@
 # Publishes the music player as a GitHub Release ("Music player 0.3.2", marked Latest, the green
 # label in the repository's sidebar) when a tag like music-v0.3.2 is pushed:
 #   git tag music-v0.3.2 && git push origin music-v0.3.2
+# The zip holds out\music\version.dll: the music player without the meters (docs/agent-notes/builds.md).
 # The DLL's own version (src\loader\version.rc) must match the tag, so a release can never carry
 # a DLL that says something else. The zip holds version.dll, a short install guide in both
 # languages, the licence and the third-party notices. Its name has no version in it on purpose:
@@ -40,7 +41,7 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           $want = $tag.Substring('music-v'.Length)
-          $have = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'out\version.dll')).FileVersion
+          $have = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'out\music\version.dll')).FileVersion
           if ($have -ne $want) { throw "The tag says $want but version.dll says $have. Bump the version first." }
           "version=$want" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -49,7 +50,7 @@ jobs:
         run: |
           $dir = 'racing-master-music-player'
           New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item out\version.dll, LICENSE, THIRD_PARTY.md $dir
+          Copy-Item out\music\version.dll, LICENSE, THIRD_PARTY.md $dir
           Copy-Item docs\release\INSTALL-music-panel.txt (Join-Path $dir 'INSTALL.txt')
           Compress-Archive -Path "$dir\*" -DestinationPath "$dir.zip"
           (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash.ToLower() + "  $dir.zip" | Out-File "$dir.zip.sha256" -Encoding ascii

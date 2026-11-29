@@ -35,6 +35,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: music-panel-version-dll
-          path: out/version.dll
+          name: version-dlls
+          # one folder per build, each holding a version.dll: all (music + meters), music, hud (meters only)
+          path: |
+            out/all/version.dll
+            out/music/version.dll
+            out/hud/version.dll
           retention-days: 7
