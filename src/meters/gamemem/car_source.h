@@ -43,6 +43,8 @@ struct CarSample {
     float estTopSpeed = -1.0f;
     float elecRpm = -1.0f;   // the electric motor's speed and limit (rpm), -1 = not read
     float elecMax = -1.0f;
+    bool hasFinished = false;   // the game's "race finished" flag could be read
+    bool finished = false;
 };
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
@@ -67,8 +69,9 @@ struct Getters {
     FloatField maxSpeed, estTopSpeed;   // GetMaxSpeed, GetEstimatedTopSpeed (optional)
     FloatField elecRpm, elecMax;        // GetElectricalEngineRotationRate, GetElectricalEngineMaxRotationRate (optional)
     PointerField playerVehicle;         // GetPlayerVehicle: where the manager object keeps the local player's vehicle
-    uintptr_t thunks[12] = {};      // the exec thunk that decoded, by name (0 = none)
-    int stringHits[12] = {};        // how many times the function's name is in the image
+    ByteField finished;                 // GetIsFinished: the race-finished flag's offset in its object
+    uintptr_t thunks[13] = {};      // the exec thunk that decoded, by name (0 = none)
+    int stringHits[13] = {};        // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -104,6 +107,8 @@ private:
     bool FindGetters(const ImageInfo& image);
     bool FindCarClass();
     bool FindManagerClass();
+    void FindFinishObject(uintptr_t core);
+    bool RaceFinished(bool* finished) const;
     int FindPlayerVehicle();
     bool ResolveVehicle(uintptr_t vehicle, int* kind, uintptr_t* core) const;
     bool StateOf(uintptr_t vehicle, uintptr_t* core) const;
@@ -118,13 +123,16 @@ private:
     FloatField maxSpeed_, estTopSpeed_;
     FloatField elecRpm_, elecMax_;
     PointerField playerVehicle_;
+    ByteField finished_;
+    uintptr_t finishClass_ = 0;         // the class that owns GetIsFinished
+    uintptr_t finishObject_ = 0;        // its object for the car now read (0 = none known)
     int32_t actorStateDisp_ = 0;        // where an actor keeps its pointer to the state (from an actor-style getter), 0 = not known
     uintptr_t managerClass_ = 0;        // the class that owns GetPlayerVehicle
     uintptr_t managerObject_ = 0;       // the manager object the vehicle came from
     int vehicleKind_ = 0;               // 0: the object reaches the state through the car object's pointer, 1: through the actor's
     bool usedManager_ = false;          // the car now read is the one the manager holds
     bool managerEverWorked_ = false;    // once true, an empty manager never falls back to the IsPlayer test
-    uintptr_t thunks_[12] = {};      // the exec thunks that decoded, by name (kNames order)
+    uintptr_t thunks_[13] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;

@@ -17,12 +17,12 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 12;
+constexpr int kNameCount = 13;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
                                          "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
-                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle"};
+                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle", "GetIsFinished"};
 enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
-       kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11 };
+       kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11, kFinished = 12 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -48,6 +48,7 @@ struct GetterScan {
     FloatField maxSpeed, estTopSpeed;
     FloatField elecRpm, elecMax;
     PointerField playerVehicle;
+    ByteField finished;
     uintptr_t thunks[kNameCount];
 };
 
@@ -74,6 +75,12 @@ bool StringVisit(void* context, const uint8_t* bytes, size_t size, uintptr_t add
 // the strings found is a thunk candidate; it counts when it leads to a getter of the expected shape.
 void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
     if (scan->thunks[name] != 0 || !scan->image->Contains(thunk)) return;
+    if (name == kFinished) {
+        // The exec thunk reads the byte itself (no getter behind it).
+        scan->finished = DecodeInlineByteThunk(scan->reader, thunk);
+        if (scan->finished.ok) scan->thunks[name] = thunk;
+        return;
+    }
     uintptr_t getter = 0;
     if (!FollowExecThunk(scan->reader, thunk, &getter) || !scan->image->Contains(getter)) return;
     bool ok = false;
@@ -206,6 +213,7 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->elecRpm = scan.elecRpm;
     out->elecMax = scan.elecMax;
     out->playerVehicle = scan.playerVehicle;
+    out->finished = scan.finished;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -232,6 +240,7 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     elecRpm_ = found.elecRpm;
     elecMax_ = found.elecMax;
     playerVehicle_ = found.playerVehicle;
+    finished_ = found.finished;
     // The motor's limit is read through the actor's pointer to the state (0xC0), not the car object's: the state is the same one
     // the other getters reach through the object's own pointer, so it is read the same way (field offsets are in the state).
     // The actor's pointer is kept: the game's own "player vehicle" may be an actor, not a car object.
@@ -385,13 +394,14 @@ struct ManagerClassScan {
     uintptr_t functionClass;
     uintptr_t thunk;
     uintptr_t outer;
+    const char* name;
 };
 
 bool ManagerClassVisit(void* context, uintptr_t object, uint32_t) {
     ManagerClassScan* scan = static_cast<ManagerClassScan*>(context);
     if (scan->ue->ClassOf(object) != scan->functionClass) return true;
     char name[64];
-    if (!scan->ue->ObjectName(object, name, sizeof(name)) || std::strcmp(name, "GetPlayerVehicle") != 0) return true;
+    if (!scan->ue->ObjectName(object, name, sizeof(name)) || std::strcmp(name, scan->name) != 0) return true;
     uint8_t body[0xF0];
     if (!ReadMemory(object + 0x30, body, sizeof(body))) return true;
     for (size_t i = 0; i + 8 <= sizeof(body); i += 8) {
@@ -433,6 +443,7 @@ bool CarFinder::FindManagerClass() {
     scan.ue = &ue_;
     scan.functionClass = ue_.FindObject("Function", "Class");
     scan.thunk = thunks_[kPlayerVehicle];
+    scan.name = "GetPlayerVehicle";
     if (scan.functionClass == 0) return false;
     ue_.ForEachObject(&ManagerClassVisit, &scan);
     if (scan.outer == 0) {
@@ -509,11 +520,89 @@ int CarFinder::FindPlayerVehicle() {
             objectName, className, kind == 0 ? "through the object's own pointer" : "through the actor's pointer");
         ReadClassText(core);
         LogStateDump(core);
+        FindFinishObject(core);
         lastAliveCheckMs_ = NowMs();
         badSamples_ = 0;
         return 1;
     }
     return anyEmpty ? 2 : 0;
+}
+
+namespace {
+
+struct FinishScan {
+    const UeReader* ue;
+    uintptr_t cls;
+    int32_t stateDisp;     // where an object of the class would keep the car's state pointer (0 = not known)
+    uintptr_t core;
+    uintptr_t found[8];
+    int count;
+    uintptr_t owner;       // the instance whose state pointer is the car's
+};
+
+bool FinishVisit(void* context, uintptr_t object, uint32_t) {
+    FinishScan* scan = static_cast<FinishScan*>(context);
+    const uintptr_t cls = scan->ue->ClassOf(object);
+    if (cls == 0 || (cls != scan->cls && !scan->ue->IsSubclass(cls, scan->cls))) return true;
+    char name[64];
+    if (scan->ue->ObjectName(object, name, sizeof(name)) && std::strncmp(name, "Default__", 9) == 0) return true;
+    if (scan->stateDisp > 0) {
+        uint64_t pointer = 0;
+        if (ReadMemory(object + scan->stateDisp, &pointer, 8) && pointer == scan->core) {
+            scan->owner = object;
+            return false;
+        }
+    }
+    if (scan->count < 8) scan->found[scan->count++] = object;
+    return true;
+}
+
+}  // namespace
+
+// Which object carries the game's "race finished" flag for this car: the class that owns GetIsFinished, and of its objects the one that
+// points at this car's state, or the only one there is. 0 = not known (the flag is then not used).
+void CarFinder::FindFinishObject(uintptr_t core) {
+    finishObject_ = 0;
+    if (!finished_.ok || thunks_[kFinished] == 0) return;
+    if (finishClass_ == 0) {
+        ManagerClassScan owner = {};
+        owner.ue = &ue_;
+        owner.functionClass = ue_.FindObject("Function", "Class");
+        owner.thunk = thunks_[kFinished];
+        owner.name = "GetIsFinished";
+        if (owner.functionClass == 0) return;
+        ue_.ForEachObject(&ManagerClassVisit, &owner);
+        if (owner.outer == 0) {
+            Log("meters: the game's memory: no function object of GetIsFinished points at the code found, so a finished race is not noticed");
+            return;
+        }
+        finishClass_ = owner.outer;
+    }
+    FinishScan scan = {};
+    scan.ue = &ue_;
+    scan.cls = finishClass_;
+    scan.stateDisp = actorStateDisp_;
+    scan.core = core;
+    ue_.ForEachObject(&FinishVisit, &scan);
+    char className[96] = "?";
+    ue_.ObjectName(finishClass_, className, sizeof(className));
+    if (scan.owner != 0) {
+        finishObject_ = scan.owner;
+        Log("meters: the race-finished flag (GetIsFinished, class \"%s\") is read from the object that points at this car's state", className);
+    } else if (scan.count == 1) {
+        finishObject_ = scan.found[0];
+        Log("meters: the race-finished flag (GetIsFinished, class \"%s\") is read from its only object", className);
+    } else {
+        Log("meters: the race-finished flag (GetIsFinished, class \"%s\") has %d objects and none points at this car's state, so it is not used", className, scan.count);
+    }
+}
+
+bool CarFinder::RaceFinished(bool* finished) const {
+    if (finishObject_ == 0 || !finished_.ok) return false;
+    uint8_t value = 0;
+    if (!ue_.StillAlive(finishObject_) || !ReadMemory(finishObject_ + finished_.disp, &value, 1)) return false;
+    *finished = value != 0;
+    return true;
 }
 
 bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
@@ -591,6 +680,7 @@ bool CarFinder::FindCar() {
     if (CarState(car_, &pickedCore)) {
         ReadClassText(pickedCore);
         LogStateDump(pickedCore);
+        FindFinishObject(pickedCore);
     }
     // What the first real run needs to see: every car with a state, by name, and which one was taken.
     for (int i = 0; i < usableCount && i < 8; ++i) {
@@ -731,6 +821,11 @@ bool CarFinder::Sample(CarSample* out) {
     // An electric car's motor has its own speed and limit; some cars leave the engine's at 0 (the owner's run, 2026-11-29).
     if (readFloat(elecRpm_, &number)) s.elecRpm = number;
     if (readFloat(elecMax_, &number)) s.elecMax = number;
+    bool finished = false;
+    if (RaceFinished(&finished)) {
+        s.hasFinished = true;
+        s.finished = finished;
+    }
     if (!good) {
         if (++badSamples_ >= 60) car_ = 0;   // half a second of nothing readable: look for the car again
         return false;
@@ -807,6 +902,9 @@ DWORD WINAPI CarThread(void*) {
     bool loggedWaiting = false;
     bool loggedFirst = false;
     bool loggedIdle = false;
+    bool finishArmed = false;
+    bool lastFinished = false;
+    int finishLines = 0;
     DrivenFilter driven;
     int32_t lastRawGear = -99;
     int gearLines = 0;
@@ -835,6 +933,8 @@ DWORD WINAPI CarThread(void*) {
                 if (finder->FindCar()) {
                     loggedFirst = false;
                     driven.Reset();
+                    finishArmed = false;
+                    lastFinished = false;
                     Log("meters: found %s (%d car%s in memory)", finder->IdentifiedPlayer() ? "the player's car" : "a car, taken as the player's",
                         finder->Candidates(), finder->Candidates() == 1 ? "" : "s");
                 } else {
@@ -847,7 +947,18 @@ DWORD WINAPI CarThread(void*) {
         }
         CarSample sample;
         if (finder->Sample(&sample)) {
-            if (!driven.Update(CarLooksDriven(sample), now)) {
+            // The game's own "race finished" flag: trusted only after it has been seen off while the car was moving (an object that
+            // merely looks like the flag would otherwise hide the skin in the middle of a race), then it hides the skin until the next car.
+            if (sample.hasFinished) {
+                if (!sample.finished && sample.hasSpeed && std::fabs(sample.speedKph) >= 5.0f) finishArmed = true;
+                if (sample.finished != lastFinished && finishLines < 20) {
+                    ++finishLines;
+                    Log("meters: the race-finished flag is now %d (%s)", sample.finished ? 1 : 0, finishArmed ? "trusted: it was seen off while driving" : "not trusted yet");
+                }
+                lastFinished = sample.finished;
+            }
+            const bool raceOver = finishArmed && sample.hasFinished && sample.finished;
+            if (!driven.Update(CarLooksDriven(sample) && !raceOver, now)) {
                 if (!loggedIdle) {
                     loggedIdle = true;
                     Log("meters: the car found is not being driven (neutral or a dead engine, and not moving: the garage or a screen after the race); the skin stays hidden until it is");

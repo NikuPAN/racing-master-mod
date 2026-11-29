@@ -37,6 +37,8 @@ void RestoreFakePlayerCar();
 // object, which reaches the player's car state through an actor-style pointer. The manager can be emptied (the next race has not
 // started) and filled again.
 void SetFakeManagerHoldsPlayer(bool holds);
+// The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
+void SetFakeRaceFinished(bool finished);
 // In a game with other players on the track the IsPlayer test names every car: make the AI car say it is the player's too.
 void SetFakeAiLooksLikePlayer(bool looks);
 

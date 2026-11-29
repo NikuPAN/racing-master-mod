@@ -162,6 +162,12 @@ void TestGameMemory() {
     Check(viaManager && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
           "car: with a rival that also says it is the player's, and revs higher, the car the game's GetPlayerVehicle holds is the one read (through the actor's pointer)",
           "via=%d rpm=%g", viaManager, static_cast<double>(sample.rpm));
+    // The game's own "race finished" flag, read from the vehicle object that points at this car's state.
+    SetFakeRaceFinished(false);
+    Check(finder.Sample(&sample) && sample.hasFinished && !sample.finished, "car: the race-finished flag is read, and it is off while the race goes on");
+    SetFakeRaceFinished(true);
+    Check(finder.Sample(&sample) && sample.hasFinished && sample.finished, "car: the race-finished flag turns on when the race is over");
+    SetFakeRaceFinished(false);
     SetFakeManagerHoldsPlayer(false);   // between races the manager holds nothing
     Sleep(300);
     Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the manager lets go of the vehicle the car is let go");

@@ -64,6 +64,12 @@ struct PointerField {
     int32_t disp = 0;
 };
 
+// value = *(uint8_t*)(object + disp): a bool getter whose exec thunk has the read inside it (GetIsFinished).
+struct ByteField {
+    bool ok = false;
+    int32_t disp = 0;
+};
+
 // IsPlayer: p1 = *(object + d0); p2 = *(p1 + d1); p3 = *(p2 + d2); the car is the player's when
 // *(int32_t*)(p3 + d3) == 0.
 struct PlayerChain {
@@ -79,6 +85,8 @@ bool FollowExecThunk(const Reader& reader, uintptr_t thunk, uintptr_t* getter);
 FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter);
 IntField DecodeIntGetter(const Reader& reader, uintptr_t getter);
 PlayerChain DecodePlayerGetter(const Reader& reader, uintptr_t getter);
+// The exec thunk itself reads the byte: `movzx eax, byte [rcx+disp]` then `mov [r8], al`.
+ByteField DecodeInlineByteThunk(const Reader& reader, uintptr_t thunk);
 // `mov rax,[rcx+disp]` then `ret`.
 PointerField DecodePointerGetter(const Reader& reader, uintptr_t getter);
 

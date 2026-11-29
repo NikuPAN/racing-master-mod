@@ -245,6 +245,35 @@ FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter) {
     return out;
 }
 
+ByteField DecodeInlineByteThunk(const Reader& reader, uintptr_t thunk) {
+    ByteField out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, thunk, buffer, &c)) return out;
+    // Scan the thunk's first bytes for movzx eax, byte [rcx+disp] (0F B6 81 d32, or 0F B6 41 d8) and the store of al to the result
+    // (88 00 with r8 as base: 41 88 00).
+    for (size_t i = 0; i + 8 <= c.size && i < 0x40; ++i) {
+        int32_t disp = 0;
+        size_t next = 0;
+        if (buffer[i] == 0x0F && buffer[i + 1] == 0xB6 && buffer[i + 2] == 0x81) {
+            std::memcpy(&disp, buffer + i + 3, 4);
+            next = i + 7;
+        } else if (buffer[i] == 0x0F && buffer[i + 1] == 0xB6 && buffer[i + 2] == 0x41) {
+            disp = static_cast<int8_t>(buffer[i + 3]);
+            next = i + 4;
+        } else {
+            continue;
+        }
+        if (disp < 0 || disp > 0x1000000 || next + 3 > c.size) continue;
+        if (buffer[next] == 0x41 && buffer[next + 1] == 0x88 && buffer[next + 2] == 0x00) {
+            out.ok = true;
+            out.disp = disp;
+            return out;
+        }
+    }
+    return out;
+}
+
 PointerField DecodePointerGetter(const Reader& reader, uintptr_t getter) {
     PointerField out;
     uint8_t buffer[kWindow];

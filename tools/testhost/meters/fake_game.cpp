@@ -26,7 +26,8 @@ constexpr size_t kCoreSize = 0x1900;
 constexpr uint32_t kManagerField = 0x70;      // where the manager object keeps the player's vehicle
 constexpr uint32_t kActorCoreDisp = 0xA0;     // where an actor (the vehicle object) keeps its pointer to the state
 constexpr uint32_t kElecMaxField = 0x1688;
-constexpr int kNameTotal = 7;
+constexpr uint32_t kFinishedField = 0xB0;     // the vehicle object's race-finished byte
+constexpr int kNameTotal = 8;
 
 constexpr float kRpmPerRadian = 9.5492964f;   // 60 / 2pi
 constexpr float kScaleA = 3600.0f, kScaleB = 0.001f;
@@ -65,9 +66,9 @@ alignas(16) uint8_t g_p2[2][0x300];
 alignas(16) uint8_t g_p3[2][0x6B0];
 
 // The names of the five native functions, each preceded by a 0 byte, in writable data the scanner reads.
-char g_strings[] = "\0GetEngineRPM\0GetEngineRevLimitRate\0GetSpeedKPH\0GetCurrentGear\0IsPlayer\0GetPlayerVehicle\0GetElectricalEngineMaxRotationRate\0";
+char g_strings[] = "\0GetEngineRPM\0GetEngineRevLimitRate\0GetSpeedKPH\0GetCurrentGear\0IsPlayer\0GetPlayerVehicle\0GetElectricalEngineMaxRotationRate\0GetIsFinished\0";
 const char* const kNames[kNameTotal] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
-                                        "GetPlayerVehicle", "GetElectricalEngineMaxRotationRate"};
+                                        "GetPlayerVehicle", "GetElectricalEngineMaxRotationRate", "GetIsFinished"};
 
 struct Pair {
     const char* name;
@@ -169,6 +170,15 @@ void MakeCarInstance(int slot, uint8_t* object, bool player) {
 void BuildCode() {
     // Exec thunks: the prologue and the call to the getter, as in the game.
     for (int i = 0; i < kNameTotal; ++i) {
+        if (i == 7) {
+            // GetIsFinished: the thunk reads the byte itself (no getter behind it), as the game's does.
+            Asm a = {g_thunk[i]};
+            a.B({0x48, 0x8B, 0x42, 0x20, 0x45, 0x33, 0xC9, 0x48, 0x85, 0xC0, 0x41, 0x0F, 0x95, 0xC1, 0x4C, 0x03, 0xC8, 0x4C, 0x89, 0x4A, 0x20});
+            a.B({0x0F, 0xB6, 0x81});
+            a.D32(static_cast<int32_t>(kFinishedField));
+            a.B({0x41, 0x88, 0x00, 0xC3});
+            continue;
+        }
         Asm a = {g_thunk[i]};
         a.B({0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x42, 0x20, 0x45, 0x33, 0xC9, 0x48, 0x85, 0xC0, 0x49, 0x8B, 0xD8, 0x41,
              0x0F, 0x95, 0xC1, 0x4C, 0x03, 0xC8, 0x4C, 0x89, 0x4A, 0x20, 0xE8});
@@ -312,6 +322,8 @@ void BuildFakeGame() {
     SetSuper(vehicleClass, object);
     uint8_t* getPlayerVehicle = NewObject("GetPlayerVehicle", function, managerClass);
     Put64(getPlayerVehicle + 0xD8, reinterpret_cast<uint64_t>(g_thunk[5]));
+    uint8_t* getIsFinished = NewObject("GetIsFinished", function, vehicleClass);
+    Put64(getIsFinished + 0xD8, reinterpret_cast<uint64_t>(g_thunk[7]));
     uint8_t* decoyFunction = NewObject("GetEngineRPM", function, otherClass);   // same name, another class, no thunk
     Put64(decoyFunction + 0xD8, 0x00007FF7DEADBEE0ull);
 
@@ -365,6 +377,10 @@ void RestoreFakePlayerCar() {
     Put64(g_chunk + static_cast<size_t>(g_playerIndex) * kItemSize, reinterpret_cast<uint64_t>(g_playerObject));
     Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, reinterpret_cast<uint64_t>(g_vehicleObject));
     Put64(g_managerObject + kManagerField, g_managerHolds ? reinterpret_cast<uint64_t>(g_vehicleObject) : 0);
+}
+
+void SetFakeRaceFinished(bool finished) {
+    g_vehicleObject[kFinishedField] = finished ? 1 : 0;
 }
 
 void SetFakeManagerHoldsPlayer(bool holds) {
