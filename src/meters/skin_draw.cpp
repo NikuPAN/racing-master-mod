@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 
 #include "imgui.h"
 
@@ -27,6 +28,9 @@ std::atomic<LoadedSkin*> g_mailbox{nullptr};   // a skin waiting for the frame t
 MeterSettings g_settings;                      // written before the frame hook exists, read-only after
 const Channel* g_channel = nullptr;            // the same
 double g_fixedDemoSeconds = -1.0;              // the same
+float g_smoothed[kMaxElements] = {};            // each smoothed dial's value as drawn (draw thread only)
+bool g_smoothedValid[kMaxElements] = {};
+long long g_lastDrawQpc = 0;
 bool g_windowMode = false;                     // the skin has a window of its own: drawn at its top-left, no corner and margin
 
 // ---- frame thread only ----------------------------------------------------------------------------------
@@ -105,6 +109,7 @@ void TakeMailbox() {
         return;
     }
     ReleaseViews();
+    std::memset(g_smoothedValid, 0, sizeof(g_smoothedValid));
     delete g_skin;
     g_skin = incoming;
     g_firstDrawLogged = false;
@@ -438,13 +443,22 @@ void DrawFrame(float displayWidth, float displayHeight) {
     }
     Reading reading;
     if (!CurrentReading(&reading)) {
+        std::memset(g_smoothedValid, 0, sizeof(g_smoothedValid));   // the next car's needles start where it is, not where the last one was
         return;   // the game's own meter is not on screen: nothing to show
     }
+    // The time since the last drawn frame, for the needles' smoothing.
+    LARGE_INTEGER frequency, now;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    float dt = g_lastDrawQpc != 0 ? static_cast<float>(static_cast<double>(now.QuadPart - g_lastDrawQpc) / static_cast<double>(frequency.QuadPart)) : 0.0f;
+    g_lastDrawQpc = now.QuadPart;
+    if (dt > 0.25f) dt = 0.25f;
     const Placement placement = Place(displayWidth, displayHeight);
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const float revLimit = EffectiveRevLimit(reading);
     const float topSpeed = EffectiveTopSpeed(reading);
-    for (const SkinElement& e : g_skin->def.elements) {
+    for (size_t index = 0; index < g_skin->def.elements.size(); ++index) {
+        const SkinElement& e = g_skin->def.elements[index];
         if (!RevRangeAllows(e, revLimit) || !TopSpeedAllows(e, topSpeed)) {
             continue;   // for another kind of car (rev_limit_range, top_speed_range)
         }
@@ -454,7 +468,14 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 DrawImage(list, placement, e);
                 break;
             case ElementType::Dial:
-                if (ValueOf(reading, e, &value)) DrawDial(list, placement, e, value);
+                if (ValueOf(reading, e, &value)) {
+                    if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
+                        g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
+                        g_smoothedValid[index] = true;
+                        value = g_smoothed[index];
+                    }
+                    DrawDial(list, placement, e, value);
+                }
                 break;
             case ElementType::Digits:
                 if (ValueOf(reading, e, &value)) DrawDigits(list, placement, e, value);

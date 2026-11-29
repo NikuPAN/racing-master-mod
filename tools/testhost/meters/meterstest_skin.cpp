@@ -322,6 +322,24 @@ void TestSkinParse() {
         Check(!bad.ok && Says(bad, "\"align=left\" is not centre or right"), "skin parse: an unknown alignment is refused with the way to write it");
     }
 
+    // smooth: a dial's needle follows its value with a time constant, so a shaking value does not shake the needle.
+    {
+        const std::string dial = "[skin]\nsize=300x300\n[element.t]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=1,1\nmin_angle=-135\nmax_angle=135\nmax_value=300\n";
+        const Parsed none = Parse(dial);
+        const Parsed smooth = Parse(dial + "smooth=80\n");
+        const Parsed bad = Parse(dial + "smooth=5000\n");
+        Check(none.ok && none.def.elements[0].smoothMs == 0.0f && smooth.ok && smooth.def.elements[0].smoothMs == 80.0f && !bad.ok &&
+                  Says(bad, "\"smooth=5000\" is not a number of milliseconds from 0 to 1000"),
+              "skin parse: smooth=80 is read on a dial, none means no smoothing, and a value beyond 1000 is refused with an example", "%s", Dump(bad).c_str());
+        const float one = meters::SmoothToward(0.0f, 100.0f, 0.08f, 80.0f);    // one time constant: about 63 percent of the way
+        const float far = meters::SmoothToward(0.0f, 100.0f, 5.0f, 80.0f);     // a long frame: all the way
+        const float still = meters::SmoothToward(30.0f, 100.0f, 0.0f, 80.0f);  // no time passed: where it was
+        const float off = meters::SmoothToward(30.0f, 100.0f, 0.01f, 0.0f);    // no smoothing: the value
+        Check(std::fabs(one - 63.2f) < 0.5f && far > 99.9f && still == 30.0f && off == 100.0f,
+              "smoothing: a time constant of 80 ms covers 63 percent in 80 ms, a long frame reaches the value, no time or no smoothing behave", "%g %g %g %g",
+              static_cast<double>(one), static_cast<double>(far), static_cast<double>(still), static_cast<double>(off));
+    }
+
     // top_speed_range: an element for one class of car, any element type.
     {
         const std::string image = "[skin]\nsize=300x300\n[element.a]\ntype=image\npicture=a.png\nat=0,0\n";

@@ -32,6 +32,7 @@
 // message that is "fatal" stops the skin from loading; a warning (a key that is not used, a picture
 // that sticks out of the skin's area) lets it load.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -69,7 +70,9 @@ struct SkinElement {
     std::string needle;                   // dial
     int needleIndex = -1;
 
-    // Dial.
+    // Dial: `smooth=80` (milliseconds) lets the needle follow the value with that time constant instead of jumping to it, so a shaking rpm (burning
+    // the tyres before a start, the engine at the limiter) does not shake the needle (the owner, 2026-11-29). 0 = no smoothing.
+    float smoothMs = 0.0f;
     float pivotX = 0.0f, pivotY = 0.0f;   // in the needle picture (default: its middle)
     bool hasPivot = false;
     float centreX = 0.0f, centreY = 0.0f; // on the skin (default: the middle of the face)
@@ -126,6 +129,13 @@ struct SkinElement {
     bool hasTopSpeedRange = false;
     float topSpeedMin = 0.0f, topSpeedMax = 0.0f;
 };
+
+// One step of the needle's smoothing: `current` moves toward `target` as an exponential with time constant `tauMs`, whatever the frame time.
+inline float SmoothToward(float current, float target, float dtSeconds, float tauMs) {
+    if (!(tauMs > 0.0f) || !(dtSeconds > 0.0f)) return tauMs > 0.0f ? current : target;
+    const float a = 1.0f - std::exp(-dtSeconds * 1000.0f / tauMs);
+    return current + (target - current) * a;
+}
 
 // Whether an element is shown for a car with this rev limit (0 = unknown). Elements without a range always are.
 inline bool RevRangeAllows(const SkinElement& e, float revLimitRpm) {

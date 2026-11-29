@@ -238,7 +238,7 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 
 const char* const kImageKeys[] = {"type", "at", "picture"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
-                                 "min_value", "max_value", "min_angle", "max_angle"};
+                                 "min_value", "max_value", "min_angle", "max_angle", "smooth"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
@@ -416,6 +416,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
         } else if (k.key == "zone_from") {
             TakeNumber(k, &e.zoneFrom, "8000", sink);
+        } else if (k.key == "smooth") {
+            TakeNumber(k, &e.smoothMs, "80", sink);
+            if (e.smoothMs < 0.0f || e.smoothMs > 1000.0f) {
+                sink->Fatal(k.line, "\"smooth=%s\" is not a number of milliseconds from 0 to 1000. It is how slowly the needle follows the value, for "
+                            "example smooth=80; 0 means no smoothing.", Shown(k.value).c_str());
+                e.smoothMs = 0.0f;
+            }
         } else if (k.key == "zone_step") {
             TakeNumber(k, &e.zoneStep, "500", sink);
         } else if (k.key == "zone_snap") {
