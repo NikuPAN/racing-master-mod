@@ -48,6 +48,7 @@ struct FloatField {
     int32_t coreDisp = 0;
     int32_t fieldDisp = 0;
     float scale = 1.0f;
+    bool viaActor = false;   // decoded from the actor-style getter: coreDisp is the actor's pointer to the state, not the car object's
 };
 
 // value = *(int32_t*)(core + fieldDisp).

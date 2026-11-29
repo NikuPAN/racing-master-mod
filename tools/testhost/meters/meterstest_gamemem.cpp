@@ -197,6 +197,20 @@ void TestGameMemory() {
     blip.Update(true, 100);
     blip.Update(false, 300);   // the garage car in second gear for 200 ms
     Check(!blip.Update(false, 900), "reading: a blip of 200 ms never shows a car that was hidden");
+    // An electric car whose engine reads 0 while its motor turns: the motor's speed and limit stand in.
+    CarSample motor;
+    motor.hasSpeed = motor.hasRpm = motor.hasRevLimit = true;
+    motor.speedKph = 154.0f;
+    motor.rpm = 0.0f;
+    motor.revLimitRpm = 8500.0f;
+    motor.elecRpm = 6000.0f;
+    motor.elecMax = 12000.0f;
+    r = ReadingFromSample(motor, 0, 0);
+    Check((r.valid & kHasRpm) && (r.valid & kHasRevLimit) && Near(r.rpmFraction, 0.5f, 0.001f) && Near(r.revLimitRpm, 12000.0f, 0.1f),
+          "reading: a moving car whose engine reads 0 rpm takes its electric motor's speed and limit");
+    motor.rpm = 3000.0f;   // the engine is alive (the Audi's two-speed car): the engine's numbers stay
+    r = ReadingFromSample(motor, 0, 0);
+    Check(Near(r.rpmFraction, 3000.0f / 8500.0f, 0.001f) && Near(r.revLimitRpm, 8500.0f, 0.1f), "reading: a live engine's own numbers are used, not the motor's");
     int32_t g = 99;
     Check(ToGear(0, &g) && g == 0 && ToGear(1, &g) && g == 1 && ToGear(9, &g) && g == 9 && ToGear(10, &g) && g == -1 && !ToGear(11, &g) &&
               !ToGear(-1, &g),

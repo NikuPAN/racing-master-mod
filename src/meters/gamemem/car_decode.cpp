@@ -139,6 +139,44 @@ bool FollowExecThunk(const Reader& reader, uintptr_t thunk, uintptr_t* getter) {
     return false;
 }
 
+// The other shape some getters have, on the actor that owns the car's component (the electric motor's limit):
+//     mov rdx,[rcx+0xC0]  / test rdx,rdx / je   : the component, whose fields are the car state's
+//     lea rax,[rdx+base]  / test rax,rax / je   : a sub-structure's address (not needed)
+//     movss xmm0,[rdx+field] / mulss xmm0,[rip+scale] / ret
+// The result has the field and scale; `coreDisp` is the actor's pointer to the state (0xC0), not the car object's, so the
+// caller must reach the state another way (the same state the other getters reach through the object's own pointer).
+bool DecodeActorFloat(const Reader& reader, uintptr_t getter, FloatField* out) {
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return false;
+    int32_t coreDisp = 0;
+    static const uint8_t movRdx[] = {0x48, 0x8B, 0x91};   // mov rdx, [rcx+disp32]
+    if (!c.Bytes(movRdx, sizeof(movRdx)) || !c.I32(&coreDisp) || coreDisp < 0 || coreDisp > 0x1000000) return false;
+    static const uint8_t testRdx[] = {0x48, 0x85, 0xD2};   // test rdx, rdx
+    int32_t skip = 0;
+    if (!c.Bytes(testRdx, sizeof(testRdx)) || !c.Byte(0x74) || !c.I8(&skip)) return false;
+    static const uint8_t lea[] = {0x48, 0x8D, 0x82};       // lea rax, [rdx+disp32]
+    static const uint8_t testRax[] = {0x48, 0x85, 0xC0};
+    int32_t base = 0;
+    if (!c.Bytes(lea, sizeof(lea)) || !c.I32(&base) || !c.Bytes(testRax, sizeof(testRax)) || !c.Byte(0x74) || !c.I8(&skip)) return false;
+    static const uint8_t movss[] = {0xF3, 0x0F, 0x10, 0x82};   // movss xmm0, [rdx+disp32]
+    int32_t fieldDisp = 0;
+    if (!c.Bytes(movss, sizeof(movss)) || !c.I32(&fieldDisp) || fieldDisp < 0 || fieldDisp > 0x1000000) return false;
+    static const uint8_t mulss[] = {0xF3, 0x0F, 0x59, 0x05};
+    float scale = 1.0f;
+    if (c.Bytes(mulss, sizeof(mulss))) {
+        int32_t rel = 0;
+        if (!c.I32(&rel) || !ReadScale(reader, c.Here(), rel, &scale)) return false;
+    }
+    if (!c.Byte(0xC3)) return false;
+    out->ok = true;
+    out->coreDisp = coreDisp;
+    out->fieldDisp = fieldDisp;
+    out->scale = scale;
+    out->viaActor = true;
+    return true;
+}
+
 FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter) {
     FloatField out;
     uint8_t buffer[kWindow];
@@ -146,7 +184,10 @@ FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter) {
     if (!Open(reader, getter, buffer, &c)) return out;
     int32_t coreDisp = 0;
     uintptr_t body = 0;
-    if (!Head(&c, &coreDisp, &body)) return out;
+    if (!Head(&c, &coreDisp, &body)) {
+        DecodeActorFloat(reader, getter, &out);
+        return out;
+    }
 
     // Jump to the body (jne) or fall through to it (je).
     Cursor b = {};

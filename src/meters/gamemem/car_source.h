@@ -41,6 +41,8 @@ struct CarSample {
     int32_t carClassValue = -1;
     float maxSpeed = -1.0f;
     float estTopSpeed = -1.0f;
+    float elecRpm = -1.0f;   // the electric motor's speed and limit (rpm), -1 = not read
+    float elecMax = -1.0f;
 };
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
@@ -63,8 +65,9 @@ struct Getters {
     PlayerChain player;             // IsPlayer
     IntField topGear, carClass;     // GetTopGear, GetCarClass (what kind of car; optional)
     FloatField maxSpeed, estTopSpeed;   // GetMaxSpeed, GetEstimatedTopSpeed (optional)
-    uintptr_t thunks[9] = {};       // the exec thunk that decoded, by name (0 = none)
-    int stringHits[9] = {};         // how many times the function's name is in the image
+    FloatField elecRpm, elecMax;        // GetElectricalEngineRotationRate, GetElectricalEngineMaxRotationRate (optional)
+    uintptr_t thunks[11] = {};      // the exec thunk that decoded, by name (0 = none)
+    int stringHits[11] = {};        // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -98,6 +101,8 @@ private:
     bool CarState(uintptr_t car, uintptr_t* core) const;
     bool FindGetters(const ImageInfo& image);
     bool FindCarClass();
+    void ReadClassText(uintptr_t core);
+    void LogStateDump(uintptr_t core) const;
 
     UeReader ue_;
     FloatField rpm_, limit_, speed_;
@@ -105,7 +110,8 @@ private:
     PlayerChain player_;
     IntField topGear_, carClass_Field_;
     FloatField maxSpeed_, estTopSpeed_;
-    uintptr_t thunks_[9] = {};      // the exec thunks that decoded, by name (kNames order)
+    FloatField elecRpm_, elecMax_;
+    uintptr_t thunks_[11] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;

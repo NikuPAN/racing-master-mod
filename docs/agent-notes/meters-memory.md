@@ -74,6 +74,16 @@ The stand-in game of the tests uses the layouts below; only the game can say whe
 
 **Kind-of-car getters (2026-11-29, owner's request: D for an electric car, V for a variable gearbox, a speedometer scale per class).** The finder also looks for `GetTopGear`, `GetMaxSpeed`, `GetEstimatedTopSpeed` and `GetCarClass` (optional; `gamecheck.exe` prints each). On the installed build only `GetTopGear` decodes: an int at +0xF7C8 of the state, read as the car's number of forward gears; one forward gear shows as D (`kGearDrive`). The other three are not native getters of this shape (not decoded), so the speedometer scale is guessed from the speed reached (`EffectiveTopSpeed`), and V (a variable gearbox) has no source yet. The log now prints `this car: forward gears N, class N, GetMaxSpeed, GetEstimatedTopSpeed` at the first reading and `gear is now N in the game's numbers (forward gears of this car: N)` for the first 40 gear changes; one lap in an electric car and one in a variable-gearbox car, then a look at those lines, tells what V needs. Not yet seen in the game.
 
+**What the 2026-11-29 test session showed (owner, throwaway account) and what was read from the game's code.** Skin works in races with a normal car, an electric car with one gear (shows D),
+a two-speed electric car (the Audi, real rpm, shows 2) and reverse (R). The game's own display shows V for a Honda Fit (CVT): the car state has 6 forward gears and the gear stays 1, so V cannot be told
+from the gear fields; `GetTopGear` is 1 for the one-gear electric car, 2 for the Audi, 6 or 7 for ordinary cars. The one-gear electric car (Pininfarina Battista-like) reads 0 engine rpm while moving; its motor's speed
+is a float at +0xF66C of the state and the motor's limit at +0xF688 (also the byte at +0xF668 is "electric engine enabled"), found by reading `GetElectricalEngineRotationRate` and `GetElectricalEngineMaxRotationRate` in the executable
+(`tools/` Python with capstone, read only, nothing run); the finder decodes those two as optional getters and a moving car whose engine reads under 50 rpm takes the motor's speed and limit. `GetCarClass` is a member of
+the actor object (the object whose pointer at +0xC0 is the car state): it copies a string from +0x1278 (pointer) and +0x1280 (count); the finder sweeps the object table for that actor and logs the text as
+`this car's class text (GetCarClass)`. The game has four classes (the owner's garage tabs): Extreme (極限組), Performance (性能組), Sport (運動組) and Off-road (越野組, "rally"); some tracks allow only some. The text's mapping to those is unknown until the next log.
+The first reading of each car (ten at most) also writes `state dump N +offset: hex` lines, the car state from +0xF3C0 to +0xF9C0, so a variable-gearbox car can be compared with ordinary ones offline (tell which car was which).
+Skin gear glyphs: D (one forward gear) works; V does not yet. The tachometer's electric fallback is untested in the game.
+
 If the game updates: run `out\gamecheck.exe` first (it maps the installed executable's file and runs step 2; no game needed). `5 of 5
 getters recognised` means the code shape is unchanged and the offsets it prints are the new ones. A getter that is `NOT RECOGNISED`
 means its instructions changed shape: read the getter in a disassembler and extend `car_decode.cpp` with the new shape (and a test

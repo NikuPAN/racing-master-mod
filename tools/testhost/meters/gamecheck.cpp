@@ -158,11 +158,11 @@ int main(int argc, char** argv) {
     line(4, g.player.ok, text);
     printf("gamecheck: %d of 5 getters recognised\n", recognised);
     // The optional ones (what kind of car it is): reported, never required.
-    static const char* const extras[4] = {"GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass"};
-    const bool extraOk[4] = {g.topGear.ok, g.maxSpeed.ok, g.estTopSpeed.ok, g.carClass.ok};
-    const int extraHits[4] = {g.stringHits[5], g.stringHits[6], g.stringHits[7], g.stringHits[8]};
-    for (int i = 0; i < 4; ++i) {
-        const meters::gamemem::FloatField* f = i == 1 ? &g.maxSpeed : (i == 2 ? &g.estTopSpeed : nullptr);
+    static const char* const extras[6] = {"GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass", "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate"};
+    const bool extraOk[6] = {g.topGear.ok, g.maxSpeed.ok, g.estTopSpeed.ok, g.carClass.ok, g.elecRpm.ok, g.elecMax.ok};
+    const int extraHits[6] = {g.stringHits[5], g.stringHits[6], g.stringHits[7], g.stringHits[8], g.stringHits[9], g.stringHits[10]};
+    for (int i = 0; i < 6; ++i) {
+        const meters::gamemem::FloatField* f = i == 1 ? &g.maxSpeed : (i == 2 ? &g.estTopSpeed : (i == 4 ? &g.elecRpm : (i == 5 ? &g.elecMax : nullptr)));
         const meters::gamemem::IntField* n = i == 0 ? &g.topGear : (i == 3 ? &g.carClass : nullptr);
         if (extraOk[i] && f) {
             printf("%-24s name in file: %d time(s); float at +0x%X of the state (state pointer at +0x%X), x%.6f\n", extras[i], extraHits[i],

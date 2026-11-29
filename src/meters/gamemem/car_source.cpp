@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace meters {
@@ -16,10 +17,12 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 9;
+constexpr int kNameCount = 11;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
-                                         "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass"};
-enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8 };
+                                         "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
+                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate"};
+enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
+       kElecRpm = 9, kElecMax = 10 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -43,6 +46,7 @@ struct GetterScan {
     PlayerChain player;
     IntField topGear, carClass;
     FloatField maxSpeed, estTopSpeed;
+    FloatField elecRpm, elecMax;
     uintptr_t thunks[kNameCount];
 };
 
@@ -82,6 +86,8 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kMaxSpeed: scan->maxSpeed = DecodeFloatGetter(scan->reader, getter); ok = scan->maxSpeed.ok; break;
         case kEstTopSpeed: scan->estTopSpeed = DecodeFloatGetter(scan->reader, getter); ok = scan->estTopSpeed.ok; break;
         case kClass: scan->carClass = DecodeIntGetter(scan->reader, getter); ok = scan->carClass.ok; break;
+        case kElecRpm: scan->elecRpm = DecodeFloatGetter(scan->reader, getter); ok = scan->elecRpm.ok; break;
+        case kElecMax: scan->elecMax = DecodeFloatGetter(scan->reader, getter); ok = scan->elecMax.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -195,6 +201,8 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->carClass = scan.carClass;
     out->maxSpeed = scan.maxSpeed;
     out->estTopSpeed = scan.estTopSpeed;
+    out->elecRpm = scan.elecRpm;
+    out->elecMax = scan.elecMax;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -218,10 +226,17 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     carClass_Field_ = found.carClass;
     maxSpeed_ = found.maxSpeed;
     estTopSpeed_ = found.estTopSpeed;
+    elecRpm_ = found.elecRpm;
+    elecMax_ = found.elecMax;
+    // The motor's limit is read through the actor's pointer to the state (0xC0), not the car object's: the state is the same one
+    // the other getters reach through the object's own pointer, so it is read the same way (field offsets are in the state).
+    if (elecMax_.ok && elecMax_.viaActor && rpm_.ok) elecMax_.coreDisp = rpm_.coreDisp;
     for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
-    Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s",
+    Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s, "
+        "electric motor speed %s, electric motor limit %s",
         topGear_.ok ? "decoded" : "not decoded", maxSpeed_.ok ? "decoded" : "not decoded",
-        estTopSpeed_.ok ? "decoded" : "not decoded", carClass_Field_.ok ? "decoded" : "not decoded");
+        estTopSpeed_.ok ? "decoded" : "not decoded", carClass_Field_.ok ? "decoded" : "not decoded",
+        elecRpm_.ok ? "decoded" : "not decoded", elecMax_.ok ? "decoded" : "not decoded");
 
     if (rpm_.ok) {
         Log("meters: the game's memory: engine speed is at 0x%X in the car's state (pointer at 0x%X in the car object), times %.4f for rpm",
@@ -404,6 +419,11 @@ bool CarFinder::FindCar() {
         }
     }
     car_ = usable[pick].object;
+    uintptr_t pickedCore = 0;
+    if (CarState(car_, &pickedCore)) {
+        ReadClassText(pickedCore);
+        LogStateDump(pickedCore);
+    }
     // What the first real run needs to see: every car with a state, by name, and which one was taken.
     for (int i = 0; i < usableCount && i < 8; ++i) {
         char objectName[96] = "?", className[96] = "?";
@@ -416,6 +436,71 @@ bool CarFinder::FindCar() {
     lastAliveCheckMs_ = NowMs();
     badSamples_ = 0;
     return true;
+}
+
+namespace {
+
+// The game's GetCarClass copies a string from offset 0x1278 of an object (read from its code, build 43bf8d49b58): that object is
+// the one whose pointer at 0xC0 is the car's physics state, the same one the other getters reach through the car object's 0x38.
+struct ActorScan {
+    uintptr_t core;
+    uintptr_t found;
+};
+
+bool ActorVisit(void* context, uintptr_t object, uint32_t) {
+    ActorScan* scan = static_cast<ActorScan*>(context);
+    uint64_t pointer = 0;
+    if (ReadMemory(object + 0xC0, &pointer, 8) && pointer == scan->core) {
+        scan->found = object;
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+void CarFinder::ReadClassText(uintptr_t core) {
+    ActorScan scan = {core, 0};
+    ue_.ForEachObject(&ActorVisit, &scan);
+    if (scan.found == 0) {
+        Log("meters: the car's class text (GetCarClass) could not be read: no object points at this car's state through 0xC0");
+        return;
+    }
+    uint64_t pointer = 0;
+    int32_t count = 0;
+    char text[48] = "";
+    if (ReadMemory(scan.found + 0x1278, &pointer, 8) && ReadMemory(scan.found + 0x1280, &count, 4) && LooksLikePointer(pointer) &&
+        count > 0 && count <= 40) {
+        uint16_t wide[40] = {};
+        if (ReadMemory(static_cast<uintptr_t>(pointer), wide, static_cast<size_t>(count) * 2)) {
+            int n = 0;
+            for (int i = 0; i < count && n < 46; ++i) {
+                if (wide[i] == 0) break;
+                text[n++] = (wide[i] >= 0x20 && wide[i] < 0x7F) ? static_cast<char>(wide[i]) : '?';
+            }
+            text[n] = 0;
+        }
+    }
+    char objectName[96] = "?", className[96] = "?";
+    ue_.ObjectName(scan.found, objectName, sizeof(objectName));
+    ue_.ObjectName(ue_.ClassOf(scan.found), className, sizeof(className));
+    Log("meters: this car's class text (GetCarClass): \"%s\" (from object \"%s\" of class \"%s\")", text, objectName, className);
+}
+
+// For the next round of learning what kind of car it is (a variable gearbox): the car state's words around the gear, as bytes.
+void CarFinder::LogStateDump(uintptr_t core) const {
+    static int dumps = 0;
+    if (dumps >= 10) return;
+    constexpr uintptr_t kFrom = 0xF3C0;
+    constexpr size_t kSize = 0x600;
+    static uint8_t bytes[kSize];
+    if (!ReadMemory(core + kFrom, bytes, kSize)) return;
+    ++dumps;
+    for (size_t line = 0; line < kSize; line += 64) {
+        char hex[2 * 64 + 1];
+        for (size_t i = 0; i < 64; ++i) std::snprintf(hex + 2 * i, 3, "%02X", bytes[line + i]);
+        Log("meters: state dump %d +%04X: %s", dumps, static_cast<unsigned>(kFrom + line), hex);
+    }
 }
 
 bool CarFinder::Sample(CarSample* out) {
@@ -488,6 +573,15 @@ bool CarFinder::Sample(CarSample* out) {
         ReadMemory(static_cast<uintptr_t>(core) + estTopSpeed_.fieldDisp, &number, 4)) {
         s.estTopSpeed = number * estTopSpeed_.scale;
     }
+    // An electric car's motor has its own speed and limit; some cars leave the engine's at 0 (the owner's run, 2026-11-29).
+    if (elecRpm_.ok && ReadMemory(car_ + elecRpm_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + elecRpm_.fieldDisp, &number, 4)) {
+        s.elecRpm = number * elecRpm_.scale;
+    }
+    if (elecMax_.ok && ReadMemory(car_ + elecMax_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + elecMax_.fieldDisp, &number, 4)) {
+        s.elecMax = number * elecMax_.scale;
+    }
     if (!good) {
         if (++badSamples_ >= 60) car_ = 0;   // half a second of nothing readable: look for the car again
         return false;
@@ -504,14 +598,24 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
         r.speedKph = std::fabs(sample.speedKph);
         r.valid |= kHasSpeed;
     }
-    const float limit = sample.hasRevLimit ? sample.revLimitRpm : static_cast<float>(typedRevLimit);
+    float rpm = sample.rpm;
+    float limit = sample.hasRevLimit ? sample.revLimitRpm : static_cast<float>(typedRevLimit);
+    bool carriesLimit = sample.hasRevLimit;
+    // The engine reads 0 while a moving electric car's motor turns: take the motor's speed and limit instead.
+    const bool movingOnMotor = sample.hasRpm && sample.rpm < 50.0f && sample.hasSpeed && std::fabs(sample.speedKph) >= 5.0f &&
+                               sample.elecRpm > 50.0f && sample.elecMax >= 500.0f && sample.elecMax <= 40000.0f;
+    if (movingOnMotor) {
+        rpm = sample.elecRpm;
+        limit = sample.elecMax;
+        carriesLimit = true;
+    }
     if (sample.hasRpm && limit > 0.0f) {
-        float fraction = sample.rpm / limit;
+        float fraction = rpm / limit;
         if (fraction > 1.25f) fraction = 1.25f;
         r.rpmFraction = fraction;
         r.valid |= kHasRpm;
-        if (sample.hasRevLimit) {
-            r.revLimitRpm = sample.revLimitRpm;
+        if (carriesLimit) {
+            r.revLimitRpm = limit;
             r.valid |= kHasRevLimit;
         }
     }
