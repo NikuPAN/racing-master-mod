@@ -465,8 +465,8 @@ const wchar_t* UserSettingsPath() {
     return g_userSettingsPath;
 }
 
-Settings ReadSettings(HMODULE self) {
-    Settings settings;
+Settings ReadSettings(HMODULE self, const Settings* defaults) {
+    Settings settings = defaults ? *defaults : Settings();
 
     // 1. The per-user file, which needs no administrator rights and survives game updates.
     const wchar_t* dir = LogDirectory();

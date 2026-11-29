@@ -891,6 +891,28 @@ try {
     Record 'no hook: the log says nothing hooks the game''s present call, and no hook or creation watch was installed' ($noHookLog.Contains('no hook on the game''s present call is installed') -and -not $noHookLog.Contains('attached to the frame presentation functions') -and -not $noHookLog.Contains('swap chain'))
     Record 'no hook: the meter window found the game window itself and drew the skin (more than 50,000 pixels that are not clear)' ($noHookLog -match 'meters window: test picture 510x310 saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
 
+    # 56c. The meters-only build (out\hud\version.dll): no music engine, no panel, no hook at all. Its defaults turn the meters on with the
+    # skin "sport", so the settings file holds only the demo drive. Host mode quick, a folder of its own with the hud DLL beside testhost.exe.
+    $title = '56c. the meters-only build (out\hud)'
+    $hudDll = Join-Path $root 'out\hud\version.dll'
+    $hudWork = Join-Path $work 'hud-build'
+    New-Item -ItemType Directory -Force $hudWork | Out-Null
+    Copy-Item (Join-Path $work 'testhost.exe') $hudWork
+    Copy-Item $hudDll (Join-Path $hudWork 'version.dll')
+    $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\sport') (Join-Path $skinRoot 'sport') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'rev_limit=9000') 'utf8'
+    $hudShot = Join-Path $work 'meters-window-hud-build.bmp'
+    Remove-Item $hudShot -ErrorAction SilentlyContinue
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('quick', $hudWork, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $hudShot }) $logRoot $false
+    $hudLog = Read-Log $run.Log
+    Record 'hud build: the host ends cleanly' ($run.Exit -eq 0)
+    Record 'hud build: version 0.1.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.1.0' -and $hudLog.Contains('Racing Master Mod 0.1.0 (') -and $hudLog.Contains(' loaded into '))
+    Record 'hud build: no music, no panel, no hook of any kind, and the log says so' ($hudLog.Contains('no music, no panel and no hook on the game''s present call in this build') -and -not $hudLog.Contains('panel:') -and -not $hudLog.Contains('music:') -and -not $hudLog.Contains('hook:') -and -not $hudLog.Contains('swap chain'))
+    Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin sport and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Sport" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+
 
     Write-Host ''
     Write-Host 'Summary'

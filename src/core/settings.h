@@ -80,7 +80,7 @@ struct Settings {
 // [heading] count as [mod]. A missing file means defaults. A file that is there but cannot be
 // read, or a stage value that is not 0 or 1 (2 is read as 1), switches the mod OFF and says why in the log.
 // A file whose lines were all ignored gets a log line saying so. Call after LogOpen().
-Settings ReadSettings(HMODULE self);
+Settings ReadSettings(HMODULE self, const Settings* defaults = nullptr);   // defaults: what an unset key means (the meters-only build turns the meters on)
 
 // Full path of the per-user settings file (empty when the folder is unknown). Also the file the
 // panel writes its changed [panel] values back to.

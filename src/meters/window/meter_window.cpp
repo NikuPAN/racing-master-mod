@@ -6,7 +6,9 @@
 #include "../../core/settings.h"
 #include "../../core/worker.h"
 #include "../../music/panel/imgui_errors.h"
+#if !defined(RMM_HUD_ONLY)
 #include "../../music/panel/overlay.h"
+#endif
 
 #include <windows.h>
 
@@ -368,7 +370,11 @@ DWORD WINAPI WindowThread(void* parameter) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     PrepareDelayLoads();
     // The game's window: the one the worker found among the process's own windows, else the one the panel's frame hook saw.
+#if defined(RMM_HUD_ONLY)
+    while ((s->game = ModGameWindow()) == nullptr) Sleep(250);
+#else
     while ((s->game = ModGameWindow()) == nullptr && (s->game = PanelGameWindow()) == nullptr) Sleep(250);
+#endif
     QueryPerformanceFrequency(&s->frequency);
     QueryPerformanceCounter(&s->lastFrame);
     if (!LoadGdi(&s->gdi) || !CreateOurWindow(s) || !CreateDevice(s) || !StartImGui(s)) {

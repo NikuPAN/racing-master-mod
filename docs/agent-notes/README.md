@@ -26,3 +26,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [meters-hud.md](meters-hud.md) — the game's own in-race meter measured from the owner's screenshots (2026-11-27): where speed, gear and the rpm bar sit, their colours and states, and what the screen reader can rely on
 - [meters-memory.md](meters-memory.md) — how the meters mod reads the player's car from the game's memory: the layout verified on the installed build, the log lines the first real run must show, what to do after a game update (gamecheck.exe)
 - [meters-window.md](meters-window.md) — the meter window: why the skin has a window of its own (Smooth Motion flicker), how it draws, the per-thread ImGui context, what is verified
+- [builds.md](builds.md) — the three builds (all, music, hud): what each holds, the macros and files that make the difference, how each is released and why the hud release is not marked Latest

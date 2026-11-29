@@ -218,10 +218,11 @@ if (-not (Test-Path $vorbisLib) -or -not (Test-Path $vorbisStamp) -or (Get-Conte
 }
 
 # --- the mod's own code ---------------------------------------------------------------------------
-function Build-Objects([string[]]$Sources, [string[]]$Extra) {
+function Build-Objects([string[]]$Sources, [string[]]$Extra, [string]$ObjDir = $obj) {
     $built = @()
+    New-Item -ItemType Directory -Force $ObjDir | Out-Null
     foreach ($source in $Sources) {
-        $object = Join-Path $obj ([IO.Path]::GetFileNameWithoutExtension($source) + '.obj')
+        $object = Join-Path $ObjDir ([IO.Path]::GetFileNameWithoutExtension($source) + '.obj')
         Invoke-Tool $cl ($cflags + $Extra + @("/Fo$object", (Join-Path $root $source)))
         $built += $object
     }
@@ -343,47 +344,100 @@ Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$dll",
     ($delayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib') +
     $loaderObjects + $meterObjects + $dllMusic + $dllPanel + @($asmObject, $resObject))
 
-# --- gate 1: static imports are KERNEL32.dll only; delay-loads are the allowed list -------------------
-# link.exe /DUMP is dumpbin; the fetched SDK has no dumpbin.exe of its own.
-# The gate must see a usable dump before it can pass: an empty import list (wrong link.exe path,
-# changed output format) would otherwise pass for "no extra imports".
-$eager = @()
-$delayed = @()
-$inDelay = $false
-$dump = @(& $link /DUMP /NOLOGO /IMPORTS $dll)
-$dumpExit = $LASTEXITCODE
-foreach ($line in $dump) {
-    if ($line -match 'delay load imports') { $inDelay = $true }
-    if ($line -match '^\s{4}(\S+\.dll)\s*$') {
-        if ($inDelay) { $delayed += $Matches[1] } else { $eager += $Matches[1] }
+# The three gates, for one variant's DLL ($Label names it in messages). The delay-load list is per variant: a build that
+# lost a part it should hold (the music engine, the panel) fails on a missing delay-load instead of passing.
+function Test-ModDll([string]$Label, [string]$Dll, [string[]]$DelayLoads, [string]$MapFile, [string[]]$OwnObjects) {
+    # --- gate 1: static imports are KERNEL32.dll only; delay-loads are the allowed list -------------------
+    # link.exe /DUMP is dumpbin; the fetched SDK has no dumpbin.exe of its own.
+    # The gate must see a usable dump before it can pass: an empty import list (wrong link.exe path,
+    # changed output format) would otherwise pass for "no extra imports".
+    $eager = @()
+    $delayed = @()
+    $inDelay = $false
+    $dump = @(& $link /DUMP /NOLOGO /IMPORTS $Dll)
+    $dumpExit = $LASTEXITCODE
+    foreach ($line in $dump) {
+        if ($line -match 'delay load imports') { $inDelay = $true }
+        if ($line -match '^\s{4}(\S+\.dll)\s*$') {
+            if ($inDelay) { $delayed += $Matches[1] } else { $eager += $Matches[1] }
+        }
+    }
+    if ($dumpExit -ne 0 -or $eager -notcontains 'KERNEL32.dll') {
+        throw "The import dump of $Label produced no usable import list (exit code $dumpExit, $($dump.Count) lines); the KERNEL32-only gate could not be checked."
+    }
+    $extra = @($eager | Where-Object { $_ -ne 'KERNEL32.dll' })
+    if ($extra.Count) {
+        throw "$Label must import KERNEL32.dll only; also found: $($extra -join ', '). Delay-load it (/DELAYLOAD) or call it through LoadLibraryW from the worker thread."
+    }
+    $unexpected = @($delayed | Where-Object { $DelayLoads -notcontains $_ })
+    if ($unexpected.Count) {
+        throw "$Label delay-loads DLLs that are not on the list in build.ps1: $($unexpected -join ', '). Add them to `$DelayLoads only after checking they exist on every Windows edition the mod supports."
+    }
+    $missing = @($DelayLoads | Where-Object { $delayed -notcontains $_ })
+    if ($missing.Count) {
+        throw "$Label should delay-load $($missing -join ', '), but the import dump lists these delay-loaded DLLs: '$($delayed -join ', ')'. Check the /DELAYLOAD lines and that the music engine and the panel are still linked in."
+    }
+    Write-Host "$Label static imports: $($eager -join ', '); delay-loaded: $($delayed -join ', ')"
+
+    # --- gate 3: no start-up constructors in the mod's own code -------------------------------------------
+    # The compiler names a dynamic initialiser "??__E<name>"; the map file lists the object it came from.
+    # The panel's own files are checked too; Dear ImGui's are not (third-party code).
+    $ownObjects = @($OwnObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
+    $initialisers = @(Get-Content $MapFile | Where-Object { $_ -match '\?\?__E' } |
+        Where-Object { $line = $_; $ownObjects | Where-Object { $line -match [regex]::Escape($_) } })
+    if ($initialisers.Count) {
+        throw "$Label has start-up constructors in the mod's own code (they would run in every program that loads it); use function-local statics or constant initialisation instead: $($initialisers -join '; ')"
     }
 }
-if ($dumpExit -ne 0 -or $eager -notcontains 'KERNEL32.dll') {
-    throw "The import dump of version.dll produced no usable import list (exit code $dumpExit, $($dump.Count) lines); the KERNEL32-only gate could not be checked."
-}
-$extra = @($eager | Where-Object { $_ -ne 'KERNEL32.dll' })
-if ($extra.Count) {
-    throw "version.dll must import KERNEL32.dll only; also found: $($extra -join ', '). Delay-load it (/DELAYLOAD) or call it through LoadLibraryW from the worker thread."
-}
-$unexpected = @($delayed | Where-Object { $delayLoads -notcontains $_ })
-if ($unexpected.Count) {
-    throw "version.dll delay-loads DLLs that are not on the list in build.ps1: $($unexpected -join ', '). Add them to `$delayLoads only after checking they exist on every Windows edition the mod supports."
-}
-$missing = @($delayLoads | Where-Object { $delayed -notcontains $_ })
-if ($missing.Count) {
-    throw "version.dll should delay-load $($missing -join ', '), but the import dump lists these delay-loaded DLLs: '$($delayed -join ', ')'. Check the /DELAYLOAD lines and that the music engine and the panel are still linked in."
-}
-Write-Host "version.dll static imports: $($eager -join ', '); delay-loaded: $($delayed -join ', ')"
 
-# --- gate 3: no start-up constructors in the mod's own code -------------------------------------------
-# The compiler names a dynamic initialiser "??__E<name>"; the map file lists the object it came from.
-# The panel's own files are checked too; Dear ImGui's are not (third-party code).
-$ownObjects = @($loaderObjects + $meterObjects + $musicObjects + $uiObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
-$initialisers = @(Get-Content (Join-Path $out 'version.map') | Where-Object { $_ -match '\?\?__E' } |
-    Where-Object { $line = $_; $ownObjects | Where-Object { $line -match [regex]::Escape($_) } })
-if ($initialisers.Count) {
-    throw "version.dll has start-up constructors in the mod's own code (they would run in every program that loads it); use function-local statics or constant initialisation instead: $($initialisers -join '; ')"
+Test-ModDll 'version.dll' $dll $delayLoads (Join-Path $out 'version.map') ($loaderObjects + $meterObjects + $musicObjects + $uiObjects)
+
+# --- the other variants (docs\agent-notes\builds.md) ---------------------------------------------------------------
+# out\version.dll above is the "all" build: the music player, the panel and the meters; the test programs use it. The folders out\all,
+# out\music and out\hud each hold one DLL named version.dll, so the owner (or a player) copies the file from the folder of the build
+# wanted. Only one of them can sit in the game folder: they are the same file name.
+function Copy-Variant([string]$Name, [string]$Source) {
+    $dir = Join-Path $out $Name
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Copy-Item $Source (Join-Path $dir 'version.dll') -Force
+    return (Join-Path $dir 'version.dll')
 }
+$builtVariants = @((Copy-Variant 'all' $dll))
+
+# music: the music player and its panel; no meters (worker.cpp with RMM_NO_METERS, none of src\meters, no PNG decoder).
+$musicVariantObj = Join-Path $obj 'variant-music'
+$musicWorker = @(Build-Objects @('src\core\worker.cpp') @('/DRMM_NO_METERS') $musicVariantObj)
+$musicLoader = @($loaderObjects | Where-Object { [IO.Path]::GetFileName($_) -ne 'worker.obj' }) + $musicWorker
+$musicDll = Join-Path $musicVariantObj 'version.dll'
+Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$musicDll",
+    "/DEF:$(Join-Path $root 'src\loader\version.def')", "/IMPLIB:$(Join-Path $musicVariantObj 'version_proxy.lib')",
+    '/DEBUG', "/PDB:$(Join-Path $musicVariantObj 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $musicVariantObj 'version.map')",
+    '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
+    ($delayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib') +
+    $musicLoader + $dllMusic + $dllPanel + @($asmObject, $resObject))
+Test-ModDll 'out\music\version.dll' $musicDll $delayLoads (Join-Path $musicVariantObj 'version.map') ($musicLoader + $musicObjects + $uiObjects)
+$builtVariants += (Copy-Variant 'music' $musicDll)
+
+# hud: the speedometer and tachometer only (src\core\worker_hud.cpp replaces worker.cpp; RMM_HUD_ONLY drops the panel's frame route).
+# No music engine, no media remote, no panel, no hook on the game's present call, no creation watch, no window procedure; only the files
+# the meter window needs from the panel's folder (Dear ImGui's error policy). Direct3D, user32 and the shader compiler are all it loads.
+$hudVariantObj = Join-Path $obj 'variant-hud'
+$hudNames = @('dllmain.obj', 'proxy.obj', 'log.obj', 'settings.obj')
+$hudLoader = @($loaderObjects | Where-Object { $hudNames -contains [IO.Path]::GetFileName($_) }) + @(Build-Objects @('src\core\worker_hud.cpp') @() $hudVariantObj)
+$hudGlue = @(Build-Objects $meterGlueSources ($uiIncludes + @('/DRMM_HUD_ONLY')) $hudVariantObj)
+$hudErrors = @($uiObjects | Where-Object { [IO.Path]::GetFileName($_) -eq 'imgui_errors.obj' })
+$hudResObject = Join-Path $hudVariantObj 'version.res'
+Invoke-Tool $rc @('/nologo', '/DRMM_HUD', "/fo$hudResObject", (Join-Path $root 'src\loader\version.rc'))
+$hudDelayLoads = @('USER32.dll', 'd3dcompiler_47.dll')
+$hudDll = Join-Path $hudVariantObj 'version.dll'
+Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$hudDll",
+    "/DEF:$(Join-Path $root 'src\loader\version.def')", "/IMPLIB:$(Join-Path $hudVariantObj 'version_proxy.lib')",
+    '/DEBUG', "/PDB:$(Join-Path $hudVariantObj 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $hudVariantObj 'version.map')",
+    '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
+    ($hudDelayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib', 'd3dcompiler.lib') +
+    $hudLoader + $meterLogicObjects + $hudGlue + $hudErrors + $imguiObjects + @($asmObject, $hudResObject))
+Test-ModDll 'out\hud\version.dll' $hudDll $hudDelayLoads (Join-Path $hudVariantObj 'version.map') ($hudLoader + $meterLogicObjects + $hudGlue + $hudErrors)
+$builtVariants += (Copy-Variant 'hud' $hudDll)
 
 # --- developer test programs ----------------------------------------------------------------------------
 $hostFlags = @('/nologo', '/c', '/std:c++20', '/O2', '/W4', '/WX', '/EHsc', '/MT', '/DUNICODE', '/D_UNICODE',
@@ -464,16 +518,9 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'gamecheck.exe')", '/SUBS
     "/PDB:$(Join-Path $obj 'gamecheck.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $gameCheckObjects +
     $meterLogicObjects + @((Join-Path $obj 'log.obj')))
 
-# The DLL a player (or the owner) copies into the game folder lives in a folder named for what it contains, always called version.dll:
-# out\all (music player and meters, the only variant built so far), later out\music (music only) and out\hud (meters only).
-# out\version.dll stays where it is: the test scripts use it.
-$allDir = Join-Path $out 'all'
-New-Item -ItemType Directory -Force $allDir | Out-Null
-Copy-Item $dll (Join-Path $allDir 'version.dll') -Force
-
 Write-Host ''
-Write-Host "Built: $dll"
-Write-Host "Built: $(Join-Path $allDir 'version.dll')  (music player and meters; copy this one into the game)"
+Write-Host "Built: $dll  (the test programs use this one)"
+foreach ($variantDll in $builtVariants) { Write-Host "Built: $variantDll" }
 Write-Host "Built: $(Join-Path $out 'testhost.exe')"
 Write-Host "Built: $(Join-Path $out 'bystander.exe')"
 Write-Host "Built: $(Join-Path $out 'musictest.exe')"

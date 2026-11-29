@@ -7,7 +7,9 @@
 #include "present_probe.h"
 #include "settings.h"
 
+#if !defined(RMM_NO_METERS)
 #include "../meters/meters.h"
+#endif
 #include "../music/engine/player.h"
 #include "../music/remote/remote.h"
 #include "../music/panel/other_app.h"
@@ -20,7 +22,11 @@ namespace {
 
 volatile HWND g_gameWindow = nullptr;   // the game's window, found by the worker from the process's own windows
 
+#if defined(RMM_NO_METERS)
 constexpr char kVersion[] = "0.4.0 (music panel, music player, control of other music apps)";
+#else
+constexpr char kVersion[] = "0.4.0 (music panel, music player, control of other music apps, speedometer and tachometer skins)";
+#endif
 
 HMODULE g_self = nullptr;
 bool g_testHost = false;
@@ -540,7 +546,14 @@ DWORD WINAPI ModThread(LPVOID) {
     // Does anything need the game's frames? The music panel does (it draws and takes clicks through them), and so do meters drawn through the
     // panel's frame (display=frame). A panel that is off and meters in a window of their own need nothing from the game's present call: then
     // nothing hooks it, nothing is patched, and the game runs as it would without the mod beside reading memory and a window of its own.
+#if defined(RMM_NO_METERS)
+    const bool metersInFrame = false;   // this build has no meters
+    if (settings.meters.enabled) {
+        Log("meters: [meters] mode=on is set, but this build (the music player only) has no speedometer or tachometer; use the hud or all build");
+    }
+#else
     const bool metersInFrame = settings.meters.enabled && (settings.meters.display == 2 || (settings.meters.display == 0 && g_testHost));
+#endif
     const bool needFrames = settings.ui.mode != UiModeOff || metersInFrame;
     if (needFrames) {
         InstallCreationWatch();
@@ -581,7 +594,9 @@ DWORD WINAPI ModThread(LPVOID) {
     GameCloseInit();
     PanelStart(settings.ui, g_testHost);
     const bool musicStarted = StartMusicParts(settings.ui);
+#if !defined(RMM_NO_METERS)
     MetersStart(settings.meters, settings.ui.mode != UiModeOff);
+#endif
 
     if (!needFrames) {
         Log("no hook on the game's present call is installed: the music panel is off and the meters have a window of their own, so nothing needs the game's frames");

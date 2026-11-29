@@ -8,7 +8,9 @@
 
 #include "../core/log.h"
 #include "../core/worker.h"
+#if !defined(RMM_HUD_ONLY)
 #include "../music/panel/overlay.h"
+#endif
 #include "window/meter_window.h"
 
 #include <windows.h>
@@ -47,7 +49,15 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
     if (!settings.enabled) {
         return;   // off by default: a feature the player did not ask for says nothing
     }
+#if defined(RMM_HUD_ONLY)
+    // The meters-only build has no panel and no hook on the game's frames: the window is the only way.
+    const bool window = true;
+    if (settings.display == 2) {
+        Log("meters: display=frame is not available in this build (it has no hook on the game's frames); the skin is drawn in its own window");
+    }
+#else
     const bool window = settings.display == 1 || (settings.display == 0 && !ModIsTestHost());
+#endif
     if (!panelOn && !window) {
         Log("meters: switched on in settings, but display=frame draws the meters through the panel and [panel] mode is off, so "
             "they stay off");
@@ -67,7 +77,9 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
     // test host's runs draw through the panel's frame unless a test asks for the window.
     if (window) {
         meters::DrawSetWindowMode(true);
-    } else {
+    }
+#if !defined(RMM_HUD_ONLY)
+    else {
         OverlayClient client = {};
         client.deviceChanged = &meters::DrawDeviceChanged;
         client.wantsFrame = &meters::DrawWantsFrame;
@@ -77,6 +89,7 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
             return;
         }
     }
+#endif
     g_running = 1;
 
     const std::wstring skins = std::wstring(LogDirectory()) + L"\\skins";

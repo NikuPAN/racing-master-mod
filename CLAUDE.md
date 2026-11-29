@@ -232,8 +232,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe, gamecheck.exe
-                                                                   # and a copy at out\all\version.dll: the folder name says what the DLL holds (all = music player + meters);
-                                                                   # out\music (music only) and out\hud (meters only) are planned, not built yet. The owner copies from out\<name>\.
+                                                                   # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
+                                                                   # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
+                                                                   # The owner copies from out\<name>\. docs/agent-notes/builds.md.
 powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 63 hidden runs, 747 checks (2026-11-28), exit 0 = pass (about 5 min)
 ```
 
@@ -440,6 +441,12 @@ names and the notes in `docs/agent-notes/local/` use those names.
   frames (NVIDIA Smooth Motion's shape): answers the host's request for a swap chain with an
   object of its own, hands out a hidden back buffer, and shows every frame twice through the real
   swap chain from its own thread (run 47). Nothing of NVIDIA's is used.
+- **Three builds** (the owner, 2026-11-29; `docs/agent-notes/builds.md`): `build.ps1` links `out\all`, `out\music` and `out\hud`. `worker.cpp` built with
+  `/DRMM_NO_METERS` is the music build; `src/core/worker_hud.cpp` replaces `worker.cpp` in the hud build (no music, no panel, no Present hook, no creation
+  watch, no window procedure; the meter window finds the game window itself) and `meters.cpp`/`meter_window.cpp` are rebuilt there with `/DRMM_HUD_ONLY`.
+  Each variant has its own delay-load list in gate 1 (hud: USER32, d3dcompiler_47). Releases: `music-v` tags carry `out\music`, `hud-v` tags
+  (`release-hud.yml`) carry `out\hud` and are never marked Latest (the README's music link depends on that). Tests use `out\version.dll` (all);
+  run 56c loads the hud DLL.
 - `src/meters/` — the meters mod (`docs/agent-notes/meters-research.md`): `meters.h/.cpp` start it from the
   worker after the panel (`MetersStart`), `telemetry.h` is the reading type (`Reading`: speed, rpm fraction,
   gear, which fields are valid) and `Channel`, a lock-free one-writer channel (sequence counter around plain
