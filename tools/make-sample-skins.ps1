@@ -109,10 +109,11 @@ function Draw-Needle([string]$Path, [int]$Width, [int]$Length, [int]$Tail, $Colo
 }
 
 # Fourteen digit cells in one row: 0 to 9, N, R, D (a car with one forward gear), V (a variable gearbox).
-function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$FontName, $Colour) {
+# $FontScale: the font size as a share of the cell height (the digit itself is about 0.7 of the font size tall).
+function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$FontName, $Colour, [double]$FontScale = 0.78) {
     $c = New-Canvas ($CellWidth * 14) $CellHeight
     $g = $c.Graphics
-    $font = New-Object System.Drawing.Font($FontName, [single]($CellHeight * 0.78), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $font = New-Object System.Drawing.Font($FontName, [single]($CellHeight * $FontScale), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $brush = New-Object System.Drawing.SolidBrush($Colour)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
@@ -470,7 +471,7 @@ Set-Content -Path (Join-Path $classic 'skin.ini') -Value $ini -Encoding utf8
 $sport = Join-Path $out 'sport'
 # Speed: big numbers every 40 (60 on the 0-420 scale), small ones in between, a medium tick every 10 and a minor one every 5.
 foreach ($s in $sportSpeedScales) {
-    Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(110, 222, 100, 50); Fill = (Color 150 168 70) } -1 'speed'
+    Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(115, 224, 90, 46); Fill = (Color 150 168 70) } -1 'speed'
 }
 # The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24).
 foreach ($s in $sportScales) {
@@ -480,7 +481,7 @@ foreach ($s in $sportScales) {
 }
 Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
 Draw-SportHub (Join-Path $sport 'hub.png') 46
-Draw-Atlas (Join-Path $sport 'digits_lcd.png') 28 39 'Segoe UI' (Color 28 36 14)
+Draw-Atlas (Join-Path $sport 'digits_lcd.png') 27 52 'Segoe UI' (Color 28 36 14) 0.865
 Draw-Atlas (Join-Path $sport 'digits_gear.png') 26 36 'Segoe UI' (Color 250 190 60)
 $ini = @'
 [skin]
@@ -497,8 +498,8 @@ $ini += @'
 type=digits
 source=speed
 atlas=digits_lcd.png
-cell=28x39
-at=442,238
+cell=27x52
+at=443,231
 digits=3
 align=centre
 

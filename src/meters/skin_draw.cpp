@@ -252,10 +252,17 @@ void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, floa
         return;
     }
     // The speed drops its fraction, as the game's own number does (154.9 shows 154); other sources are whole numbers already.
-    int number = static_cast<int>(value < 0.0f ? 0.0f : value + 0.001f);
+    // A speed beyond the places shows the largest number they hold (999 on three places), whatever the reading is, a glitch or not: the
+    // float is clamped before it becomes an integer, so no huge, infinite or not-a-number value can reach the conversion.
     int limit = 1;
     for (int i = 0; i < e.digits; ++i) limit *= 10;
-    if (number >= limit) number = limit - 1;   // a speed beyond the places shows its largest
+    int number = 0;
+    if (value >= static_cast<float>(limit)) {
+        number = limit - 1;
+    } else if (value > 0.0f) {
+        number = static_cast<int>(value + 0.001f);
+        if (number >= limit) number = limit - 1;
+    }
     // How many places show: all of them with leading zeros, else just the digits of the number. The shown digits sit at the
     // right end of the places, or in the middle of them with align=centre.
     int shown = e.digits;
