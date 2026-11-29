@@ -157,6 +157,8 @@ int main(int argc, char** argv) {
              static_cast<unsigned>(g.player.d1), static_cast<unsigned>(g.player.d2), static_cast<unsigned>(g.player.d3));
     line(4, g.player.ok, text);
     printf("gamecheck: %d of 5 getters recognised\n", recognised);
+    printf("%-24s name in file: %d time(s); %s\n", "GetPlayerVehicle", g.stringHits[11],
+           g.playerVehicle.ok ? "returns the pointer at the manager object's own offset (the local player's vehicle)" : "not decoded (optional)");
     // The optional ones (what kind of car it is): reported, never required.
     static const char* const extras[6] = {"GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass", "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate"};
     const bool extraOk[6] = {g.topGear.ok, g.maxSpeed.ok, g.estTopSpeed.ok, g.carClass.ok, g.elecRpm.ok, g.elecMax.ok};

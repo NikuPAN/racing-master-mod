@@ -103,6 +103,7 @@ void TestGameMemory() {
     me.revLimitRpm = 9000.0f;
     me.rawGear = 4;
     SetFakePlayerCar(me);
+    SetFakeManagerHoldsPlayer(false);   // the first checks are of the IsPlayer test; the game's own record of the player's vehicle comes after
     CarFinder finder;
     const bool discovered = finder.Discover();
     Check(discovered && finder.Discovered() && finder.HasRevLimitGetter(),
@@ -144,6 +145,32 @@ void TestGameMemory() {
     Check(finder.FindCar() && finder.IdentifiedPlayer() && finder.Sample(&sample) && Near(sample.rpm, 4000.0f, 1.0f),
           "car: the car the game's IsPlayer test points at is the one read, wherever it is in memory");
     SwapFakePlayerFlags();
+
+    // ---- other players on the track: the game's own record of the local player's vehicle ----
+    // The IsPlayer test names every car there (the owner's multiplayer run, 2026-11-29), and the rival revs higher: only the manager's
+    // GetPlayerVehicle tells which car is the local player's.
+    SetFakeAiLooksLikePlayer(true);
+    FakeCar rival;
+    rival.speedKph = 200.0f;
+    rival.rpm = 6500.0f;
+    rival.revLimitRpm = 9000.0f;
+    rival.rawGear = 5;
+    SetFakeAiCar(rival);
+    SetFakeManagerHoldsPlayer(true);
+    finder.Lose();
+    const bool viaManager = finder.FindCar() && finder.UsedManager() && finder.Candidates() == 1 && finder.IdentifiedPlayer();
+    Check(viaManager && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
+          "car: with a rival that also says it is the player's, and revs higher, the car the game's GetPlayerVehicle holds is the one read (through the actor's pointer)",
+          "via=%d rpm=%g", viaManager, static_cast<double>(sample.rpm));
+    SetFakeManagerHoldsPlayer(false);   // between races the manager holds nothing
+    Sleep(300);
+    Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the manager lets go of the vehicle the car is let go");
+    Check(!finder.FindCar() && !finder.HasCar(),
+          "car: once the manager has named the player's vehicle, an empty manager never falls back to the IsPlayer test (it would pick the rival)");
+    SetFakeManagerHoldsPlayer(true);
+    Check(finder.FindCar() && finder.UsedManager() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
+          "car: the manager holding the vehicle again is found again");
+    SetFakeAiLooksLikePlayer(false);
 
     // ---- from a sample to what the skins draw ----
     CarSample s;

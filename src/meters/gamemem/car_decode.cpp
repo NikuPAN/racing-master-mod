@@ -245,6 +245,19 @@ FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter) {
     return out;
 }
 
+PointerField DecodePointerGetter(const Reader& reader, uintptr_t getter) {
+    PointerField out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return out;
+    int32_t disp = 0;
+    if (!MovR64FromMem(&c, kRax, kRcx, &disp)) return out;
+    if (!c.Byte(0xC3)) return out;   // ret
+    out.ok = true;
+    out.disp = disp;
+    return out;
+}
+
 IntField DecodeIntGetter(const Reader& reader, uintptr_t getter) {
     IntField out;
     uint8_t buffer[kWindow];

@@ -17,12 +17,12 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 11;
+constexpr int kNameCount = 12;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
                                          "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
-                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate"};
+                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle"};
 enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
-       kElecRpm = 9, kElecMax = 10 };
+       kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -47,6 +47,7 @@ struct GetterScan {
     IntField topGear, carClass;
     FloatField maxSpeed, estTopSpeed;
     FloatField elecRpm, elecMax;
+    PointerField playerVehicle;
     uintptr_t thunks[kNameCount];
 };
 
@@ -88,6 +89,7 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kClass: scan->carClass = DecodeIntGetter(scan->reader, getter); ok = scan->carClass.ok; break;
         case kElecRpm: scan->elecRpm = DecodeFloatGetter(scan->reader, getter); ok = scan->elecRpm.ok; break;
         case kElecMax: scan->elecMax = DecodeFloatGetter(scan->reader, getter); ok = scan->elecMax.ok; break;
+        case kPlayerVehicle: scan->playerVehicle = DecodePointerGetter(scan->reader, getter); ok = scan->playerVehicle.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -203,6 +205,7 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->estTopSpeed = scan.estTopSpeed;
     out->elecRpm = scan.elecRpm;
     out->elecMax = scan.elecMax;
+    out->playerVehicle = scan.playerVehicle;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -228,10 +231,18 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     estTopSpeed_ = found.estTopSpeed;
     elecRpm_ = found.elecRpm;
     elecMax_ = found.elecMax;
+    playerVehicle_ = found.playerVehicle;
     // The motor's limit is read through the actor's pointer to the state (0xC0), not the car object's: the state is the same one
     // the other getters reach through the object's own pointer, so it is read the same way (field offsets are in the state).
+    // The actor's pointer is kept: the game's own "player vehicle" may be an actor, not a car object.
+    actorStateDisp_ = (elecMax_.ok && elecMax_.viaActor) ? elecMax_.coreDisp : 0;
     if (elecMax_.ok && elecMax_.viaActor && rpm_.ok) elecMax_.coreDisp = rpm_.coreDisp;
-    for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
+    if (playerVehicle_.ok) {
+        Log("meters: the game's memory: the game keeps the local player's vehicle at 0x%X of its manager object (GetPlayerVehicle)",
+            static_cast<unsigned>(playerVehicle_.disp));
+    } else {
+        Log("meters: the game's memory: GetPlayerVehicle was not recognised; the player's car is picked by the IsPlayer test");
+    }    for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
     Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s, "
         "electric motor speed %s, electric motor limit %s",
         topGear_.ok ? "decoded" : "not decoded", maxSpeed_.ok ? "decoded" : "not decoded",
@@ -332,7 +343,9 @@ bool CarFinder::Discover() {
     }
     if (!ue_.Find(writable, count)) return false;
     if (!FindGetters(image)) return false;
-    return FindCarClass();
+    if (!FindCarClass()) return false;
+    FindManagerClass();
+    return true;
 }
 
 bool CarFinder::CarState(uintptr_t car, uintptr_t* core) const {
@@ -364,11 +377,166 @@ bool CarVisit(void* context, uintptr_t object, uint32_t) {
 
 }  // namespace
 
+namespace {
+
+// The function objects named GetPlayerVehicle whose code pointer is the thunk that decoded: their outer is the manager's class.
+struct ManagerClassScan {
+    const UeReader* ue;
+    uintptr_t functionClass;
+    uintptr_t thunk;
+    uintptr_t outer;
+};
+
+bool ManagerClassVisit(void* context, uintptr_t object, uint32_t) {
+    ManagerClassScan* scan = static_cast<ManagerClassScan*>(context);
+    if (scan->ue->ClassOf(object) != scan->functionClass) return true;
+    char name[64];
+    if (!scan->ue->ObjectName(object, name, sizeof(name)) || std::strcmp(name, "GetPlayerVehicle") != 0) return true;
+    uint8_t body[0xF0];
+    if (!ReadMemory(object + 0x30, body, sizeof(body))) return true;
+    for (size_t i = 0; i + 8 <= sizeof(body); i += 8) {
+        uint64_t v;
+        std::memcpy(&v, body + i, 8);
+        if (v == scan->thunk) {
+            scan->outer = scan->ue->OuterOf(object);
+            return false;
+        }
+    }
+    return true;
+}
+
+struct ManagerScan {
+    const UeReader* ue;
+    uintptr_t managerClass;
+    uintptr_t found[8];
+    int count;
+};
+
+bool ManagerVisit(void* context, uintptr_t object, uint32_t) {
+    ManagerScan* scan = static_cast<ManagerScan*>(context);
+    if (scan->count >= 8) return false;
+    const uintptr_t cls = scan->ue->ClassOf(object);
+    if (cls == 0 || (cls != scan->managerClass && !scan->ue->IsSubclass(cls, scan->managerClass))) return true;
+    char name[64];
+    if (scan->ue->ObjectName(object, name, sizeof(name)) && std::strncmp(name, "Default__", 9) == 0) return true;   // the class's default object
+    scan->found[scan->count++] = object;
+    return true;
+}
+
+}  // namespace
+
+// The class whose native function GetPlayerVehicle was decoded (the game's own holder of the local player's vehicle).
+bool CarFinder::FindManagerClass() {
+    managerClass_ = 0;
+    if (!playerVehicle_.ok || thunks_[kPlayerVehicle] == 0) return false;
+    ManagerClassScan scan = {};
+    scan.ue = &ue_;
+    scan.functionClass = ue_.FindObject("Function", "Class");
+    scan.thunk = thunks_[kPlayerVehicle];
+    if (scan.functionClass == 0) return false;
+    ue_.ForEachObject(&ManagerClassVisit, &scan);
+    if (scan.outer == 0) {
+        Log("meters: the game's memory: no function object of GetPlayerVehicle points at the code found, so the IsPlayer test is used");
+        return false;
+    }
+    managerClass_ = scan.outer;
+    char name[96] = "?";
+    ue_.ObjectName(managerClass_, name, sizeof(name));
+    Log("meters: the game's memory: GetPlayerVehicle belongs to the class \"%s\"", name);
+    return true;
+}
+
+// The player's state pointer behind a vehicle object, by whichever way the object holds it: the car object's own pointer, or the
+// actor's. A way counts when what it leads to reads like a car (a plausible rpm, speed and rev limit).
+bool CarFinder::ResolveVehicle(uintptr_t vehicle, int* kind, uintptr_t* core) const {
+    const int32_t disps[2] = {rpm_.ok ? rpm_.coreDisp : speed_.coreDisp, actorStateDisp_};
+    for (int k = 0; k < 2; ++k) {
+        if (k == 1 && disps[1] == 0) break;
+        uint64_t pointer = 0;
+        if (!ReadMemory(vehicle + disps[k], &pointer, 8) || !LooksLikePointer(pointer)) continue;
+        bool plausible = false;
+        if (rpm_.ok && speed_.ok) {
+            float rawRpm = 0.0f, rawSpeed = 0.0f;
+            if (ReadMemory(static_cast<uintptr_t>(pointer) + rpm_.fieldDisp, &rawRpm, 4) &&
+                ReadMemory(static_cast<uintptr_t>(pointer) + speed_.fieldDisp, &rawSpeed, 4)) {
+                const float rpm = rawRpm * rpm_.scale, kph = rawSpeed * speed_.scale;
+                plausible = rpm > -100.0f && rpm < 40000.0f && kph > -1500.0f && kph < 1500.0f;
+            }
+            if (plausible && limit_.ok) {
+                float rawLimit = 0.0f;
+                const float limit = ReadMemory(static_cast<uintptr_t>(pointer) + limit_.fieldDisp, &rawLimit, 4) ? rawLimit * limit_.scale : 0.0f;
+                plausible = limit >= 500.0f && limit <= 40000.0f;
+            }
+        }
+        if (!plausible) continue;
+        *kind = k;
+        *core = static_cast<uintptr_t>(pointer);
+        return true;
+    }
+    return false;
+}
+
+// The vehicle the game itself says is the local player's: its manager object keeps it. 1 = taken, 0 = this route is not available
+// (no class, no manager object, nothing that reads like a car behind its pointer), 2 = the route works but holds no vehicle now.
+int CarFinder::FindPlayerVehicle() {
+    if (managerClass_ == 0 || !playerVehicle_.ok) return 0;
+    ManagerScan scan = {};
+    scan.ue = &ue_;
+    scan.managerClass = managerClass_;
+    ue_.ForEachObject(&ManagerVisit, &scan);
+    if (scan.count == 0) return 0;
+    bool anyEmpty = false;
+    for (int i = 0; i < scan.count; ++i) {
+        uint64_t vehicle = 0;
+        if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0 || !LooksLikePointer(vehicle)) {
+            anyEmpty = true;
+            continue;
+        }
+        int kind = 0;
+        uintptr_t core = 0;
+        if (!ResolveVehicle(static_cast<uintptr_t>(vehicle), &kind, &core)) continue;
+        car_ = static_cast<uintptr_t>(vehicle);
+        vehicleKind_ = kind;
+        managerObject_ = scan.found[i];
+        usedManager_ = true;
+        managerEverWorked_ = true;
+        candidates_ = 1;
+        identifiedPlayer_ = true;
+        char objectName[96] = "?", className[96] = "?";
+        ue_.ObjectName(car_, objectName, sizeof(objectName));
+        ue_.ObjectName(ue_.ClassOf(car_), className, sizeof(className));
+        Log("meters: the local player's vehicle is the one the game's own GetPlayerVehicle holds: \"%s\" of class \"%s\" (state reached %s)",
+            objectName, className, kind == 0 ? "through the object's own pointer" : "through the actor's pointer");
+        ReadClassText(core);
+        LogStateDump(core);
+        lastAliveCheckMs_ = NowMs();
+        badSamples_ = 0;
+        return 1;
+    }
+    return anyEmpty ? 2 : 0;
+}
+
+bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
+    const int32_t disp = (vehicleKind_ == 1) ? actorStateDisp_ : (rpm_.ok ? rpm_.coreDisp : speed_.coreDisp);
+    uint64_t pointer = 0;
+    if (!ReadMemory(vehicle + disp, &pointer, 8) || !LooksLikePointer(pointer)) return false;
+    *core = static_cast<uintptr_t>(pointer);
+    return true;
+}
+
 bool CarFinder::FindCar() {
     car_ = 0;
     candidates_ = 0;
     identifiedPlayer_ = false;
+    usedManager_ = false;
+    vehicleKind_ = 0;
     if (carClass_ == 0) return false;
+
+    // The game's own record of the local player's vehicle first (in a game with other players on the track the IsPlayer test
+    // below names every car). Once it has worked, the other way is never used again in this run: it could pick an opponent.
+    const int route = FindPlayerVehicle();
+    if (route == 1) return true;
+    if (route == 2 && managerEverWorked_) return false;
 
     struct Local {
         static bool IsCar(CarFinder* f, uintptr_t cls) { return f->IsCarClass(cls); }
@@ -508,80 +676,61 @@ bool CarFinder::Sample(CarSample* out) {
     const uint64_t now = NowMs();
     if (now - lastAliveCheckMs_ >= 250) {
         lastAliveCheckMs_ = now;
-        if (!ue_.StillAlive(car_) || !IsCarClass(ue_.ClassOf(car_))) {
+        if (usedManager_) {
+            // The game's manager says which vehicle is the local player's: when it holds another one (a new race) or none, look again.
+            uint64_t held = 0;
+            if (!ue_.StillAlive(managerObject_) || !ReadMemory(managerObject_ + playerVehicle_.disp, &held, 8) || held != car_) {
+                car_ = 0;
+                return false;
+            }
+        } else if (!ue_.StillAlive(car_) || !IsCarClass(ue_.ClassOf(car_))) {
             car_ = 0;
             return false;
         }
     }
     CarSample s;
     bool good = false;
-    uint64_t core = 0;
-    if (rpm_.ok && ReadMemory(car_ + rpm_.coreDisp, &core, 8) && LooksLikePointer(core)) {
+    uintptr_t core = 0;
+    if (!StateOf(car_, &core)) {
+        if (++badSamples_ >= 60) car_ = 0;
+        return false;
+    }
+    auto readFloat = [&](const FloatField& f, float* value) {
         float raw = 0.0f;
-        if (ReadMemory(static_cast<uintptr_t>(core) + rpm_.fieldDisp, &raw, 4)) {
-            const float rpm = raw * rpm_.scale;
-            if (rpm > -100.0f && rpm < 40000.0f) {
-                s.hasRpm = true;
-                s.rpm = rpm < 0.0f ? 0.0f : rpm;
-                good = true;
-            }
-        }
-    }
-    if (limit_.ok && ReadMemory(car_ + limit_.coreDisp, &core, 8) && LooksLikePointer(core)) {
-        float raw = 0.0f;
-        if (ReadMemory(static_cast<uintptr_t>(core) + limit_.fieldDisp, &raw, 4)) {
-            const float limit = raw * limit_.scale;
-            if (limit >= 500.0f && limit <= 40000.0f) {
-                s.hasRevLimit = true;
-                s.revLimitRpm = limit;
-            }
-        }
-    }
-    if (speed_.ok && ReadMemory(car_ + speed_.coreDisp, &core, 8) && LooksLikePointer(core)) {
-        float raw = 0.0f;
-        if (ReadMemory(static_cast<uintptr_t>(core) + speed_.fieldDisp, &raw, 4)) {
-            const float kph = raw * speed_.scale;
-            if (kph > -1500.0f && kph < 1500.0f) {
-                s.hasSpeed = true;
-                s.speedKph = kph;
-                good = true;
-            }
-        }
-    }
-    if (gear_.ok && ReadMemory(car_ + gear_.coreDisp, &core, 8) && LooksLikePointer(core)) {
-        int32_t raw = 0;
-        if (ReadMemory(static_cast<uintptr_t>(core) + gear_.fieldDisp, &raw, 4)) {
-            s.hasGear = true;
-            s.rawGear = raw;
-        }
-    }
-    int32_t kind = 0;
-    if (topGear_.ok && ReadMemory(car_ + topGear_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + topGear_.fieldDisp, &kind, 4)) {
-        s.topGear = kind;
-    }
-    if (carClass_Field_.ok && ReadMemory(car_ + carClass_Field_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + carClass_Field_.fieldDisp, &kind, 4)) {
-        s.carClassValue = kind;
-    }
+        if (!f.ok || !ReadMemory(core + f.fieldDisp, &raw, 4)) return false;
+        *value = raw * f.scale;
+        return true;
+    };
+    auto readInt = [&](const IntField& f, int32_t* value) {
+        return f.ok && ReadMemory(core + f.fieldDisp, value, 4);
+    };
     float number = 0.0f;
-    if (maxSpeed_.ok && ReadMemory(car_ + maxSpeed_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + maxSpeed_.fieldDisp, &number, 4)) {
-        s.maxSpeed = number * maxSpeed_.scale;
+    if (readFloat(rpm_, &number) && number > -100.0f && number < 40000.0f) {
+        s.hasRpm = true;
+        s.rpm = number < 0.0f ? 0.0f : number;
+        good = true;
     }
-    if (estTopSpeed_.ok && ReadMemory(car_ + estTopSpeed_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + estTopSpeed_.fieldDisp, &number, 4)) {
-        s.estTopSpeed = number * estTopSpeed_.scale;
+    if (readFloat(limit_, &number) && number >= 500.0f && number <= 40000.0f) {
+        s.hasRevLimit = true;
+        s.revLimitRpm = number;
     }
+    if (readFloat(speed_, &number) && number > -1500.0f && number < 1500.0f) {
+        s.hasSpeed = true;
+        s.speedKph = number;
+        good = true;
+    }
+    int32_t whole = 0;
+    if (readInt(gear_, &whole)) {
+        s.hasGear = true;
+        s.rawGear = whole;
+    }
+    if (readInt(topGear_, &whole)) s.topGear = whole;
+    if (readInt(carClass_Field_, &whole)) s.carClassValue = whole;
+    if (readFloat(maxSpeed_, &number)) s.maxSpeed = number;
+    if (readFloat(estTopSpeed_, &number)) s.estTopSpeed = number;
     // An electric car's motor has its own speed and limit; some cars leave the engine's at 0 (the owner's run, 2026-11-29).
-    if (elecRpm_.ok && ReadMemory(car_ + elecRpm_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + elecRpm_.fieldDisp, &number, 4)) {
-        s.elecRpm = number * elecRpm_.scale;
-    }
-    if (elecMax_.ok && ReadMemory(car_ + elecMax_.coreDisp, &core, 8) && LooksLikePointer(core) &&
-        ReadMemory(static_cast<uintptr_t>(core) + elecMax_.fieldDisp, &number, 4)) {
-        s.elecMax = number * elecMax_.scale;
-    }
+    if (readFloat(elecRpm_, &number)) s.elecRpm = number;
+    if (readFloat(elecMax_, &number)) s.elecMax = number;
     if (!good) {
         if (++badSamples_ >= 60) car_ = 0;   // half a second of nothing readable: look for the car again
         return false;
