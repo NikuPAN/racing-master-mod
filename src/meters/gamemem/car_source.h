@@ -36,6 +36,11 @@ struct CarSample {
     float rpm = 0.0f;
     float revLimitRpm = 0.0f;
     int32_t rawGear = 0;   // the game's own gear number for the car's state; see ToGear
+    // What kind of car it is, from the optional getters (-1 = not read). topGear is the number of forward gears.
+    int32_t topGear = -1;
+    int32_t carClassValue = -1;
+    float maxSpeed = -1.0f;
+    float estTopSpeed = -1.0f;
 };
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
@@ -56,8 +61,10 @@ struct Getters {
     FloatField rpm, limit, speed;   // GetEngineRPM, GetEngineRevLimitRate, GetSpeedKPH
     IntField gear;                  // GetCurrentGear
     PlayerChain player;             // IsPlayer
-    uintptr_t thunks[5] = {};       // the exec thunk that decoded, by name (0 = none)
-    int stringHits[5] = {};         // how many times the function's name is in the image
+    IntField topGear, carClass;     // GetTopGear, GetCarClass (what kind of car; optional)
+    FloatField maxSpeed, estTopSpeed;   // GetMaxSpeed, GetEstimatedTopSpeed (optional)
+    uintptr_t thunks[9] = {};       // the exec thunk that decoded, by name (0 = none)
+    int stringHits[9] = {};         // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -96,7 +103,9 @@ private:
     FloatField rpm_, limit_, speed_;
     IntField gear_;
     PlayerChain player_;
-    uintptr_t thunks_[5] = {};      // the exec thunks that decoded, by name (kNames order)
+    IntField topGear_, carClass_Field_;
+    FloatField maxSpeed_, estTopSpeed_;
+    uintptr_t thunks_[9] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;

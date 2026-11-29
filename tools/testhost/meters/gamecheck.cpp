@@ -157,5 +157,22 @@ int main(int argc, char** argv) {
              static_cast<unsigned>(g.player.d1), static_cast<unsigned>(g.player.d2), static_cast<unsigned>(g.player.d3));
     line(4, g.player.ok, text);
     printf("gamecheck: %d of 5 getters recognised\n", recognised);
+    // The optional ones (what kind of car it is): reported, never required.
+    static const char* const extras[4] = {"GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass"};
+    const bool extraOk[4] = {g.topGear.ok, g.maxSpeed.ok, g.estTopSpeed.ok, g.carClass.ok};
+    const int extraHits[4] = {g.stringHits[5], g.stringHits[6], g.stringHits[7], g.stringHits[8]};
+    for (int i = 0; i < 4; ++i) {
+        const meters::gamemem::FloatField* f = i == 1 ? &g.maxSpeed : (i == 2 ? &g.estTopSpeed : nullptr);
+        const meters::gamemem::IntField* n = i == 0 ? &g.topGear : (i == 3 ? &g.carClass : nullptr);
+        if (extraOk[i] && f) {
+            printf("%-24s name in file: %d time(s); float at +0x%X of the state (state pointer at +0x%X), x%.6f\n", extras[i], extraHits[i],
+                   static_cast<unsigned>(f->fieldDisp), static_cast<unsigned>(f->coreDisp), static_cast<double>(f->scale));
+        } else if (extraOk[i] && n) {
+            printf("%-24s name in file: %d time(s); int at +0x%X of the state (state pointer at +0x%X)\n", extras[i], extraHits[i],
+                   static_cast<unsigned>(n->fieldDisp), static_cast<unsigned>(n->coreDisp));
+        } else {
+            printf("%-24s name in file: %d time(s); not decoded (optional)\n", extras[i], extraHits[i]);
+        }
+    }
     return recognised == 5 ? 0 : 1;
 }

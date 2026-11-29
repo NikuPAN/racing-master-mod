@@ -13,9 +13,13 @@ namespace gamemem {
 namespace {
 
 // The native functions whose bodies say where the car's numbers live. Order matters: it indexes thunks_.
-constexpr int kNameCount = 5;
-const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer"};
-enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4 };
+// The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
+// class) and are used when the game's code for them has the shape the decoder knows.
+constexpr int kCoreNames = 5;
+constexpr int kNameCount = 9;
+const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
+                                         "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass"};
+enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -37,6 +41,8 @@ struct GetterScan {
     FloatField rpm, limit, speed;
     IntField gear;
     PlayerChain player;
+    IntField topGear, carClass;
+    FloatField maxSpeed, estTopSpeed;
     uintptr_t thunks[kNameCount];
 };
 
@@ -72,6 +78,10 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kSpeed: scan->speed = DecodeFloatGetter(scan->reader, getter); ok = scan->speed.ok; break;
         case kGear: scan->gear = DecodeIntGetter(scan->reader, getter); ok = scan->gear.ok; break;
         case kPlayer: scan->player = DecodePlayerGetter(scan->reader, getter); ok = scan->player.ok; break;
+        case kTopGear: scan->topGear = DecodeIntGetter(scan->reader, getter); ok = scan->topGear.ok; break;
+        case kMaxSpeed: scan->maxSpeed = DecodeFloatGetter(scan->reader, getter); ok = scan->maxSpeed.ok; break;
+        case kEstTopSpeed: scan->estTopSpeed = DecodeFloatGetter(scan->reader, getter); ok = scan->estTopSpeed.ok; break;
+        case kClass: scan->carClass = DecodeIntGetter(scan->reader, getter); ok = scan->carClass.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -116,7 +126,7 @@ bool FunctionVisit(void* context, uintptr_t object, uint32_t) {
     if (scan->ue->ClassOf(object) != scan->functionClass) return true;
     char name[64];
     if (!scan->ue->ObjectName(object, name, sizeof(name))) return true;
-    for (int n = 0; n < kNameCount; ++n) {
+    for (int n = 0; n < kCoreNames; ++n) {
         if (std::strcmp(name, kNames[n]) != 0) continue;
         if (scan->hitCount >= 96) return false;
         FunctionHit& hit = scan->hits[scan->hitCount++];
@@ -181,6 +191,10 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->speed = scan.speed;
     out->gear = scan.gear;
     out->player = scan.player;
+    out->topGear = scan.topGear;
+    out->carClass = scan.carClass;
+    out->maxSpeed = scan.maxSpeed;
+    out->estTopSpeed = scan.estTopSpeed;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -190,7 +204,7 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
 bool CarFinder::FindGetters(const ImageInfo& image) {
     Getters found;
     ScanGetters(image, &found);
-    for (int n = 0; n < kNameCount; ++n) {
+    for (int n = 0; n < kCoreNames; ++n) {
         if (found.stringHits[n] == 0) {
             Log("meters: the game's memory: the game's function \"%s\" is not in this build's executable", kNames[n]);
         }
@@ -200,7 +214,14 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     speed_ = found.speed;
     gear_ = found.gear;
     player_ = found.player;
+    topGear_ = found.topGear;
+    carClass_Field_ = found.carClass;
+    maxSpeed_ = found.maxSpeed;
+    estTopSpeed_ = found.estTopSpeed;
     for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
+    Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s",
+        topGear_.ok ? "decoded" : "not decoded", maxSpeed_.ok ? "decoded" : "not decoded",
+        estTopSpeed_.ok ? "decoded" : "not decoded", carClass_Field_.ok ? "decoded" : "not decoded");
 
     if (rpm_.ok) {
         Log("meters: the game's memory: engine speed is at 0x%X in the car's state (pointer at 0x%X in the car object), times %.4f for rpm",
@@ -449,6 +470,24 @@ bool CarFinder::Sample(CarSample* out) {
             s.rawGear = raw;
         }
     }
+    int32_t kind = 0;
+    if (topGear_.ok && ReadMemory(car_ + topGear_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + topGear_.fieldDisp, &kind, 4)) {
+        s.topGear = kind;
+    }
+    if (carClass_Field_.ok && ReadMemory(car_ + carClass_Field_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + carClass_Field_.fieldDisp, &kind, 4)) {
+        s.carClassValue = kind;
+    }
+    float number = 0.0f;
+    if (maxSpeed_.ok && ReadMemory(car_ + maxSpeed_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + maxSpeed_.fieldDisp, &number, 4)) {
+        s.maxSpeed = number * maxSpeed_.scale;
+    }
+    if (estTopSpeed_.ok && ReadMemory(car_ + estTopSpeed_.coreDisp, &core, 8) && LooksLikePointer(core) &&
+        ReadMemory(static_cast<uintptr_t>(core) + estTopSpeed_.fieldDisp, &number, 4)) {
+        s.estTopSpeed = number * estTopSpeed_.scale;
+    }
     if (!good) {
         if (++badSamples_ >= 60) car_ = 0;   // half a second of nothing readable: look for the car again
         return false;
@@ -478,8 +517,19 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
     }
     int32_t gear = 0;
     if (sample.hasGear && ToGear(sample.rawGear, &gear)) {
+        // A car with a single forward gear (an electric car) shows D, as the game's own display does.
+        if (gear >= 1 && sample.topGear == 1) gear = kGearDrive;
         r.gear = gear;
         r.valid |= kHasGear;
+    }
+    // The car's top speed, when the game's own number is a plausible one in km/h.
+    const float candidates[2] = {sample.maxSpeed, sample.estTopSpeed};
+    for (float v : candidates) {
+        if (v >= 120.0f && v <= 700.0f) {
+            r.topSpeedKph = v;
+            r.valid |= kHasTopSpeed;
+            break;
+        }
     }
     return r;
 }
@@ -504,6 +554,8 @@ DWORD WINAPI CarThread(void*) {
     bool loggedWaiting = false;
     bool loggedFirst = false;
     bool loggedIdle = false;
+    int32_t lastRawGear = -99;
+    int gearLines = 0;
     uint64_t lastLoss = 0;
     for (;;) {
         const uint64_t now = NowMs();
@@ -550,6 +602,16 @@ DWORD WINAPI CarThread(void*) {
                 continue;
             }
             loggedIdle = false;
+            // For learning what each kind of car reports (a car with one gear, a variable gearbox): the first changes of
+            // the game's own gear number, with the car's forward gear count.
+            if (sample.hasGear && sample.rawGear != lastRawGear) {
+                lastRawGear = sample.rawGear;
+                if (gearLines < 40) {
+                    ++gearLines;
+                    Log("meters: gear is now %d in the game's numbers (forward gears of this car: %d, class %d)", static_cast<int>(sample.rawGear),
+                        static_cast<int>(sample.topGear), static_cast<int>(sample.carClassValue));
+                }
+            }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
             if (!loggedFirst) {
@@ -557,6 +619,9 @@ DWORD WINAPI CarThread(void*) {
                 Log("meters: first reading from the game: %.0f km/h, %.0f rpm, rev limit %.0f rpm%s, gear %d (the game's own number)",
                     static_cast<double>(sample.speedKph), static_cast<double>(sample.rpm), static_cast<double>(sample.revLimitRpm),
                     sample.hasRevLimit ? "" : " (not read)", static_cast<int>(sample.rawGear));
+                Log("meters: this car: forward gears %d, class %d, GetMaxSpeed %.1f, GetEstimatedTopSpeed %.1f (-1 = not read)",
+                    static_cast<int>(sample.topGear), static_cast<int>(sample.carClassValue), static_cast<double>(sample.maxSpeed),
+                    static_cast<double>(sample.estTopSpeed));
             }
         } else if (!finder->HasCar()) {
             if (now - lastLoss > 5000) {
