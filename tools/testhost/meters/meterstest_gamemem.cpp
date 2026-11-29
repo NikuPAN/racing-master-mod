@@ -104,6 +104,7 @@ void TestGameMemory() {
     me.rawGear = 4;
     SetFakePlayerCar(me);
     SetFakeManagerHoldsPlayer(false);   // the first checks are of the IsPlayer test; the game's own record of the player's vehicle comes after
+    SetFakeControllerHoldsPlayer(false);
     CarFinder finder;
     const bool discovered = finder.Discover();
     Check(discovered && finder.Discovered() && finder.HasRevLimitGetter(),
@@ -150,6 +151,7 @@ void TestGameMemory() {
     // The IsPlayer test names every car there (the owner's multiplayer run, 2026-11-29), and the rival revs higher: only the manager's
     // GetPlayerVehicle tells which car is the local player's.
     SetFakeAiLooksLikePlayer(true);
+    SetFakeControllerHoldsPlayer(false);   // the controller route has priority: the manager's own is checked with it off
     FakeCar rival;
     rival.speedKph = 200.0f;
     rival.rpm = 6500.0f;
@@ -176,6 +178,23 @@ void TestGameMemory() {
     SetFakeManagerHoldsPlayer(true);
     Check(finder.FindCar() && finder.UsedManager() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
           "car: the manager holding the vehicle again is found again");
+
+    // The standard Unreal way: the local PlayerController holds the pawn it drives, and the car's vehicle component points at that pawn.
+    // It has priority over the manager (the manager's own class turned out to be a race-progress object in the real game).
+    SetFakeManagerHoldsPlayer(false);
+    SetFakeControllerHoldsPlayer(true);
+    finder.Lose();
+    const bool viaController = finder.FindCar() && finder.UsedController() && finder.Candidates() == 1;
+    Check(viaController && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
+          "car: the car whose pawn the local PlayerController holds is the one read, with a rival that also says it is the player's and revs higher",
+          "via=%d rpm=%g", viaController, static_cast<double>(sample.rpm));
+    SetFakeControllerHoldsPlayer(false);   // between races the controller holds no pawn
+    Sleep(300);
+    Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the controller lets go of the pawn the car is let go");
+    Check(!finder.FindCar() && !finder.HasCar(), "car: with an empty controller there is no fallback to the IsPlayer test (it would pick the rival)");
+    SetFakeControllerHoldsPlayer(true);
+    Check(finder.FindCar() && finder.UsedController() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
+          "car: the controller holding the pawn again is found again");
     SetFakeAiLooksLikePlayer(false);
 
     // ---- from a sample to what the skins draw ----

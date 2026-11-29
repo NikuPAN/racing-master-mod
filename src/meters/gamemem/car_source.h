@@ -98,7 +98,10 @@ public:
     int Candidates() const { return candidates_; }
     bool IdentifiedPlayer() const { return identifiedPlayer_; }
     bool UsedManager() const { return usedManager_; }   // the car is the one the game's GetPlayerVehicle holds
+    bool UsedController() const { return usedController_; }   // the car is the one the local PlayerController's pawn owns
     uintptr_t Car() const { return car_; }
+    // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
+    void LogRacers();
     bool HasRevLimitGetter() const { return limit_.ok; }
 
 private:
@@ -108,6 +111,9 @@ private:
     bool FindCarClass();
     bool FindManagerClass();
     void FindFinishObject(uintptr_t core);
+    void FindFinishClass();
+    int FindControllerVehicle();
+    bool PlausibleState(uintptr_t core) const;
     bool RaceFinished(bool* finished) const;
     int FindPlayerVehicle();
     bool ResolveVehicle(uintptr_t vehicle, int* kind, uintptr_t* core) const;
@@ -131,7 +137,11 @@ private:
     uintptr_t managerObject_ = 0;       // the manager object the vehicle came from
     int vehicleKind_ = 0;               // 0: the object reaches the state through the car object's pointer, 1: through the actor's
     bool usedManager_ = false;          // the car now read is the one the manager holds
-    bool managerEverWorked_ = false;    // once true, an empty manager never falls back to the IsPlayer test
+    bool usedController_ = false;       // the car now read belongs to the pawn the local PlayerController holds
+    uintptr_t controllerObject_ = 0;    // that controller, the offset in it where the pawn is held, and the pawn
+    int32_t controllerPawnOffset_ = 0;
+    uintptr_t pawn_ = 0;
+    bool routeEverWorked_ = false;      // once true, an empty route never falls back to the IsPlayer test (it names every car)
     uintptr_t thunks_[13] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;

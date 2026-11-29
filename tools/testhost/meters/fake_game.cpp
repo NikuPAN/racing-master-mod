@@ -11,7 +11,7 @@ namespace {
 // ---- what the stand-in's layout is (documented shapes of UE 4.26; the field offsets are made up) -------------------
 
 constexpr int kObjectCount = 6000;       // the scanner wants thousands of objects, as the real table has
-constexpr size_t kObjectSize = 0x100;
+constexpr size_t kObjectSize = 0x800;   // like the real objects, big enough that a scan of an object stays inside it
 constexpr size_t kItemSize = 24;
 constexpr size_t kChunkItems = 65536;
 
@@ -91,6 +91,11 @@ uint8_t* g_managerObject = nullptr;
 uint8_t* g_vehicleObject = nullptr;
 uint32_t g_vehicleIndex = 0;
 bool g_managerHolds = true;
+uint8_t* g_controllerObject = nullptr;
+uint8_t* g_pawnObject = nullptr;
+bool g_controllerHolds = true;
+constexpr uint32_t kControllerPawnField = 0x60;   // where the controller keeps the pawn it drives
+constexpr uint32_t kOwnerField = 0x98;            // where the vehicle component keeps the pawn it belongs to
 
 // ---- helpers --------------------------------------------------------------------------------------------------------
 
@@ -335,11 +340,26 @@ void BuildFakeGame() {
     g_playerIndex = g_next - 1;
     MakeCarInstance(1, g_playerObject, true);
 
+    // Engine classes by their own names: Pawn and PlayerController, with a derived class each, a pawn and the local controller.
+    uint8_t* enginePackage = NewObject("/Script/Engine", package, nullptr);
+    uint8_t* pawnClass = NewObject("Pawn", klass, enginePackage);
+    SetSuper(pawnClass, object);
+    uint8_t* controllerClass = NewObject("PlayerController", klass, enginePackage);
+    SetSuper(controllerClass, object);
+    uint8_t* fakePawnClass = NewObject("FakePawn_C", klass, fakePackage);
+    SetSuper(fakePawnClass, pawnClass);
+    uint8_t* fakeControllerClass = NewObject("FakePC_C", klass, fakePackage);
+    SetSuper(fakeControllerClass, controllerClass);
+    g_pawnObject = NewObject("FakePawn_0", fakePawnClass, fakePackage);
+    g_controllerObject = NewObject("FakePC_0", fakeControllerClass, fakePackage);
+    Put64(g_controllerObject + kControllerPawnField, reinterpret_cast<uint64_t>(g_pawnObject));
+
     NewObject("Default__FakeRaceManager", managerClass, fakePackage);
     g_managerObject = NewObject("FakeRaceManager_0", managerClass, fakePackage);
     g_vehicleObject = NewObject("FakeVehicle", vehicleClass, fakePackage);
     g_vehicleIndex = g_next - 1;
     Put64(g_vehicleObject + kActorCoreDisp, reinterpret_cast<uint64_t>(g_core[1]));
+    Put64(g_vehicleObject + kOwnerField, reinterpret_cast<uint64_t>(g_pawnObject));
     Put64(g_managerObject + kManagerField, reinterpret_cast<uint64_t>(g_vehicleObject));
 
     // Thousands of other objects, as in any game.
@@ -371,12 +391,19 @@ void RemoveFakePlayerCar() {
     Put64(g_chunk + static_cast<size_t>(g_playerIndex) * kItemSize, 0);
     Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, 0);
     Put64(g_managerObject + kManagerField, 0);
+    Put64(g_controllerObject + kControllerPawnField, 0);
 }
 
 void RestoreFakePlayerCar() {
     Put64(g_chunk + static_cast<size_t>(g_playerIndex) * kItemSize, reinterpret_cast<uint64_t>(g_playerObject));
     Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, reinterpret_cast<uint64_t>(g_vehicleObject));
     Put64(g_managerObject + kManagerField, g_managerHolds ? reinterpret_cast<uint64_t>(g_vehicleObject) : 0);
+    Put64(g_controllerObject + kControllerPawnField, g_controllerHolds ? reinterpret_cast<uint64_t>(g_pawnObject) : 0);
+}
+
+void SetFakeControllerHoldsPlayer(bool holds) {
+    g_controllerHolds = holds;
+    Put64(g_controllerObject + kControllerPawnField, holds ? reinterpret_cast<uint64_t>(g_pawnObject) : 0);
 }
 
 void SetFakeRaceFinished(bool finished) {

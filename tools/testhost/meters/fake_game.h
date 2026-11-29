@@ -37,6 +37,9 @@ void RestoreFakePlayerCar();
 // object, which reaches the player's car state through an actor-style pointer. The manager can be emptied (the next race has not
 // started) and filled again.
 void SetFakeManagerHoldsPlayer(bool holds);
+// The standard Unreal way to the local car: a PlayerController object holds the pawn it drives, and the vehicle component's first
+// bytes hold a pointer to that pawn. The controller can let go of the pawn (between races) and take it again.
+void SetFakeControllerHoldsPlayer(bool holds);
 // The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
 void SetFakeRaceFinished(bool finished);
 // In a game with other players on the track the IsPlayer test names every car: make the AI car say it is the player's too.
