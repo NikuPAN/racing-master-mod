@@ -301,17 +301,33 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     if (!(to > from)) {
         return;
     }
+    // Degrees clockwise from up, as the dial's; ImGui's arcs start from the right and grow clockwise on a screen
+    // whose y points down, so up is -90 degrees. angleRaw goes on past the scale's ends (for a picture's sector).
+    auto angleRaw = [&](float value) {
+        const float t = (value - e.minValue) / (e.maxValue - e.minValue);
+        return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
+    };
     auto angleOf = [&](float value) {
         const float t = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
-        // Degrees clockwise from up, as the dial's; ImGui's arcs start from the right and grow clockwise on a screen
-        // whose y points down, so up is -90 degrees.
         return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
     };
     const float a0 = angleOf(from), a1 = angleOf(to);
-    const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
-    list->PathArcTo(At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), 48);
-    list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
+    if (e.zoneArc) {
+        const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
+        list->PathArcTo(At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), 48);
+        list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
+    }
     if (e.pictureIndex >= 0) {
+        // The picture's sector starts half a step before the first mark at or above the zone's start, so no number is cut in two.
+        float pictureFrom = from;
+        if (e.zoneSnap > 0.0f) {
+            pictureFrom = std::max(std::ceil(from / e.zoneSnap - 0.001f) * e.zoneSnap - e.zoneSnap * 0.5f, e.minValue);
+        }
+        const float p0 = angleOf(pictureFrom);
+        // And half a step past the zone's end (past the scale's own end for a zone that runs to it): the last number sits on the
+        // scale's end angle, and would be cut in two there.
+        const float pictureTo = e.zoneSnap > 0.0f ? to + e.zoneSnap * 0.5f : to;
+        const float p1 = angleRaw(pictureTo);
         // The picture (numbers and ticks in the zone's colour) shows only inside the zone's sector: a fan of triangles from the dial's
         // centre, textured with the picture placed where the face is. The fan is longer than the picture; outside it the texture is clear.
         const Picture& art = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
@@ -319,7 +335,7 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
         const float width = art.width * p.scale, height = art.height * p.scale;
         const ImVec2 centre = At(p, e.centreX, e.centreY);
         const float reach = std::sqrt(width * width + height * height);
-        const float lo = std::min(a0, a1), hi = std::max(a0, a1);
+        const float lo = std::min(p0, p1), hi = std::max(p0, p1);
         int segments = static_cast<int>(std::ceil((hi - lo) / (kPi / 36.0f)));
         if (segments < 1) segments = 1;
         const ImU32 white = IM_COL32(255, 255, 255, 255);

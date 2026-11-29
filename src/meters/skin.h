@@ -104,6 +104,12 @@ struct SkinElement {
     // of the dial's scale (the owner, 2026-11-29: a 7300 rpm limit on a 0-9000 dial gives 7000 to 9000). 0 = not given.
     float zoneStep = 0.0f;
     uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
+    // `zone_snap=1000`: the picture's sector starts half a step before the first multiple of that many rpm at or above the zone's
+    // start (7000 on a 9000 dial with a step of 1000 gives 6500), so a number or tick at the start lies wholly inside the sector,
+    // never cut in two, and the one before it wholly outside. 0 = the sector starts exactly where the zone does.
+    float zoneSnap = 0.0f;
+    // `zone_arc=0`: draw only the picture, not the coloured arc (a second zone element for the numbers, with a step of its own).
+    bool zoneArc = true;
     // A zone may also name a `picture` (with `at`, the same place and size as the dial's face): it is drawn only inside the zone's
     // sector, so a picture of the face's numbers and ticks in the zone's colour turns the ones beyond the zone's start red
     // (the owner, 2026-11-29). The picture is drawn after the zone's arc.

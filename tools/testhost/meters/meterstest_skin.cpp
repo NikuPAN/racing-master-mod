@@ -394,6 +394,13 @@ void TestSkinParse() {
         const Parsed layer = Parse(zone + "picture=red.png\nat=0,5\n");
         Check(layer.ok && layer.def.elements[0].picture == "red.png" && layer.def.elements[0].hasAt && layer.def.elements[0].y == 5.0f,
               "skin parse: a zone may carry a picture with a place (the numbers and ticks drawn inside its sector)", "%s", Dump(layer).c_str());
+        const Parsed snapped = Parse(zone + "picture=red.png\nat=0,5\nzone_snap=1000\nzone_arc=0\n");
+        Check(snapped.ok && snapped.def.elements[0].zoneSnap == 1000.0f && !snapped.def.elements[0].zoneArc,
+              "skin parse: zone_snap sets the step of the picture's sector and zone_arc=0 leaves the arc out", "%s", Dump(snapped).c_str());
+        const Parsed nothing = Parse(zone + "zone_arc=0\n");
+        Check(!nothing.ok && Says(nothing, "zone_arc=0 and no picture"), "skin parse: a zone with no arc and no picture is refused");
+        const Parsed badSnap = Parse(zone + "picture=red.png\nat=0,5\nzone_snap=0.2\n");
+        Check(!badSnap.ok && Says(badSnap, "zone_snap=0.2"), "skin parse: a snap step below 1 rpm is refused with an example");
         const Parsed noPlace = Parse(zone + "picture=red.png\n");
         Check(!noPlace.ok && Says(noPlace, "a place for its picture"), "skin parse: a zone's picture needs a place");
         const Parsed sameAngle = Parse(zone + "max_angle=-135\n");

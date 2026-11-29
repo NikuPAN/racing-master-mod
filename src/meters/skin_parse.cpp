@@ -242,7 +242,7 @@ const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
-                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "picture", "at"};
+                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -418,6 +418,11 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             TakeNumber(k, &e.zoneFrom, "8000", sink);
         } else if (k.key == "zone_step") {
             TakeNumber(k, &e.zoneStep, "500", sink);
+        } else if (k.key == "zone_snap") {
+            TakeNumber(k, &e.zoneSnap, "1000", sink);
+        } else if (k.key == "zone_arc") {
+            if (k.value == "0" || k.value == "1") e.zoneArc = k.value == "1";
+            else sink->Fatal(k.line, "\"zone_arc=%s\" is not 0 or 1. Write zone_arc=0 to draw only the zone's picture.", Shown(k.value).c_str());
         } else if (k.key == "zone_width") {
             TakeNumber(k, &e.zoneWidth, "1000", sink);
         } else if (k.key == "colour" || k.key == "color") {
@@ -566,6 +571,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                  "and max_angle=135");
             need(maxValueSeen, "the rpm at the end of the dial's scale, for example max_value=9000");
             if (!e.picture.empty()) need(e.hasAt, "a place for its picture, for example at=0,5 (the same as the face it sits over)");
+            if (!e.zoneArc && e.picture.empty()) {
+                sink->Fatal(line, "[element.%s] has zone_arc=0 and no picture, so it would draw nothing. Give it a picture or remove zone_arc=0.", id8);
+            }
+            if (e.zoneSnap != 0.0f && (!(e.zoneSnap >= 1.0f) || e.zoneSnap > 10000.0f)) {
+                sink->Fatal(line, "[element.%s] has zone_snap=%g. It is the step in rpm between the numbers or ticks of the picture, from 1 to "
+                            "10000, for example zone_snap=1000.", id8, e.zoneSnap);
+            }
             if (radiusSeen && thicknessSeen && (!(e.radius > 0.0f) || !(e.thickness > 0.0f) || e.thickness > e.radius * 2.0f)) {
                 sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
                             "thicker than twice its radius.", id8, e.radius, e.thickness);

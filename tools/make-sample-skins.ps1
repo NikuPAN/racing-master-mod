@@ -35,7 +35,7 @@ function Color([int]$R, [int]$G, [int]$B, [int]$A = 255) { [System.Drawing.Color
 
 # A dial face: a dark disc with a rim, ticks and, when $Numbers is given, a number at each long tick.
 # Angles are degrees clockwise from straight up, the same as skin.ini's min_angle and max_angle.
-function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom, [string]$Caption = '', [bool]$RedLayer = $false) {
+function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAngle, [int]$Ticks, [int]$LongEvery, $Numbers, [double]$RedFrom, [string]$Caption = '', [string]$RedLayer = '') {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $mid = $Size / 2.0
@@ -65,9 +65,9 @@ function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAng
         $colour = if ($red -or $RedLayer) { Color 235 70 60 } else { Color 210 214 224 }
         $pen = New-Object System.Drawing.Pen($colour, $(if ($long) { [single]($Size * 0.0085 + $extra) } else { [single]($Size * 0.005 + $extra) }))
         $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
-        $g.DrawLine($pen, [single]($mid + $dx * $r0), [single]($mid + $dy * $r0), [single]($mid + $dx * $r1), [single]($mid + $dy * $r1))
+        if ($RedLayer -ne 'numbers') { $g.DrawLine($pen, [single]($mid + $dx * $r0), [single]($mid + $dy * $r0), [single]($mid + $dx * $r1), [single]($mid + $dy * $r1)) }
         $pen.Dispose()
-        if ($long -and $Numbers -and $Numbers.Count -gt ($i / $LongEvery)) {
+        if ($long -and $Numbers -and $Numbers.Count -gt ($i / $LongEvery) -and $RedLayer -ne 'ticks') {
             $rn = $r0 - $Size * 0.022 - (Get-LabelReach $g ([string]$Numbers[[int]($i / $LongEvery)]) $font $dx $dy)
             $brush = New-Object System.Drawing.SolidBrush($(if ($red -or $RedLayer) { Color 235 70 60 } else { Color 235 238 245 }))
             $g.DrawString([string]$Numbers[[int]($i / $LongEvery)], $font, $brush, [single]($mid + $dx * $rn), [single]($mid + $dy * $rn), $format)
@@ -153,7 +153,7 @@ function Get-LabelReach($Graphics, [string]$Text, $Font, [double]$dx, [double]$d
     return [Math]::Abs($dx) * $halfW + [Math]::Abs($dy) * $halfH
 }
 
-function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [bool]$RedLayer = $false) {
+function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [string]$RedLayer = '') {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $r = $Size / 2.0
@@ -210,9 +210,9 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         if ($red -or $RedLayer) { $col = Color 235 70 60 }
         $pen = New-Object System.Drawing.Pen($col, [single]($w + $(if ($RedLayer) { 0.9 } else { 0.0 })))
         $pen.StartCap = 'Flat'; $pen.EndCap = 'Flat'
-        $g.DrawLine($pen, [single]($r + $dx * ($outer - $len)), [single]($r + $dy * ($outer - $len)), [single]($r + $dx * $outer), [single]($r + $dy * $outer))
+        if ($RedLayer -ne 'numbers') { $g.DrawLine($pen, [single]($r + $dx * ($outer - $len)), [single]($r + $dy * ($outer - $len)), [single]($r + $dx * $outer), [single]($r + $dy * $outer)) }
         $pen.Dispose()
-        if ($kind -eq 'major' -or $kind -eq 'small') {
+        if (($kind -eq 'major' -or $kind -eq 'small') -and $RedLayer -ne 'ticks') {
             $font = if ($kind -eq 'major') { $bigFont } else { $smallFont }
             $text = [string][int][Math]::Round($v)
             $gap = if ($kind -eq 'major') { $Size * 0.012 } else { $Size * 0.008 }   # numbers close to their ticks
@@ -287,18 +287,18 @@ function Draw-SportHub([string]$Path, [int]$Size) {
 # Classic labels every 1000 rpm up to 15 and every 2000 on the 24 scale; Sport labels every 1000 (up to 12) or 2000 (15, 24),
 # every number the same size.
 $classicScales = @(
-    @{ Id = '9';   Max = 9;  Range = '1-9100';      Numbers = @(0..9);   Ticks = 18; LongEvery = 2 },
-    @{ Id = '12'; Max = 12; Range = '9101-12100';  Numbers = @(0..12);  Ticks = 24; LongEvery = 2 },
-    @{ Id = '15'; Max = 15; Range = '12101-15100'; Numbers = @(0..15);  Ticks = 30; LongEvery = 2 },
-    @{ Id = '18'; Max = 18; Range = '15101-18100'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18); Ticks = 18; LongEvery = 2 },
-    @{ Id = '24'; Max = 24; Range = '18101-40000'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2 }
+    @{ Id = '9';   Max = 9;  Range = '1-9100';      LabelStep = 1000; TickStep = 500; Numbers = @(0..9);   Ticks = 18; LongEvery = 2 },
+    @{ Id = '12'; Max = 12; Range = '9101-12100';  LabelStep = 1000; TickStep = 500; Numbers = @(0..12);  Ticks = 24; LongEvery = 2 },
+    @{ Id = '15'; Max = 15; Range = '12101-15100'; LabelStep = 1000; TickStep = 500; Numbers = @(0..15);  Ticks = 30; LongEvery = 2 },
+    @{ Id = '18'; Max = 18; Range = '15101-18100'; LabelStep = 2000; TickStep = 1000; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18); Ticks = 18; LongEvery = 2 },
+    @{ Id = '24'; Max = 24; Range = '18101-40000'; LabelStep = 2000; TickStep = 1000; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2 }
 )
 $sportScales = @(
-    @{ Id = '9';   Max = 9;  Range = '1-9100';      Major = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '12'; Max = 12; Range = '9101-12100';  Major = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '15'; Max = 15; Range = '12101-15100'; Major = 2; Mid = 1;   Minor = 0.5 },
-    @{ Id = '18'; Max = 18; Range = '15101-18100'; Major = 2; Mid = 1;   Minor = 0.5 },
-    @{ Id = '24'; Max = 24; Range = '18101-40000'; Major = 2; Mid = 1;   Minor = 0.5 }
+    @{ Id = '9';   Max = 9;  Range = '1-9100';      LabelStep = 1000; TickStep = 250; Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '12'; Max = 12; Range = '9101-12100';  LabelStep = 1000; TickStep = 250; Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '15'; Max = 15; Range = '12101-15100'; LabelStep = 2000; TickStep = 500; Major = 2; Mid = 1;   Minor = 0.5 },
+    @{ Id = '18'; Max = 18; Range = '15101-18100'; LabelStep = 2000; TickStep = 500; Major = 2; Mid = 1;   Minor = 0.5 },
+    @{ Id = '24'; Max = 24; Range = '18101-40000'; LabelStep = 2000; TickStep = 500; Major = 2; Mid = 1;   Minor = 0.5 }
 )
 
 # The speedometer scales, by the car's top speed in km/h (the game has four classes of car; the slowest, rally cars, need 240, the
@@ -340,8 +340,27 @@ type=zone
 source=rpm
 unit=rpm
 rev_limit_range=$($Scale.Range)
-picture=$($Face -replace 'rpm_face_', 'rpm_red_')
+picture=$($Face -replace 'rpm_face_', 'rpm_red_ticks_')
 at=$At
+zone_snap=$($Scale.TickStep)
+centre=$Centre
+radius=$ZoneRadius
+thickness=$ZoneThickness
+max_value=$maxValue
+min_angle=-135
+max_angle=135
+colour=EB463C
+zone_step=500
+
+[element.rpm_zone_nums_$id]
+type=zone
+source=rpm
+unit=rpm
+rev_limit_range=$($Scale.Range)
+picture=$($Face -replace 'rpm_face_', 'rpm_red_numbers_')
+at=$At
+zone_arc=0
+zone_snap=$($Scale.LabelStep)
 centre=$Centre
 radius=$ZoneRadius
 thickness=$ZoneThickness
@@ -387,7 +406,8 @@ foreach ($s in $classicSpeedScales) {
 foreach ($s in $classicScales) {
     Draw-Face (Join-Path $classic "rpm_face_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 'x1000 rpm'
     # The same numbers and ticks in red: shown by the zone, inside the red band only.
-    Draw-Face (Join-Path $classic "rpm_red_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 '' $true
+    Draw-Face (Join-Path $classic "rpm_red_ticks_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 '' 'ticks'
+    Draw-Face (Join-Path $classic "rpm_red_numbers_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1 '' 'numbers'
 }
 # Needles reach 20 px further than before, over the numbers and the inner ends of the ticks, with rounded edges.
 Draw-Needle (Join-Path $classic 'speed_needle.png') 12 106 18 (Color 240 90 50)
@@ -448,7 +468,8 @@ foreach ($s in $sportSpeedScales) {
 # The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24).
 foreach ($s in $sportScales) {
     Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } -1 'rpm'
-    Draw-SportFace (Join-Path $sport "rpm_red_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor '' 0.05 0.64 $null -1 'rpm' $true
+    Draw-SportFace (Join-Path $sport "rpm_red_ticks_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor '' 0.05 0.64 $null -1 'rpm' 'ticks'
+    Draw-SportFace (Join-Path $sport "rpm_red_numbers_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor '' 0.05 0.64 $null -1 'rpm' 'numbers'
 }
 Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
 Draw-SportHub (Join-Path $sport 'hub.png') 46
