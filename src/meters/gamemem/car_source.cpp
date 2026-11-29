@@ -474,79 +474,6 @@ bool CarFinder::PlausibleState(uintptr_t core) const {
     return true;
 }
 
-// The player's state pointer behind a vehicle object, by whichever way the object holds it: the car object's own pointer, or the
-// actor's. A way counts when what it leads to reads like a car (a plausible rpm, speed and rev limit).
-bool CarFinder::ResolveVehicle(uintptr_t vehicle, int* kind, uintptr_t* core) const {
-    const int32_t disps[2] = {rpm_.ok ? rpm_.coreDisp : speed_.coreDisp, actorStateDisp_};
-    for (int k = 0; k < 2; ++k) {
-        if (k == 1 && disps[1] == 0) break;
-        uint64_t pointer = 0;
-        if (!ReadMemory(vehicle + disps[k], &pointer, 8) || !LooksLikePointer(pointer)) continue;
-        if (!PlausibleState(static_cast<uintptr_t>(pointer))) continue;
-        *kind = k;
-        *core = static_cast<uintptr_t>(pointer);
-        return true;
-    }
-    return false;
-}
-
-// The vehicle the game itself says is the local player's: its manager object keeps it. 1 = taken, 0 = this route is not available
-// (no class, no manager object, nothing that reads like a car behind its pointer), 2 = the route works but holds no vehicle now.
-int CarFinder::FindPlayerVehicle() {
-    if (managerClass_ == 0 || !playerVehicle_.ok) return 0;
-    ManagerScan scan = {};
-    scan.ue = &ue_;
-    scan.managerClass = managerClass_;
-    ue_.ForEachObject(&ManagerVisit, &scan);
-    static int reports = 0;
-    const bool report = reports < 4;
-    if (report) {
-        ++reports;
-        Log("meters: the game's GetPlayerVehicle manager class has %d object(s) now", scan.count);
-    }
-    if (scan.count == 0) return 0;
-    bool anyEmpty = false;
-    for (int i = 0; i < scan.count; ++i) {
-        uint64_t vehicle = 0;
-        if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0 || !LooksLikePointer(vehicle)) {
-            anyEmpty = true;
-            if (report) Log("meters:   manager object %d holds no vehicle", i + 1);
-            continue;
-        }
-        int kind = 0;
-        uintptr_t core = 0;
-        if (report) {
-            char vehicleName[96] = "?", vehicleClass[96] = "?";
-            ue_.ObjectName(static_cast<uintptr_t>(vehicle), vehicleName, sizeof(vehicleName));
-            ue_.ObjectName(ue_.ClassOf(static_cast<uintptr_t>(vehicle)), vehicleClass, sizeof(vehicleClass));
-            Log("meters:   manager object %d holds \"%s\" of class \"%s\"", i + 1, vehicleName, vehicleClass);
-        }
-        if (!ResolveVehicle(static_cast<uintptr_t>(vehicle), &kind, &core)) {
-            if (report) Log("meters:   it does not lead to a car state by the object's or the actor's pointer, so this object is skipped");
-            continue;
-        }
-        car_ = static_cast<uintptr_t>(vehicle);
-        vehicleKind_ = kind;
-        managerObject_ = scan.found[i];
-        usedManager_ = true;
-        routeEverWorked_ = true;
-        candidates_ = 1;
-        identifiedPlayer_ = true;
-        char objectName[96] = "?", className[96] = "?";
-        ue_.ObjectName(car_, objectName, sizeof(objectName));
-        ue_.ObjectName(ue_.ClassOf(car_), className, sizeof(className));
-        Log("meters: the local player's vehicle is the one the game's own GetPlayerVehicle holds: \"%s\" of class \"%s\" (state reached %s)",
-            objectName, className, kind == 0 ? "through the object's own pointer" : "through the actor's pointer");
-        ReadClassText(core);
-        LogStateDump(core);
-        FindFinishObject(core);
-        lastAliveCheckMs_ = NowMs();
-        badSamples_ = 0;
-        return 1;
-    }
-    return anyEmpty ? 2 : 0;
-}
-
 namespace {
 
 struct FinishScan {
@@ -683,118 +610,7 @@ bool HeldPawn(const UeReader& ue, uintptr_t controller, uintptr_t pawnClass, uin
     return false;
 }
 
-struct OwnerScan {
-    const UeReader* ue;
-    uintptr_t componentClass;
-    std::unordered_map<uintptr_t, char>* memo;
-    uintptr_t pawn;
-    uintptr_t found;
-    int32_t offset;
-};
-
-// The component of a car: its first bytes hold a pointer to the pawn that owns it.
-bool OwnerVisit(void* context, uintptr_t object, uint32_t) {
-    OwnerScan* scan = static_cast<OwnerScan*>(context);
-    const uintptr_t cls = scan->ue->ClassOf(object);
-    if (cls == 0) return true;
-    auto it = scan->memo->find(cls);
-    char is = 0;
-    if (it == scan->memo->end()) {
-        is = scan->ue->IsSubclass(cls, scan->componentClass) ? 1 : 0;
-        (*scan->memo)[cls] = is;
-    } else {
-        is = it->second;
-    }
-    if (!is) return true;
-    static uint8_t body[0x400];
-    if (!ReadMemory(object, body, sizeof(body))) return true;
-    for (size_t at = 0x28; at + 8 <= sizeof(body); at += 8) {
-        uint64_t q;
-        std::memcpy(&q, body + at, 8);
-        if (q == scan->pawn) {
-            scan->found = object;
-            scan->offset = static_cast<int32_t>(at);
-            return false;
-        }
-    }
-    return true;
-}
-
 }  // namespace
-
-// The standard Unreal way: the local PlayerController possesses the car's pawn, and the car's vehicle component belongs to that pawn.
-// 1 = taken, 0 = this route is not available (no such classes, no controller with a pawn, no component of it), 2 = available but the
-// controller holds no pawn now (between races).
-int CarFinder::FindControllerVehicle() {
-    if (actorStateDisp_ == 0 || finishClass_ == 0) return 0;   // the component class and where it keeps the state are needed
-    const uintptr_t controllerClass = ue_.FindObject("PlayerController", "Class");
-    const uintptr_t pawnClass = ue_.FindObject("Pawn", "Class");
-    if (controllerClass == 0 || pawnClass == 0) return 0;
-    std::unordered_map<uintptr_t, char> memo;
-    DerivedScan scan = {};
-    scan.ue = &ue_;
-    scan.base = controllerClass;
-    scan.memo = &memo;
-    ue_.ForEachObject(&DerivedVisit, &scan);
-    static int reports = 0;
-    const bool report = reports < 4;
-    if (report) {
-        ++reports;
-        Log("meters: the local controller search: %d PlayerController object(s)", scan.count);
-    }
-    if (scan.count == 0) return 0;
-    bool anyEmpty = false;
-    for (int i = 0; i < scan.count; ++i) {
-        uintptr_t pawn = 0;
-        int32_t offset = 0;
-        char controllerName[96] = "?";
-        ue_.ObjectName(scan.found[i], controllerName, sizeof(controllerName));
-        if (!HeldPawn(ue_, scan.found[i], pawnClass, &pawn, &offset)) {
-            anyEmpty = true;
-            if (report) Log("meters:   controller %d \"%s\" holds no pawn", i + 1, controllerName);
-            continue;
-        }
-        char pawnName[96] = "?", pawnClassName[96] = "?";
-        ue_.ObjectName(pawn, pawnName, sizeof(pawnName));
-        ue_.ObjectName(ue_.ClassOf(pawn), pawnClassName, sizeof(pawnClassName));
-        if (report) Log("meters:   controller %d \"%s\" holds the pawn \"%s\" of class \"%s\" at +0x%X", i + 1, controllerName, pawnName, pawnClassName, static_cast<unsigned>(offset));
-        std::unordered_map<uintptr_t, char> componentMemo;
-        OwnerScan owner = {};
-        owner.ue = &ue_;
-        owner.componentClass = finishClass_;
-        owner.memo = &componentMemo;
-        owner.pawn = pawn;
-        ue_.ForEachObject(&OwnerVisit, &owner);
-        if (owner.found == 0) {
-            if (report) Log("meters:   no vehicle component points at that pawn, so this controller is skipped");
-            continue;
-        }
-        uint64_t statePointer = 0;
-        if (!ReadMemory(owner.found + actorStateDisp_, &statePointer, 8) || !LooksLikePointer(statePointer) ||
-            !PlausibleState(static_cast<uintptr_t>(statePointer))) {
-            if (report) Log("meters:   the pawn's vehicle component does not lead to a car state, so this controller is skipped");
-            continue;
-        }
-        car_ = owner.found;
-        vehicleKind_ = 1;
-        usedController_ = true;
-        controllerObject_ = scan.found[i];
-        controllerPawnOffset_ = offset;
-        pawn_ = pawn;
-        routeEverWorked_ = true;
-        candidates_ = 1;
-        identifiedPlayer_ = true;
-        Log("meters: the local player's car is the one the PlayerController \"%s\" drives: pawn \"%s\" of class \"%s\" (its vehicle component points at the pawn at +0x%X)",
-            controllerName, pawnName, pawnClassName, static_cast<unsigned>(owner.offset));
-        ReadClassText(static_cast<uintptr_t>(statePointer));
-        LogStateDump(static_cast<uintptr_t>(statePointer));
-        FindFinishObject(static_cast<uintptr_t>(statePointer));
-        lastAliveCheckMs_ = NowMs();
-        badSamples_ = 0;
-        return 1;
-    }
-    return anyEmpty ? 2 : 0;
-}
 
 namespace {
 
@@ -828,22 +644,197 @@ bool RacerVisit(void* context, uintptr_t object, uint32_t) {
 
 }  // namespace
 
-// For working out which car is the player's when the game's own record cannot be read yet: every vehicle component that leads to a
-// car state, with what its state says (a few lines, at most a handful of times per run).
-void CarFinder::LogRacers() {
-    static int reports = 0;
-    if (reports >= 12 || finishClass_ == 0 || actorStateDisp_ == 0) return;
-    ++reports;
+// Every vehicle component that leads to a car state: the cars on the track (also the garage's showcase car, and the recorded rival of a
+// time attack). -1 = they cannot be listed (the class or the state's place is not known).
+int CarFinder::CollectRacers(uintptr_t* out, int max) const {
+    if (finishClass_ == 0 || actorStateDisp_ == 0) return -1;
     std::unordered_map<uintptr_t, char> memo;
     RacerScan scan = {};
     scan.ue = &ue_;
     scan.componentClass = finishClass_;
     scan.memo = &memo;
     ue_.ForEachObject(&RacerVisit, &scan);
-    int shown = 0;
-    for (int i = 0; i < scan.count; ++i) {
+    int n = 0;
+    for (int i = 0; i < scan.count && n < max; ++i) {
         uint64_t pointer = 0;
-        if (!ReadMemory(scan.found[i] + actorStateDisp_, &pointer, 8) || !LooksLikePointer(pointer) || !PlausibleState(static_cast<uintptr_t>(pointer))) continue;
+        if (ReadMemory(scan.found[i] + actorStateDisp_, &pointer, 8) && LooksLikePointer(pointer) && PlausibleState(static_cast<uintptr_t>(pointer))) {
+            out[n++] = scan.found[i];
+        }
+    }
+    return n;
+}
+
+// How a pointer found elsewhere (the game's race-progress object holds one; the camera looks at one) relates to the cars' components: it
+// is the component, the component holds it (its owner), or it holds the component. Returns the one car it relates to, -1 for none, -2
+// for several (then `how` says which, by bits: 1 equal, 2 the component holds it, 4 it holds the component; `offset` the place found).
+int CarFinder::RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n, int* how, int* offset) const {
+    static uint8_t held[0x1000];
+    static uint8_t body[0x400];
+    size_t heldSize = sizeof(held);
+    while (heldSize >= 0x100 && !ReadMemory(pointer, held, heldSize)) heldSize /= 2;
+    if (heldSize < 0x100) heldSize = 0;
+    int matches = 0, which = -1, exact = 0, exactAt = -1;
+    for (int i = 0; i < n; ++i) {
+        int bits = 0;
+        offset[i] = 0;
+        if (racers[i] == pointer) bits |= 1;
+        if (ReadMemory(racers[i], body, sizeof(body))) {
+            for (size_t at = 0x28; at + 8 <= sizeof(body); at += 8) {
+                uint64_t q;
+                std::memcpy(&q, body + at, 8);
+                if (q == pointer) {
+                    bits |= 2;
+                    offset[i] = static_cast<int>(at);
+                    break;
+                }
+            }
+        }
+        for (size_t at = 0x28; at + 8 <= heldSize; at += 8) {
+            uint64_t q;
+            std::memcpy(&q, held + at, 8);
+            if (q == racers[i]) {
+                bits |= 4;
+                if (offset[i] == 0) offset[i] = static_cast<int>(at);
+                break;
+            }
+        }
+        how[i] = bits;
+        if (bits != 0) {
+            ++matches;
+            which = i;
+            if (bits & 1) {
+                ++exact;
+                exactAt = i;
+            }
+        }
+    }
+    if (matches == 1) return which;
+    if (matches == 0) return -1;
+    if (exact == 1) return exactAt;
+    return -2;
+}
+
+// Choose the player's car among the vehicle components, never by guessing: the only car there is, or the one the game's own
+// race-progress object holds. 1 = taken, 0 = this route is not available (no components can be listed, none exist), 2 = there are several
+// cars and none can be told as the player's yet (the skin stays hidden: a wrong car is worse than none).
+int CarFinder::FindByRacers() {
+    uintptr_t racers[24];
+    const int n = CollectRacers(racers, 24);
+    if (n <= 0) return 0;
+    racerManager_ = 0;
+    racerPointer_ = 0;
+    int chosen = -1;
+    const char* why = "";
+    bool managerHoldsSomething = false;
+    if (managerClass_ != 0 && playerVehicle_.ok) {
+        ManagerScan scan = {};
+        scan.ue = &ue_;
+        scan.managerClass = managerClass_;
+        ue_.ForEachObject(&ManagerVisit, &scan);
+        for (int i = 0; i < scan.count && chosen < 0; ++i) {
+            uint64_t vehicle = 0;
+            if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0 || !LooksLikePointer(vehicle)) continue;
+            managerHoldsSomething = true;
+            int how[24], offset[24];
+            const int r = RelateToRacers(static_cast<uintptr_t>(vehicle), racers, n, how, offset);
+            if (r >= 0) {
+                chosen = r;
+                racerManager_ = scan.found[i];
+                racerPointer_ = static_cast<uintptr_t>(vehicle);
+                why = how[r] & 1 ? "the vehicle the game's race-progress object holds" :
+                      (how[r] & 2 ? "the car of the vehicle the game's race-progress object holds" : "the car owned by the vehicle the game's race-progress object holds");
+            }
+        }
+    }
+    // A lone car is the player's only when the game's own record does not name some other vehicle (a race loading brings its cars one by one).
+    if (chosen < 0 && n == 1 && !managerHoldsSomething) {
+        chosen = 0;
+        why = "the only car with a state in the game";
+    }
+    if (chosen < 0) {
+        if (!loggedAmbiguous_) {
+            loggedAmbiguous_ = true;
+            Log("meters: %d cars are on the track and none can be told as yours yet; the skin stays hidden until one can", n);
+        }
+        return 2;
+    }
+    loggedAmbiguous_ = false;
+    uint64_t statePointer = 0;
+    if (!ReadMemory(racers[chosen] + actorStateDisp_, &statePointer, 8)) return 2;
+    car_ = racers[chosen];
+    vehicleKind_ = 1;
+    racerRoute_ = racerManager_ != 0 ? 2 : 1;
+    candidates_ = n;
+    identifiedPlayer_ = racerManager_ != 0;
+    Log("meters: the player's car is %s (%d car%s on the track)", why, n, n == 1 ? "" : "s");
+    ReadClassText(static_cast<uintptr_t>(statePointer));
+    LogStateDump(static_cast<uintptr_t>(statePointer));
+    FindFinishObject(static_cast<uintptr_t>(statePointer));
+    lastAliveCheckMs_ = NowMs();
+    lastRacerCheckMs_ = lastAliveCheckMs_;
+    badSamples_ = 0;
+    return 1;
+}
+
+// What the camera looks at (the standard "view target"): the local PlayerController's camera manager holds pointers to actors.
+void CarFinder::LogViewTarget(const uintptr_t* racers, int n) {
+    const uintptr_t controllerClass = ue_.FindObject("PlayerController", "Class");
+    const uintptr_t cameraClass = ue_.FindObject("PlayerCameraManager", "Class");
+    const uintptr_t actorClass = ue_.FindObject("Actor", "Class");
+    if (controllerClass == 0 || cameraClass == 0 || actorClass == 0) {
+        Log("meters: view target: the classes PlayerController, PlayerCameraManager or Actor were not found");
+        return;
+    }
+    std::unordered_map<uintptr_t, char> memo;
+    DerivedScan scan = {};
+    scan.ue = &ue_;
+    scan.base = controllerClass;
+    scan.memo = &memo;
+    ue_.ForEachObject(&DerivedVisit, &scan);
+    for (int c = 0; c < scan.count && c < 2; ++c) {
+        uintptr_t camera = 0;
+        int32_t cameraOffset = 0;
+        if (!HeldPawn(ue_, scan.found[c], cameraClass, &camera, &cameraOffset)) {
+            Log("meters: view target: controller %d holds no camera manager", c + 1);
+            continue;
+        }
+        static uint8_t body[0x1800];
+        size_t size = sizeof(body);
+        while (size >= 0x200 && !ReadMemory(camera, body, size)) size /= 2;
+        if (size < 0x200) continue;
+        int listed = 0;
+        for (size_t at = 0x30; at + 8 <= size && listed < 10; at += 8) {
+            uint64_t q;
+            std::memcpy(&q, body + at, 8);
+            if (!LooksLikePointer(q)) continue;
+            const uintptr_t cls = ue_.ClassOf(static_cast<uintptr_t>(q));
+            if (cls == 0 || !ue_.IsSubclass(cls, actorClass)) continue;
+            ++listed;
+            char name[96] = "?", className[96] = "?";
+            ue_.ObjectName(static_cast<uintptr_t>(q), name, sizeof(name));
+            ue_.ObjectName(cls, className, sizeof(className));
+            int how[24], offset[24];
+            const int r = n > 0 ? RelateToRacers(static_cast<uintptr_t>(q), racers, n, how, offset) : -1;
+            Log("meters: view target: the camera manager (controller %d, at +0x%X) holds at +0x%X the actor \"%s\" of class \"%s\"%s", c + 1,
+                static_cast<unsigned>(cameraOffset), static_cast<unsigned>(at), name, className,
+                r >= 0 ? " <- it relates to one of the cars (see which in the racer lines)" : "");
+            if (r >= 0) Log("meters: view target:   relates to racer %d (bits %d: 1 equal, 2 the car holds it at +0x%X, 4 it holds the car)", r + 1, how[r], static_cast<unsigned>(offset[r]));
+        }
+    }
+}
+
+// For the next round: every car's state, what the game's race-progress object holds and how that relates to the cars, and what the camera
+// looks at. Written at the first reading and 15 s into a race (a few lines each).
+void CarFinder::LogRacers() {
+    static int reports = 0;
+    if (reports >= 12) return;
+    uintptr_t racers[24];
+    const int n = CollectRacers(racers, 24);
+    if (n <= 0) return;
+    ++reports;
+    for (int i = 0; i < n; ++i) {
+        uint64_t pointer = 0;
+        ReadMemory(racers[i] + actorStateDisp_, &pointer, 8);
         const uintptr_t core = static_cast<uintptr_t>(pointer);
         float rpm = 0.0f, kph = 0.0f, limit = 0.0f;
         int32_t gear = -1, top = -1;
@@ -854,13 +845,36 @@ void CarFinder::LogRacers() {
         if (gear_.ok) ReadMemory(core + gear_.fieldDisp, &gear, 4);
         if (topGear_.ok) ReadMemory(core + topGear_.fieldDisp, &top, 4);
         uint8_t finished = 0;
-        if (finished_.ok) ReadMemory(scan.found[i] + finished_.disp, &finished, 1);
-        ++shown;
-        Log("meters: racer %d: component %llx, %.0f km/h, %.0f rpm, limit %.0f, gear %d of %d, finished %d", shown,
-            static_cast<unsigned long long>(scan.found[i]), static_cast<double>(kph), static_cast<double>(rpm), static_cast<double>(limit),
-            static_cast<int>(gear), static_cast<int>(top), static_cast<int>(finished));
+        if (finished_.ok) ReadMemory(racers[i] + finished_.disp, &finished, 1);
+        Log("meters: racer %d: component %llx, %.0f km/h, %.0f rpm, limit %.0f, gear %d of %d, finished %d%s", i + 1,
+            static_cast<unsigned long long>(racers[i]), static_cast<double>(kph), static_cast<double>(rpm), static_cast<double>(limit),
+            static_cast<int>(gear), static_cast<int>(top), static_cast<int>(finished), racers[i] == car_ ? "  <- the car read" : "");
     }
-    Log("meters: %d vehicle component(s) with a car state are in the game now", shown);
+    if (managerClass_ != 0 && playerVehicle_.ok) {
+        ManagerScan scan = {};
+        scan.ue = &ue_;
+        scan.managerClass = managerClass_;
+        ue_.ForEachObject(&ManagerVisit, &scan);
+        for (int m = 0; m < scan.count; ++m) {
+            uint64_t vehicle = 0;
+            if (!ReadMemory(scan.found[m] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0) {
+                Log("meters: race-progress object %d holds no vehicle", m + 1);
+                continue;
+            }
+            char name[96] = "?", className[96] = "?";
+            ue_.ObjectName(static_cast<uintptr_t>(vehicle), name, sizeof(name));
+            ue_.ObjectName(ue_.ClassOf(static_cast<uintptr_t>(vehicle)), className, sizeof(className));
+            int how[24], offset[24];
+            const int r = RelateToRacers(static_cast<uintptr_t>(vehicle), racers, n, how, offset);
+            if (r >= 0) {
+                Log("meters: race-progress object %d holds \"%s\" of class \"%s\": it relates to racer %d (bits %d: 1 equal, 2 the car holds it, 4 it holds the car; at +0x%X)", m + 1, name,
+                    className, r + 1, how[r], static_cast<unsigned>(offset[r]));
+            } else {
+                Log("meters: race-progress object %d holds \"%s\" of class \"%s\": %s", m + 1, name, className, r == -2 ? "it relates to several cars" : "it relates to none of the cars");
+            }
+        }
+    }
+    LogViewTarget(racers, n);
 }
 
 bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
@@ -875,19 +889,17 @@ bool CarFinder::FindCar() {
     car_ = 0;
     candidates_ = 0;
     identifiedPlayer_ = false;
-    usedManager_ = false;
-    usedController_ = false;
     vehicleKind_ = 0;
     if (carClass_ == 0) return false;
 
-    // The game's own record of the local player's vehicle first (in a game with other players on the track the IsPlayer test
-    // below names every car). Once it has worked, the other way is never used again in this run: it could pick an opponent.
-    const int controllerRoute = FindControllerVehicle();
-    if (controllerRoute == 1) return true;
-    const int route = FindPlayerVehicle();
-    if (route == 1) return true;
-    if ((controllerRoute == 2 || route == 2) && routeEverWorked_) return false;
-
+    // First among the vehicle components themselves: the only car there is, or the one the game's race-progress object holds. With several
+    // cars and none told, nothing is read at all (the IsPlayer test below names every car, and a wrong car is worse than none).
+    racerRoute_ = 0;
+    const int byRacers = FindByRacers();
+    if (byRacers == 1) return true;
+    if (byRacers == 2) return false;
+    // No vehicle component can be listed (the class or the state's place is not known): the IsPlayer test below, a guess that is only
+    // safe when there is one car.
     struct Local {
         static bool IsCar(CarFinder* f, uintptr_t cls) { return f->IsCarClass(cls); }
     };
@@ -1027,18 +1039,19 @@ bool CarFinder::Sample(CarSample* out) {
     const uint64_t now = NowMs();
     if (now - lastAliveCheckMs_ >= 250) {
         lastAliveCheckMs_ = now;
-        if (usedController_) {
-            // The local controller still holds the same pawn, and the car's component is still in the table.
+        if (racerRoute_ != 0) {
+            // The game's race-progress object still holds the same vehicle; a lone car stays the lone one (a race loading brings others).
             uint64_t held = 0;
-            if (!ue_.StillAlive(controllerObject_) || !ReadMemory(controllerObject_ + controllerPawnOffset_, &held, 8) || held != pawn_ ||
-                !ue_.StillAlive(car_)) {
-                car_ = 0;
-                return false;
+            bool lost = !ue_.StillAlive(car_);
+            if (!lost && racerRoute_ == 2) {
+                lost = !ue_.StillAlive(racerManager_) || !ReadMemory(racerManager_ + playerVehicle_.disp, &held, 8) || held != racerPointer_;
             }
-        } else if (usedManager_) {
-            // The game's manager says which vehicle is the local player's: when it holds another one (a new race) or none, look again.
-            uint64_t held = 0;
-            if (!ue_.StillAlive(managerObject_) || !ReadMemory(managerObject_ + playerVehicle_.disp, &held, 8) || held != car_) {
+            if (!lost && racerRoute_ == 1 && now - lastRacerCheckMs_ >= 2000) {
+                lastRacerCheckMs_ = now;
+                uintptr_t others[24];
+                lost = CollectRacers(others, 24) != 1;
+            }
+            if (lost) {
                 car_ = 0;
                 return false;
             }

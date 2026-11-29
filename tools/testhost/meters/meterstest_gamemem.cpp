@@ -103,8 +103,8 @@ void TestGameMemory() {
     me.revLimitRpm = 9000.0f;
     me.rawGear = 4;
     SetFakePlayerCar(me);
-    SetFakeManagerHoldsPlayer(false);   // the first checks are of the IsPlayer test; the game's own record of the player's vehicle comes after
-    SetFakeControllerHoldsPlayer(false);
+    SetFakeManagerHolds(0);
+    SetFakeVehicleComponentsListed(false);   // no vehicle component can be listed: the first checks are of the IsPlayer guess, the fallback
     CarFinder finder;
     const bool discovered = finder.Discover();
     Check(discovered && finder.Discovered() && finder.HasRevLimitGetter(),
@@ -147,54 +147,60 @@ void TestGameMemory() {
           "car: the car the game's IsPlayer test points at is the one read, wherever it is in memory");
     SwapFakePlayerFlags();
 
-    // ---- other players on the track: the game's own record of the local player's vehicle ----
-    // The IsPlayer test names every car there (the owner's multiplayer run, 2026-11-29), and the rival revs higher: only the manager's
-    // GetPlayerVehicle tells which car is the local player's.
+    // ---- other players on the track ----
+    // The IsPlayer test names every car there and the guess took another player's car (the owner's multiplayer runs, 2026-11-29). The cars are
+    // the vehicle components: with several and none named, nothing is read; the game's own race-progress object names the local one.
+    SetFakeVehicleComponentsListed(true);
     SetFakeAiLooksLikePlayer(true);
-    SetFakeControllerHoldsPlayer(false);   // the controller route has priority: the manager's own is checked with it off
     FakeCar rival;
     rival.speedKph = 200.0f;
     rival.rpm = 6500.0f;
     rival.revLimitRpm = 9000.0f;
     rival.rawGear = 5;
     SetFakeAiCar(rival);
-    SetFakeManagerHoldsPlayer(true);
+    SetFakeManagerHolds(0);
     finder.Lose();
-    const bool viaManager = finder.FindCar() && finder.UsedManager() && finder.Candidates() == 1 && finder.IdentifiedPlayer();
-    Check(viaManager && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
-          "car: with a rival that also says it is the player's, and revs higher, the car the game's GetPlayerVehicle holds is the one read (through the actor's pointer)",
-          "via=%d rpm=%g", viaManager, static_cast<double>(sample.rpm));
-    // The game's own "race finished" flag, read from the vehicle object that points at this car's state.
+    Check(!finder.FindCar() && !finder.HasCar(),
+          "car: with two cars on the track and the game's record empty, none is chosen (the guess would take the rival, who revs higher and says it is the player's)");
+    SetFakeManagerHolds(1);
+    finder.Lose();
+    const bool byComponent = finder.FindCar() && finder.RacerRoute() == 2 && finder.IdentifiedPlayer();
+    Check(byComponent && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
+          "car: the car whose vehicle component the game's record holds is the one read, with a rival that revs higher and also says it is the player's",
+          "route=%d rpm=%g", finder.RacerRoute(), static_cast<double>(sample.rpm));
+    SetFakeManagerHolds(2);   // the record holds the pawn the component belongs to
+    finder.Lose();
+    Check(finder.FindCar() && finder.RacerRoute() == 2 && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
+          "car: a record that holds the pawn the car's component belongs to names the same car");
+    SetFakeManagerHolds(3);   // the record names the rival's component: the reading follows the record, not a fixed car
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 6500.0f, 1.0f) && Near(sample.speedKph, 200.0f, 0.1f),
+          "car: the reading follows what the record holds (the rival's component gives the rival's numbers)");
+    SetFakeManagerHolds(1);
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f), "car: the record holding the player's component again gives the player's numbers");
+
+    // The game's own "race finished" flag, read from the vehicle component that points at this car's state.
     SetFakeRaceFinished(false);
     Check(finder.Sample(&sample) && sample.hasFinished && !sample.finished, "car: the race-finished flag is read, and it is off while the race goes on");
     SetFakeRaceFinished(true);
     Check(finder.Sample(&sample) && sample.hasFinished && sample.finished, "car: the race-finished flag turns on when the race is over");
     SetFakeRaceFinished(false);
-    SetFakeManagerHoldsPlayer(false);   // between races the manager holds nothing
-    Sleep(300);
-    Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the manager lets go of the vehicle the car is let go");
-    Check(!finder.FindCar() && !finder.HasCar(),
-          "car: once the manager has named the player's vehicle, an empty manager never falls back to the IsPlayer test (it would pick the rival)");
-    SetFakeManagerHoldsPlayer(true);
-    Check(finder.FindCar() && finder.UsedManager() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
-          "car: the manager holding the vehicle again is found again");
 
-    // The standard Unreal way: the local PlayerController holds the pawn it drives, and the car's vehicle component points at that pawn.
-    // It has priority over the manager (the manager's own class turned out to be a race-progress object in the real game).
-    SetFakeManagerHoldsPlayer(false);
-    SetFakeControllerHoldsPlayer(true);
-    finder.Lose();
-    const bool viaController = finder.FindCar() && finder.UsedController() && finder.Candidates() == 1;
-    Check(viaController && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && Near(sample.speedKph, 212.5f, 0.1f),
-          "car: the car whose pawn the local PlayerController holds is the one read, with a rival that also says it is the player's and revs higher",
-          "via=%d rpm=%g", viaController, static_cast<double>(sample.rpm));
-    SetFakeControllerHoldsPlayer(false);   // between races the controller holds no pawn
+    SetFakeManagerHolds(0);   // between races the record holds nothing
     Sleep(300);
-    Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the controller lets go of the pawn the car is let go");
-    Check(!finder.FindCar() && !finder.HasCar(), "car: with an empty controller there is no fallback to the IsPlayer test (it would pick the rival)");
-    SetFakeControllerHoldsPlayer(true);
-    Check(finder.FindCar() && finder.UsedController() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
-          "car: the controller holding the pawn again is found again");
+    Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the record lets go of the vehicle the car is let go");
+    Check(!finder.FindCar() && !finder.HasCar(), "car: with the record empty and several cars there is no fallback to the guess");
+
+    // A lone car is the player's only while the record does not name some other vehicle.
+    SetFakeRivalListed(false);
+    Check(finder.FindCar() && finder.RacerRoute() == 1 && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f),
+          "car: the only car with a state, with the record empty, is the player's");
+    SetFakeManagerHolds(3);
+    finder.Lose();
+    Check(!finder.FindCar() && !finder.HasCar(), "car: a lone car is not taken while the record names some other vehicle");
+    SetFakeRivalListed(true);
+    SetFakeManagerHolds(1);
     SetFakeAiLooksLikePlayer(false);
 
     // ---- from a sample to what the skins draw ----

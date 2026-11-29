@@ -90,11 +90,11 @@ uint32_t g_playerIndex = 0;
 uint8_t* g_managerObject = nullptr;
 uint8_t* g_vehicleObject = nullptr;
 uint32_t g_vehicleIndex = 0;
-bool g_managerHolds = true;
-uint8_t* g_controllerObject = nullptr;
+int g_managerMode = 1;                 // what the manager holds: 0 nothing, 1 the player's vehicle component, 2 its pawn, 3 the rival's component
 uint8_t* g_pawnObject = nullptr;
-bool g_controllerHolds = true;
-constexpr uint32_t kControllerPawnField = 0x60;   // where the controller keeps the pawn it drives
+uint8_t* g_rivalPawn = nullptr;
+uint8_t* g_rivalVehicle = nullptr;
+uint32_t g_rivalIndex = 0;
 constexpr uint32_t kOwnerField = 0x98;            // where the vehicle component keeps the pawn it belongs to
 
 // ---- helpers --------------------------------------------------------------------------------------------------------
@@ -340,19 +340,11 @@ void BuildFakeGame() {
     g_playerIndex = g_next - 1;
     MakeCarInstance(1, g_playerObject, true);
 
-    // Engine classes by their own names: Pawn and PlayerController, with a derived class each, a pawn and the local controller.
-    uint8_t* enginePackage = NewObject("/Script/Engine", package, nullptr);
-    uint8_t* pawnClass = NewObject("Pawn", klass, enginePackage);
-    SetSuper(pawnClass, object);
-    uint8_t* controllerClass = NewObject("PlayerController", klass, enginePackage);
-    SetSuper(controllerClass, object);
+    // The pawns the cars belong to (the vehicle components point at them).
     uint8_t* fakePawnClass = NewObject("FakePawn_C", klass, fakePackage);
-    SetSuper(fakePawnClass, pawnClass);
-    uint8_t* fakeControllerClass = NewObject("FakePC_C", klass, fakePackage);
-    SetSuper(fakeControllerClass, controllerClass);
+    SetSuper(fakePawnClass, object);
     g_pawnObject = NewObject("FakePawn_0", fakePawnClass, fakePackage);
-    g_controllerObject = NewObject("FakePC_0", fakeControllerClass, fakePackage);
-    Put64(g_controllerObject + kControllerPawnField, reinterpret_cast<uint64_t>(g_pawnObject));
+    g_rivalPawn = NewObject("FakePawn_1", fakePawnClass, fakePackage);
 
     NewObject("Default__FakeRaceManager", managerClass, fakePackage);
     g_managerObject = NewObject("FakeRaceManager_0", managerClass, fakePackage);
@@ -360,7 +352,12 @@ void BuildFakeGame() {
     g_vehicleIndex = g_next - 1;
     Put64(g_vehicleObject + kActorCoreDisp, reinterpret_cast<uint64_t>(g_core[1]));
     Put64(g_vehicleObject + kOwnerField, reinterpret_cast<uint64_t>(g_pawnObject));
-    Put64(g_managerObject + kManagerField, reinterpret_cast<uint64_t>(g_vehicleObject));
+    // The rival's vehicle component: its own state (the AI car's) and its own pawn.
+    g_rivalVehicle = NewObject("FakeVehicleRival", vehicleClass, fakePackage);
+    g_rivalIndex = g_next - 1;
+    Put64(g_rivalVehicle + kActorCoreDisp, reinterpret_cast<uint64_t>(g_core[0]));
+    Put64(g_rivalVehicle + kOwnerField, reinterpret_cast<uint64_t>(g_rivalPawn));
+    SetFakeManagerHolds(1);
 
     // Thousands of other objects, as in any game.
     uint8_t* filler = nullptr;
@@ -387,32 +384,33 @@ void SetFakePlayerCar(const FakeCar& car) { WriteCar(1, car); }
 void SetFakeAiCar(const FakeCar& car) { WriteCar(0, car); }
 
 void RemoveFakePlayerCar() {
-    // A race that ended: the car and its vehicle object leave the table, and the manager lets go of the vehicle.
     Put64(g_chunk + static_cast<size_t>(g_playerIndex) * kItemSize, 0);
-    Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, 0);
-    Put64(g_managerObject + kManagerField, 0);
-    Put64(g_controllerObject + kControllerPawnField, 0);
 }
 
 void RestoreFakePlayerCar() {
     Put64(g_chunk + static_cast<size_t>(g_playerIndex) * kItemSize, reinterpret_cast<uint64_t>(g_playerObject));
-    Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, reinterpret_cast<uint64_t>(g_vehicleObject));
-    Put64(g_managerObject + kManagerField, g_managerHolds ? reinterpret_cast<uint64_t>(g_vehicleObject) : 0);
-    Put64(g_controllerObject + kControllerPawnField, g_controllerHolds ? reinterpret_cast<uint64_t>(g_pawnObject) : 0);
 }
 
-void SetFakeControllerHoldsPlayer(bool holds) {
-    g_controllerHolds = holds;
-    Put64(g_controllerObject + kControllerPawnField, holds ? reinterpret_cast<uint64_t>(g_pawnObject) : 0);
+void SetFakeVehicleComponentsListed(bool listed) {
+    Put64(g_chunk + static_cast<size_t>(g_vehicleIndex) * kItemSize, listed ? reinterpret_cast<uint64_t>(g_vehicleObject) : 0);
+    Put64(g_chunk + static_cast<size_t>(g_rivalIndex) * kItemSize, listed ? reinterpret_cast<uint64_t>(g_rivalVehicle) : 0);
+}
+
+void SetFakeRivalListed(bool listed) {
+    Put64(g_chunk + static_cast<size_t>(g_rivalIndex) * kItemSize, listed ? reinterpret_cast<uint64_t>(g_rivalVehicle) : 0);
 }
 
 void SetFakeRaceFinished(bool finished) {
     g_vehicleObject[kFinishedField] = finished ? 1 : 0;
 }
 
-void SetFakeManagerHoldsPlayer(bool holds) {
-    g_managerHolds = holds;
-    Put64(g_managerObject + kManagerField, holds ? reinterpret_cast<uint64_t>(g_vehicleObject) : 0);
+void SetFakeManagerHolds(int mode) {
+    g_managerMode = mode;
+    uint8_t* held = nullptr;
+    if (mode == 1) held = g_vehicleObject;
+    if (mode == 2) held = g_pawnObject;
+    if (mode == 3) held = g_rivalVehicle;
+    Put64(g_managerObject + kManagerField, reinterpret_cast<uint64_t>(held));
 }
 
 void SetFakeAiLooksLikePlayer(bool looks) {

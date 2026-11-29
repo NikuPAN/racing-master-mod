@@ -97,8 +97,8 @@ public:
     // What the log line about the first sample prints.
     int Candidates() const { return candidates_; }
     bool IdentifiedPlayer() const { return identifiedPlayer_; }
-    bool UsedManager() const { return usedManager_; }   // the car is the one the game's GetPlayerVehicle holds
-    bool UsedController() const { return usedController_; }   // the car is the one the local PlayerController's pawn owns
+    // 0 = not chosen among the vehicle components, 1 = the only car on the track, 2 = told by the game's race-progress object.
+    int RacerRoute() const { return racerRoute_; }   // the car is the one the local PlayerController's pawn owns
     uintptr_t Car() const { return car_; }
     // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
     void LogRacers();
@@ -112,11 +112,12 @@ private:
     bool FindManagerClass();
     void FindFinishObject(uintptr_t core);
     void FindFinishClass();
-    int FindControllerVehicle();
+    int FindByRacers();
+    int CollectRacers(uintptr_t* out, int max) const;
+    int RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n, int* how, int* offset) const;
+    void LogViewTarget(const uintptr_t* racers, int n);
     bool PlausibleState(uintptr_t core) const;
     bool RaceFinished(bool* finished) const;
-    int FindPlayerVehicle();
-    bool ResolveVehicle(uintptr_t vehicle, int* kind, uintptr_t* core) const;
     bool StateOf(uintptr_t vehicle, uintptr_t* core) const;
     void ReadClassText(uintptr_t core);
     void LogStateDump(uintptr_t core) const;
@@ -134,14 +135,12 @@ private:
     uintptr_t finishObject_ = 0;        // its object for the car now read (0 = none known)
     int32_t actorStateDisp_ = 0;        // where an actor keeps its pointer to the state (from an actor-style getter), 0 = not known
     uintptr_t managerClass_ = 0;        // the class that owns GetPlayerVehicle
-    uintptr_t managerObject_ = 0;       // the manager object the vehicle came from
     int vehicleKind_ = 0;               // 0: the object reaches the state through the car object's pointer, 1: through the actor's
-    bool usedManager_ = false;          // the car now read is the one the manager holds
-    bool usedController_ = false;       // the car now read belongs to the pawn the local PlayerController holds
-    uintptr_t controllerObject_ = 0;    // that controller, the offset in it where the pawn is held, and the pawn
-    int32_t controllerPawnOffset_ = 0;
-    uintptr_t pawn_ = 0;
-    bool routeEverWorked_ = false;      // once true, an empty route never falls back to the IsPlayer test (it names every car)
+    int racerRoute_ = 0;                // how the car was chosen among the vehicle components (RacerRoute)
+    uintptr_t racerManager_ = 0;        // the race-progress object whose vehicle was chosen, and the vehicle it held
+    uintptr_t racerPointer_ = 0;
+    uint64_t lastRacerCheckMs_ = 0;
+    bool loggedAmbiguous_ = false;
     uintptr_t thunks_[13] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;

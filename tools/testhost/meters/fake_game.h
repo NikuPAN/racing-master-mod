@@ -33,13 +33,13 @@ void SetFakeAiCar(const FakeCar& car);
 void RemoveFakePlayerCar();
 void RestoreFakePlayerCar();
 
-// The game's own record of the local player's vehicle: a manager object whose pointer (at an offset of its own) holds a vehicle
-// object, which reaches the player's car state through an actor-style pointer. The manager can be emptied (the next race has not
-// started) and filled again.
-void SetFakeManagerHoldsPlayer(bool holds);
-// The standard Unreal way to the local car: a PlayerController object holds the pawn it drives, and the vehicle component's first
-// bytes hold a pointer to that pawn. The controller can let go of the pawn (between races) and take it again.
-void SetFakeControllerHoldsPlayer(bool holds);
+// The game's own record of the local player's vehicle (the race-progress object): a manager object whose pointer, at an offset of its own,
+// holds 0 = nothing (between races), 1 = the player's vehicle component, 2 = the pawn that component belongs to, 3 = the rival's component.
+// A vehicle component reaches its car's state through an actor-style pointer. Components are the cars on the track.
+void SetFakeManagerHolds(int mode);
+// All the vehicle components (the player's and the rival's), or only the rival's, are in or out of the object table.
+void SetFakeVehicleComponentsListed(bool listed);
+void SetFakeRivalListed(bool listed);
 // The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
 void SetFakeRaceFinished(bool finished);
 // In a game with other players on the track the IsPlayer test names every car: make the AI car say it is the player's too.
