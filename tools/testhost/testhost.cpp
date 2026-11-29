@@ -2600,8 +2600,8 @@ void ScriptMeters(Host& host) {
     printf("  speed bar top at %d\n", vTop);
     Check("Z6 the speed bar is filled from the bottom as far as the speed says", vbar);
 
-    // Digits: each place is a colour; a leading zero place is blank (the skin's background).
-    const int number = static_cast<int>(std::lround(reading.speedKph));
+    // Digits: each place is a colour; a leading zero place is blank (the skin's background). The speed drops its fraction, as the game's own number does.
+    const int number = static_cast<int>(reading.speedKph + 0.001f);
     bool digits = true;
     int power = 1;
     for (int place = 0; place < 3; ++place) {

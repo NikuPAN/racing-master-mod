@@ -245,17 +245,22 @@ void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, floa
         DrawCell(list, p, e, index, e.x + (e.digits - 1) * step);
         return;
     }
-    int number = static_cast<int>(std::lround(value < 0.0f ? 0.0f : value));
+    // The speed drops its fraction, as the game's own number does (154.9 shows 154); other sources are whole numbers already.
+    int number = static_cast<int>(value < 0.0f ? 0.0f : value + 0.001f);
     int limit = 1;
     for (int i = 0; i < e.digits; ++i) limit *= 10;
     if (number >= limit) number = limit - 1;   // a speed beyond the places shows its largest
+    // How many places show: all of them with leading zeros, else just the digits of the number. The shown digits sit at the
+    // right end of the places, or in the middle of them with align=centre.
+    int shown = e.digits;
+    if (!e.leadingZeros) {
+        shown = 1;
+        for (int q = 10; q <= number && shown < e.digits; q *= 10) ++shown;
+    }
+    const float base = e.alignCentre ? (e.digits - shown) * step * 0.5f : (e.digits - shown) * step;
     int power = 1;
-    for (int place = 0; place < e.digits; ++place) {
-        const int digit = (number / power) % 10;
-        const bool leading = place > 0 && number < power;
-        if (!leading || e.leadingZeros) {
-            DrawCell(list, p, e, digit, e.x + (e.digits - 1 - place) * step);
-        }
+    for (int place = 0; place < shown; ++place) {
+        DrawCell(list, p, e, (number / power) % 10, e.x + base + (shown - 1 - place) * step);
         power *= 10;
     }
 }
@@ -279,9 +284,20 @@ void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float v
 // The coloured end of a tachometer: an arc from `zoneWidth` rpm below the rev limit to the limit, on the scale of
 // the dial it sits over (same value range and angles). Stroked along the middle of its thickness.
 void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit) {
-    // zone_from: a fixed band up to the end of the scale; otherwise the last zoneWidth rpm below the car's rev limit.
-    const float from = e.zoneFrom >= 0.0f ? std::max(e.zoneFrom, e.minValue) : std::max(limit - e.zoneWidth, e.minValue);
-    const float to = e.zoneFrom >= 0.0f ? e.maxValue : std::min(limit, e.maxValue);
+    // zone_step: from the multiple of that step just below the car's rev limit to the end of the scale (never narrower than one
+    // step). zone_from: a fixed band up to the end of the scale. Otherwise the last zoneWidth rpm below the rev limit.
+    float from, to;
+    if (e.zoneStep > 0.0f) {
+        from = std::floor(limit / e.zoneStep) * e.zoneStep;
+        from = std::max(std::min(from, e.maxValue - e.zoneStep), e.minValue);
+        to = e.maxValue;
+    } else if (e.zoneFrom >= 0.0f) {
+        from = std::max(e.zoneFrom, e.minValue);
+        to = e.maxValue;
+    } else {
+        from = std::max(limit - e.zoneWidth, e.minValue);
+        to = std::min(limit, e.maxValue);
+    }
     if (!(to > from)) {
         return;
     }
@@ -378,7 +394,8 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
                 break;
             case ElementType::Zone:
-                if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || EffectiveRevLimit(reading) > 0.0f)) {
+                if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || EffectiveRevLimit(reading) > 0.0f) &&
+                    !(e.zoneStep > 0.0f && EffectiveRevLimit(reading) <= 0.0f)) {
                     DrawZone(list, placement, e, EffectiveRevLimit(reading));
                 }
                 break;

@@ -309,6 +309,19 @@ void TestSkinParse() {
         Check(!meters::RevRangeAllows(e, 0.0f), "rev range: with no limit known an element with a range stays hidden");
     }
 
+    // align: where the shown digits sit among their places.
+    {
+        const std::string digits = "[skin]\nsize=300x300\n[element.n]\ntype=digits\nsource=speed\natlas=a.png\ncell=8x12\nat=0,0\ndigits=3\n";
+        const Parsed plain = Parse(digits);
+        Check(plain.ok && !plain.def.elements[0].alignCentre, "skin parse: digits sit at the right end unless told otherwise");
+        const Parsed centred = Parse(digits + "align=Centre\n");
+        const Parsed american = Parse(digits + "align=center\n");
+        Check(centred.ok && centred.def.elements[0].alignCentre && american.ok && american.def.elements[0].alignCentre,
+              "skin parse: align=centre (any case, or center) centres the digits");
+        const Parsed bad = Parse(digits + "align=left\n");
+        Check(!bad.ok && Says(bad, "\"align=left\" is not centre or right"), "skin parse: an unknown alignment is refused with the way to write it");
+    }
+
     // top_speed_range: an element for one class of car, any element type.
     {
         const std::string image = "[skin]\nsize=300x300\n[element.a]\ntype=image\npicture=a.png\nat=0,0\n";
@@ -368,6 +381,11 @@ void TestSkinParse() {
         const Parsed fixed = Parse(zone + "zone_from=8000\n");
         Check(fixed.ok && fixed.def.elements[0].zoneFrom == 8000.0f && Parse(zone).def.elements[0].zoneFrom < 0.0f,
               "skin parse: zone_from=8000 fixes the band on the scale; without it the zone follows the rev limit", "%s", Dump(fixed).c_str());
+        const Parsed stepped = Parse(zone + "zone_step=500\n");
+        Check(stepped.ok && stepped.def.elements[0].zoneStep == 500.0f && Parse(zone).def.elements[0].zoneStep == 0.0f,
+              "skin parse: zone_step=500 starts the band at the 500 rpm mark below the car's rev limit", "%s", Dump(stepped).c_str());
+        const Parsed badStep = Parse(zone + "zone_step=-5\n");
+        Check(!badStep.ok && Says(badStep, "zone_step=-5"), "skin parse: a negative zone step is refused with an example");
         const Parsed beyond = Parse(zone + "zone_from=9500\n");
         Check(!beyond.ok && Says(beyond, "zone_from=9500, which is not below the end of the scale"),
               "skin parse: a zone that starts beyond the end of the scale is refused");

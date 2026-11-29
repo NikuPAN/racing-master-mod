@@ -239,10 +239,10 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 const char* const kImageKeys[] = {"type", "at", "picture"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
                                  "min_value", "max_value", "min_angle", "max_angle"};
-const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing"};
+const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
-                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from"};
+                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -416,6 +416,8 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
         } else if (k.key == "zone_from") {
             TakeNumber(k, &e.zoneFrom, "8000", sink);
+        } else if (k.key == "zone_step") {
+            TakeNumber(k, &e.zoneStep, "500", sink);
         } else if (k.key == "zone_width") {
             TakeNumber(k, &e.zoneWidth, "1000", sink);
         } else if (k.key == "colour" || k.key == "color") {
@@ -461,6 +463,11 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 sink->Fatal(k.line, "\"digits=%s\" is not how many digit places to show, from 1 to 6. Write for example "
                             "digits=3.", Shown(k.value).c_str());
             }
+        } else if (k.key == "align") {
+            if (EqualsNoCase(k.value, "centre") || EqualsNoCase(k.value, "center")) e.alignCentre = true;
+            else if (EqualsNoCase(k.value, "right")) e.alignCentre = false;
+            else sink->Fatal(k.line, "\"align=%s\" is not centre or right. Write align=centre to put the number in the middle of its places.",
+                             Shown(k.value).c_str());
         } else if (k.key == "leading_zeros") {
             if (k.value == "0" || k.value == "1") e.leadingZeros = k.value == "1";
             else sink->Fatal(k.line, "\"leading_zeros=%s\" is not 0 or 1.", Shown(k.value).c_str());
@@ -566,6 +573,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 sink->Fatal(line, "[element.%s] has zone_from=%g, which is not below the end of the scale (max_value=%g). The zone "
                             "runs from zone_from up to the end of the scale, for example zone_from=8000 on a 9000 scale.", id8,
                             e.zoneFrom, e.maxValue);
+            }
+            if (e.zoneStep != 0.0f && (!(e.zoneStep >= 1.0f) || e.zoneStep > 10000.0f)) {
+                sink->Fatal(line, "[element.%s] has zone_step=%g. It is the step in rpm the zone's start is rounded down to, from 1 to "
+                            "10000, for example zone_step=500.", id8, e.zoneStep);
             }
             if (!(e.zoneWidth > 0.0f) || e.zoneWidth > 10000.0f) {
                 sink->Fatal(line, "[element.%s] has zone_width=%g. It is the length of the zone in rpm, from 1 to 10000, for "

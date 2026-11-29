@@ -84,6 +84,9 @@ struct SkinElement {
     int cellWidth = 0, cellHeight = 0;
     int digits = 0;
     bool leadingZeros = false;
+    // `align=centre`: the digits shown (without leading zeros) sit in the middle of the `digits` places instead of at the right
+    // end (the owner, 2026-11-29: a speed of 7 or 154 centred in its readout box).
+    bool alignCentre = false;
     float spacing = 0.0f;                 // extra pixels between two digits
 
     // Bar: grows to the right, or upwards.
@@ -97,6 +100,9 @@ struct SkinElement {
     // `zone_from=8000`: the zone is fixed on the scale, from that value up to the dial's end, whatever the car's rev
     // limit (a warning band for serious over-revving). Negative = not given: the zone sits at the rev limit instead.
     float zoneFrom = -1.0f;
+    // `zone_step=500`: the zone starts at the multiple of that many rpm just below the car's rev limit and runs to the end
+    // of the dial's scale (the owner, 2026-11-29: a 7300 rpm limit on a 0-9000 dial gives 7000 to 9000). 0 = not given.
+    float zoneStep = 0.0f;
     uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
 
     // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
