@@ -111,6 +111,13 @@ private:
 // game's own cannot be read. Returns false if the thread could not start.
 bool CarSourceStart(Channel* channel, unsigned typedRevLimit);
 
+// Is this car being driven? The garage and the screens after a race hold a car whose engine reads 0 rpm and whose
+// speed is 0 (owner's run, 2026-11-29: the skin showed in the lobby); in a race the engine idles at 800 or more
+// even on the grid. A car that is not being driven is not shown.
+inline bool CarIsRunning(const CarSample& sample) {
+    return (sample.hasRpm && sample.rpm >= 100.0f) || (sample.hasSpeed && (sample.speedKph >= 1.0f || sample.speedKph <= -1.0f));
+}
+
 // The reading a sample makes (shared with the tests).
 Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs);
 

@@ -503,6 +503,7 @@ DWORD WINAPI CarThread(void*) {
     uint32_t discoverFailures = 0;
     bool loggedWaiting = false;
     bool loggedFirst = false;
+    bool loggedIdle = false;
     uint64_t lastLoss = 0;
     for (;;) {
         const uint64_t now = NowMs();
@@ -539,6 +540,16 @@ DWORD WINAPI CarThread(void*) {
         }
         CarSample sample;
         if (finder->Sample(&sample)) {
+            if (!CarIsRunning(sample)) {
+                if (!loggedIdle) {
+                    loggedIdle = true;
+                    Log("meters: the car found is not being driven (engine 0 rpm, speed 0: the garage or a screen after the race); the skin stays hidden until it is");
+                }
+                channel->Clear();
+                Sleep(50);
+                continue;
+            }
+            loggedIdle = false;
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
             if (!loggedFirst) {

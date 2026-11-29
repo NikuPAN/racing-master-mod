@@ -166,6 +166,14 @@ void TestGameMemory() {
     s.rpm = 20000.0f;
     r = ReadingFromSample(s, 0, 0);
     Check(Near(r.rpmFraction, 1.25f, 0.001f), "reading: an engine far past its limit is capped at 125 percent of the scale");
+    CarSample idle;
+    idle.hasSpeed = idle.hasRpm = true;
+    CarSample grid = idle;
+    grid.rpm = 800.0f;
+    CarSample rolling = idle;
+    rolling.speedKph = -3.0f;
+    Check(!CarIsRunning(idle) && CarIsRunning(grid) && CarIsRunning(rolling) && !CarIsRunning(CarSample()),
+          "reading: a car at 0 rpm and 0 km/h (the garage, the screens after a race) is not shown; an idling car on the grid and a car rolling backwards are");
     int32_t g = 99;
     Check(ToGear(0, &g) && g == 0 && ToGear(1, &g) && g == 1 && ToGear(9, &g) && g == 9 && ToGear(10, &g) && g == -1 && !ToGear(11, &g) &&
               !ToGear(-1, &g),
