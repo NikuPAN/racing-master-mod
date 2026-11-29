@@ -805,12 +805,12 @@ try {
     # into the demo drive) goes to out\screens with the panel's. The tachometer carries one dial per scale, shown by the car's rev
     # limit, so the typed rev limit picks the scale: 9000 (0-9), 13000 (the AE86, 0-15) and 22000 (an electric car, 0-24).
     $sampleCases = @(
-        @{ Skin = 'classic'; Limit = 9000;  Label = '53';  Elements = '13 elements, 11 pictures'; Shot = 'meters-classic' },
-        @{ Skin = 'classic'; Limit = 13000; Label = '53b'; Elements = '13 elements, 11 pictures'; Shot = 'meters-classic-13000' },
-        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport' },
-        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-11000' },
-        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-13000' },
-        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '13 elements, 9 pictures'; Shot = 'meters-sport-22000' })
+        @{ Skin = 'classic'; Limit = 9000;  Label = '53';  Elements = '15 elements, 13 pictures'; Shot = 'meters-classic' },
+        @{ Skin = 'classic'; Limit = 13000; Label = '53b'; Elements = '15 elements, 13 pictures'; Shot = 'meters-classic-13000' },
+        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '15 elements, 11 pictures'; Shot = 'meters-sport' },
+        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '15 elements, 11 pictures'; Shot = 'meters-sport-11000' },
+        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '15 elements, 11 pictures'; Shot = 'meters-sport-13000' },
+        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '15 elements, 11 pictures'; Shot = 'meters-sport-22000' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"

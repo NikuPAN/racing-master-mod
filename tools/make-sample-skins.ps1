@@ -77,32 +77,37 @@ function Draw-Face([string]$Path, [int]$Size, [double]$MinAngle, [double]$MaxAng
     Save-Canvas $c $Path
 }
 
-# A needle that points straight up, with its pivot at (Width/2, Length - Hub): a tapered blade and a short tail.
+# A needle that points straight up, with its pivot at (Width/2, Length - Tail): a tapered blade and a short tail, every corner
+# rounded (the outline is drawn again with a round join in the needle's own colour).
 function Draw-Needle([string]$Path, [int]$Width, [int]$Length, [int]$Tail, $Colour) {
     $c = New-Canvas $Width $Length
     $g = $c.Graphics
-    $tip = New-Object System.Drawing.PointF(($Width / 2.0), 1)
+    $outline = [single]3.0
+    $m = [single]($outline / 2.0 + 0.5)
     $pivotY = $Length - $Tail
     $points = [System.Drawing.PointF[]]@(
-        $tip,
-        (New-Object System.Drawing.PointF(($Width - 1), $pivotY)),
-        (New-Object System.Drawing.PointF(($Width * 0.75), ($Length - 1))),
-        (New-Object System.Drawing.PointF(($Width * 0.25), ($Length - 1))),
-        (New-Object System.Drawing.PointF(1, $pivotY)))
+        (New-Object System.Drawing.PointF(($Width / 2.0), $m)),
+        (New-Object System.Drawing.PointF(($Width - $m), $pivotY)),
+        (New-Object System.Drawing.PointF(($Width * 0.75), ($Length - $m))),
+        (New-Object System.Drawing.PointF(($Width * 0.25), ($Length - $m))),
+        (New-Object System.Drawing.PointF($m, $pivotY)))
     $g.FillPolygon((New-Object System.Drawing.SolidBrush($Colour)), $points)
+    $pen = New-Object System.Drawing.Pen($Colour, $outline)
+    $pen.LineJoin = 'Round'
+    $g.DrawPolygon($pen, $points)
     Save-Canvas $c $Path
 }
 
-# Twelve digit cells in one row: 0 to 9, N, R.
+# Fourteen digit cells in one row: 0 to 9, N, R, D (a car with one forward gear), V (a variable gearbox).
 function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$FontName, $Colour) {
-    $c = New-Canvas ($CellWidth * 12) $CellHeight
+    $c = New-Canvas ($CellWidth * 14) $CellHeight
     $g = $c.Graphics
     $font = New-Object System.Drawing.Font($FontName, [single]($CellHeight * 0.78), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $brush = New-Object System.Drawing.SolidBrush($Colour)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
-    $labels = '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R'
-    for ($i = 0; $i -lt 12; $i++) {
+    $labels = '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'V'
+    for ($i = 0; $i -lt 14; $i++) {
         $g.DrawString($labels[$i], $font, $brush, (New-Object System.Drawing.RectangleF(($i * $CellWidth), 0, $CellWidth, $CellHeight)), $format)
     }
     Save-Canvas $c $Path
@@ -138,11 +143,11 @@ function Get-LabelReach($Graphics, [string]$Text, $Font, [double]$dx, [double]$d
     return [Math]::Abs($dx) * $halfW + [Math]::Abs($dy) * $halfH
 }
 
-function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1) {
+function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm') {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $r = $Size / 2.0
-    $bezel = $Size * 0.0625
+    $bezel = $Size * 0.02   # a thin metal rim, like the classic skin's (the owner, 2026-11-29)
     # The metal rim: light at the top left, dark at the bottom right.
     $rect = New-Object System.Drawing.RectangleF(1, 1, ($Size - 2), ($Size - 2))
     $metal = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, (Color 235 237 242), (Color 120 124 134), 45.0)
@@ -162,19 +167,23 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
     $g.FillPath($face, $facePath)
     $g.DrawEllipse((New-Object System.Drawing.Pen((Color 20 21 25), 2)), [single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
 
+    # The speedometer's numbers are lighter and smaller than the tachometer's, so that its many numbers do not crowd the dial.
     $bigFont = $null
-    foreach ($name in 'Segoe UI Black', 'Segoe UI') {
-        $f = New-Object System.Drawing.Font($name, [single]($Size * 0.072), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $bigNames = if ($Kind -eq 'speed') { @('Segoe UI Semibold') } else { @('Segoe UI Black', 'Segoe UI') }
+    $bigSize = if ($Kind -eq 'speed') { 0.056 } else { 0.072 }
+    foreach ($name in $bigNames) {
+        $f = New-Object System.Drawing.Font($name, [single]($Size * $bigSize), $(if ($Kind -eq 'speed') { [System.Drawing.FontStyle]::Regular } else { [System.Drawing.FontStyle]::Bold }), [System.Drawing.GraphicsUnit]::Pixel)
         if ($f.Name -eq $name) { $bigFont = $f; break }
     }
-    $smallFont = New-Object System.Drawing.Font('Segoe UI Semibold', [single]($Size * 0.046), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+    if (-not $bigFont) { $bigFont = New-Object System.Drawing.Font('Segoe UI', [single]($Size * $bigSize), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel) }
+    $smallFont = New-Object System.Drawing.Font('Segoe UI Semibold', [single]($Size * $(if ($Kind -eq 'speed') { 0.04 } else { 0.046 })), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
     $bigBrush = New-Object System.Drawing.SolidBrush((Color 246 247 250))
     $smallBrush = New-Object System.Drawing.SolidBrush((Color 200 204 214))
     $redBrush = New-Object System.Drawing.SolidBrush((Color 235 70 60))
 
-    $outer = $r - $bezel - $Size * 0.035
+    $outer = $r - $bezel - $Size * 0.02
     $steps = [int][Math]::Round($Max / $Minor)
     for ($i = 0; $i -le $steps; $i++) {
         $v = $i * $Minor
@@ -193,7 +202,7 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         if ($kind -eq 'major' -or $kind -eq 'small') {
             $font = if ($kind -eq 'major') { $bigFont } else { $smallFont }
             $text = [string][int][Math]::Round($v)
-            $gap = if ($kind -eq 'major') { $Size * 0.034 } else { $Size * 0.012 }
+            $gap = if ($kind -eq 'major') { $Size * 0.012 } else { $Size * 0.008 }   # numbers close to their ticks
             $radius = $outer - $len - $gap - (Get-LabelReach $g $text $font $dx $dy)
             $brush = if ($red) { $redBrush } elseif ($kind -eq 'major') { $bigBrush } else { $smallBrush }
             $g.DrawString($text, $font, $brush, [single]($r + $dx * $radius), [single]($r + $dy * $radius), $format)
@@ -218,19 +227,26 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
     Save-Canvas $c $Path
 }
 
-# The sport skin's needle: a red tapered blade pointing straight up with a short tail; the pivot is at (Width/2, Length - Tail).
+# The sport skin's needle: a red tapered blade pointing straight up with a short tail, dark edging, every corner rounded; the pivot
+# is at (Width/2, Length - Tail).
 function Draw-SportNeedle([string]$Path, [int]$Width, [int]$Length, [int]$Tail) {
     $c = New-Canvas $Width $Length
     $g = $c.Graphics
+    $m = [single]3.0
     $pivotY = $Length - $Tail
     $points = [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF(($Width / 2.0), 1)),
-        (New-Object System.Drawing.PointF(($Width - 1), ($pivotY - 6))),
-        (New-Object System.Drawing.PointF(($Width * 0.8), ($Length - 1))),
-        (New-Object System.Drawing.PointF(($Width * 0.2), ($Length - 1))),
-        (New-Object System.Drawing.PointF(1, ($pivotY - 6))))
+        (New-Object System.Drawing.PointF(($Width / 2.0), $m)),
+        (New-Object System.Drawing.PointF(($Width - $m), ($pivotY - 6))),
+        (New-Object System.Drawing.PointF(($Width * 0.8), ($Length - $m))),
+        (New-Object System.Drawing.PointF(($Width * 0.2), ($Length - $m))),
+        (New-Object System.Drawing.PointF($m, ($pivotY - 6))))
+    $edge = New-Object System.Drawing.Pen((Color 120 14 8), [single]4.0)
+    $edge.LineJoin = 'Round'
+    $g.DrawPolygon($edge, $points)
     $g.FillPolygon((New-Object System.Drawing.SolidBrush((Color 232 40 28))), $points)
-    $g.DrawPolygon((New-Object System.Drawing.Pen((Color 120 14 8), 1)), $points)
+    $body = New-Object System.Drawing.Pen((Color 232 40 28), [single]2.0)
+    $body.LineJoin = 'Round'
+    $g.DrawPolygon($body, $points)
     Save-Canvas $c $Path
 }
 
@@ -248,19 +264,42 @@ function Draw-SportHub([string]$Path, [int]$Size) {
 
 # The tachometer scales. Ends in thousands of rpm; the rev limit range (rpm) each one is for follows the previous one's
 # without a gap, with 100 rpm to spare at the top of the first three because the game's own number is a float.
-# Red marks the last three numbers of each scale (`Red` is the first of them, in thousands of rpm): their ticks and numbers.
-$scales = @(
-    @{ Id = '9';  Red = 7;  Max = 9;  Range = '1-9100';      Zone = 1000; Numbers = @(0..9);   Ticks = 18; LongEvery = 2; Major = 1; Small = 0; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '12'; Red = 10; Max = 12; Range = '9101-12100';  Zone = 1000; Numbers = @(0..12);  Ticks = 24; LongEvery = 2; Major = 2; Small = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '15'; Red = 13; Max = 15; Range = '12101-15100'; Zone = 1500; Numbers = @(0..15);  Ticks = 30; LongEvery = 2; Major = 5; Small = 1; Mid = 0.5; Minor = 0.25 },
-    @{ Id = '24'; Red = 20; Max = 24; Range = '15101-40000'; Zone = 2000; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2; Major = 4; Small = 2; Mid = 1; Minor = 0.5 }
+# `Red` is where the red band starts, in thousands of rpm: the second-last number of the scale, so the band covers the last two
+# numbers and marks serious over-revving, whatever the car's own limit (the owner, 2026-11-29).
+# Classic labels every 1000 rpm up to 15 and every 2000 on the 24 scale; Sport labels every 1000 (up to 12) or 2000 (15, 24),
+# every number the same size.
+$classicScales = @(
+    @{ Id = '9';  Red = 8;  Max = 9;  Range = '1-9100';      Numbers = @(0..9);   Ticks = 18; LongEvery = 2 },
+    @{ Id = '12'; Red = 11; Max = 12; Range = '9101-12100';  Numbers = @(0..12);  Ticks = 24; LongEvery = 2 },
+    @{ Id = '15'; Red = 14; Max = 15; Range = '12101-15100'; Numbers = @(0..15);  Ticks = 30; LongEvery = 2 },
+    @{ Id = '24'; Red = 22; Max = 24; Range = '15101-40000'; Numbers = @(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24); Ticks = 24; LongEvery = 2 }
+)
+$sportScales = @(
+    @{ Id = '9';  Red = 8;  Max = 9;  Range = '1-9100';      Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '12'; Red = 11; Max = 12; Range = '9101-12100';  Major = 1; Mid = 0.5; Minor = 0.25 },
+    @{ Id = '15'; Red = 12; Max = 15; Range = '12101-15100'; Major = 2; Mid = 1;   Minor = 0.5 },
+    @{ Id = '24'; Red = 22; Max = 24; Range = '15101-40000'; Major = 2; Mid = 1;   Minor = 0.5 }
 )
 
-# One tachometer dial and its zone for a scale, as the text of skin.ini. The dial and the zone are shown only for cars whose
+# The speedometer scales, by the car's top speed in km/h (the game has four classes of car; the slowest, rally cars, need 240, the
+# sport and performance classes 320 and the race class 420). `Range` is the top speed each scale is for.
+$classicSpeedScales = @(
+    @{ Id = '240'; Max = 240; Range = '1-250';    Numbers = @(0, 40, 80, 120, 160, 200, 240);            Ticks = 24; LongEvery = 4 },
+    @{ Id = '320'; Max = 320; Range = '251-335';  Numbers = @(0, 40, 80, 120, 160, 200, 240, 280, 320);  Ticks = 32; LongEvery = 4 },
+    @{ Id = '420'; Max = 420; Range = '336-1000'; Numbers = @(0, 60, 120, 180, 240, 300, 360, 420);      Ticks = 42; LongEvery = 6 }
+)
+$sportSpeedScales = @(
+    @{ Id = '240'; Max = 240; Range = '1-250';    Major = 40; Small = 20; Mid = 10; Minor = 5 },
+    @{ Id = '320'; Max = 320; Range = '251-335';  Major = 40; Small = 20; Mid = 10; Minor = 5 },
+    @{ Id = '420'; Max = 420; Range = '336-1000'; Major = 60; Small = 30; Mid = 10; Minor = 5 }
+)
+
+# One tachometer dial and its red band for a scale, as the text of skin.ini. The dial and the band are shown only for cars whose
 # rev limit is in the scale's range.
 function Get-TachElements($Scale, [string]$Face, [string]$At, [string]$Needle, [string]$Pivot, [string]$Centre, [int]$ZoneRadius, [int]$ZoneThickness) {
     $id = $Scale.Id
     $maxValue = [int]($Scale.Max * 1000)
+    $zoneFrom = [int]($Scale.Red * 1000)
     return @"
 
 [element.rpm_dial_$id]
@@ -289,22 +328,48 @@ max_value=$maxValue
 min_angle=-135
 max_angle=135
 colour=EB463C
-zone_width=$($Scale.Zone)
+zone_from=$zoneFrom
 
 "@
 }
 
-# ---- classic: a small speed dial with its number, a big tachometer with the gear in its hub ------------------------
+# One speedometer dial for a scale: shown only for cars whose top speed is in the scale's range.
+function Get-SpeedElements($Scale, [string]$Face, [string]$At, [string]$Needle, [string]$Pivot, [string]$Centre) {
+    return @"
+
+[element.speed_dial_$($Scale.Id)]
+type=dial
+source=speed
+top_speed_range=$($Scale.Range)
+face=$Face
+at=$At
+needle=$Needle
+pivot=$Pivot
+centre=$Centre
+min_value=0
+max_value=$($Scale.Max)
+min_angle=-135
+max_angle=135
+
+"@
+}
+
+# ---- classic: a big tachometer with the gear in its hub, and a small speedometer at its top right, with its number --------
 $classic = Join-Path $out 'classic'
-# The speedometer is the small dial (200 px) and the tachometer the big one (300 px): the owner's choice, 2026-11-28.
-Draw-Face (Join-Path $classic 'speed_face.png') 200 -135 135 28 4 @(0, 40, 80, 120, 160, 200, 240, 280) -1
-# The tachometer: one face per scale, over the same 270 degrees; the red zone at the rev limit is a skin element of its
-# own (rpm_zone_*), drawn by the mod where the car's rev limit is, so the faces carry no red of their own.
-foreach ($s in $scales) {
+# The speedometer is the small dial (200 px) and the tachometer the big one (300 px): the owner's choice, 2026-11-28. Since
+# 2026-11-29 the tachometer is on the left and the speedometer sits right against it, its middle 50 px above the tachometer's, so the
+# pair fits the bottom right corner without covering the game's own meters.
+foreach ($s in $classicSpeedScales) {
+    Draw-Face (Join-Path $classic "speed_face_$($s.Id).png") 200 -135 135 $s.Ticks $s.LongEvery $s.Numbers -1
+}
+# The tachometer: one face per scale, over the same 270 degrees. The last two numbers and their ticks are red; the red band
+# is a skin element of its own (rpm_zone_*), drawn by the mod.
+foreach ($s in $classicScales) {
     Draw-Face (Join-Path $classic "rpm_face_$($s.Id).png") 300 -135 135 $s.Ticks $s.LongEvery $s.Numbers ($s.Red / $s.Max) 'x1000 rpm'
 }
-Draw-Needle (Join-Path $classic 'speed_needle.png') 12 86 18 (Color 240 90 50)
-Draw-Needle (Join-Path $classic 'rpm_needle.png') 14 132 24 (Color 240 90 50)
+# Needles reach 20 px further than before, over the numbers and the inner ends of the ticks, with rounded edges.
+Draw-Needle (Join-Path $classic 'speed_needle.png') 12 106 18 (Color 240 90 50)
+Draw-Needle (Join-Path $classic 'rpm_needle.png') 14 152 24 (Color 240 90 50)
 Draw-Atlas (Join-Path $classic 'digits_big.png') 24 36 'Segoe UI' (Color 240 242 248)
 Draw-Cap (Join-Path $classic 'cap_big.png') 30
 Draw-Cap (Join-Path $classic 'cap_small.png') 22
@@ -313,61 +378,55 @@ $ini = @'
 [skin]
 name=Classic
 author=Racing Master Mod
-description=Two round dials: a small speedometer with its number on the left, a big tachometer on the right with the gear in its middle. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm).
-size=540x310
-
-[element.speed_dial]
-type=dial
-source=speed
-face=speed_face.png
-at=0,55
-needle=speed_needle.png
-pivot=6,68
-centre=100,155
-min_value=0
-max_value=280
-min_angle=-135
-max_angle=135
-
+description=Two round dials: a big tachometer on the left with the gear in its middle, and a small speedometer with its number at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
+size=510x310
+'@
+foreach ($s in $classicSpeedScales) {
+    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '304,5' 'speed_needle.png' '6,88' '404,105'
+}
+$ini += @'
 [element.speed_cap]
 type=image
 picture=cap_small.png
-at=89,144
+at=393,94
 
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_big.png
 cell=24x36
-at=64,207
+at=368,157
 digits=3
 '@
-foreach ($s in $scales) {
-    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '240,5' 'rpm_needle.png' '7,108' '390,155' 125 7
+foreach ($s in $classicScales) {
+    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '0,5' 'rpm_needle.png' '7,128' '150,155' 125 7
 }
 $ini += @'
 [element.rpm_cap]
 type=image
 picture=cap_big.png
-at=375,140
+at=135,140
 
 [element.gear]
 type=digits
 source=gear
 atlas=digits_gear.png
 cell=30x44
-at=375,217
+at=135,217
 '@
 Set-Content -Path (Join-Path $classic 'skin.ini') -Value $ini -Encoding utf8
 
-# ---- sport: two equal dials (320 px), the speedometer with small and big numbers, many ticks and a readout ------------
+# ---- sport: two equal dials (320 px) with a thin rim, many ticks and a readout; the speedometer at the top right ----------
 $sport = Join-Path $out 'sport'
-# Speed 0-320 km/h: big numbers every 40, small ones every 20, a medium tick every 10 and a minor one every 5.
-Draw-SportFace (Join-Path $sport 'speed_face.png') 320 320 40 20 10 5 'km/h' 0.07 0.885 @{ Rect = @(126, 228, 68, 32); Fill = (Color 150 168 70) }
-foreach ($s in $scales) {
-    Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } $s.Red
+# Speed: big numbers every 40 (60 on the 0-420 scale), small ones in between, a medium tick every 10 and a minor one every 5.
+foreach ($s in $sportSpeedScales) {
+    Draw-SportFace (Join-Path $sport "speed_face_$($s.Id).png") 320 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 @{ Rect = @(126, 228, 68, 32); Fill = (Color 150 168 70) } -1 'speed'
 }
-Draw-SportNeedle (Join-Path $sport 'needle.png') 14 160 34
+# The tachometer: every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24), the last two numbers red.
+foreach ($s in $sportScales) {
+    Draw-SportFace (Join-Path $sport "rpm_face_$($s.Id).png") 320 $s.Max $s.Major 0 $s.Mid $s.Minor 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } $s.Red 'rpm'
+}
+Draw-SportNeedle (Join-Path $sport 'needle.png') 14 180 34
 Draw-SportHub (Join-Path $sport 'hub.png') 46
 Draw-Atlas (Join-Path $sport 'digits_lcd.png') 19 26 'Segoe UI' (Color 28 36 14)
 Draw-Atlas (Join-Path $sport 'digits_gear.png') 26 36 'Segoe UI' (Color 250 190 60)
@@ -375,50 +434,41 @@ $ini = @'
 [skin]
 name=Sport
 author=Racing Master Mod
-description=Two equal metal-rimmed dials with many ticks and big and small numbers: the speedometer (0-320 km/h) with a readout, the tachometer with the gear. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm).
-size=680x340
-
-[element.speed_dial]
-type=dial
-source=speed
-face=speed_face.png
-at=0,10
-needle=needle.png
-pivot=7,126
-centre=160,170
-min_value=0
-max_value=320
-min_angle=-135
-max_angle=135
-
+description=Two equal thin-rimmed dials with many ticks: the tachometer on the left with the gear, the speedometer with a readout at its top right. The tachometer scale follows the car's rev limit (0-9, 0-12, 0-15 or 0-24 thousand rpm) and the speedometer scale the car's top speed (0-240, 0-320 or 0-420 km/h).
+size=644x390
+'@
+foreach ($s in $sportSpeedScales) {
+    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '324,10' 'needle.png' '7,146' '484,170'
+}
+$ini += @'
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_lcd.png
 cell=19x26
-at=131,241
+at=455,241
 digits=3
 
 [element.speed_hub]
 type=image
 picture=hub.png
-at=137,147
+at=461,147
 '@
-foreach ($s in $scales) {
-    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '360,10' 'needle.png' '7,126' '520,170' 139 8
+foreach ($s in $sportScales) {
+    $ini += Get-TachElements $s "rpm_face_$($s.Id).png" '0,60' 'needle.png' '7,146' '160,220' 152 5
 }
 $ini += @'
 [element.rpm_hub]
 type=image
 picture=hub.png
-at=497,147
+at=137,197
 
 [element.gear]
 type=digits
 source=gear
 atlas=digits_gear.png
 cell=26x36
-at=507,248
+at=147,298
 '@
 Set-Content -Path (Join-Path $sport 'skin.ini') -Value $ini -Encoding utf8
 
