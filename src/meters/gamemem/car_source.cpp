@@ -932,10 +932,10 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
         r.gear = gear;
         r.valid |= kHasGear;
     }
-    // The car's class tells the speedometer's scale: Extreme (A) cars reach 420 km/h, Performance (B) and Sport (C) cars 320 (the owner's classes,
+    // The car's class tells the speedometer's scale: the speedometers the owner chose for the classes: Extreme (A) 360 km/h, Performance (B) 300, Sport (C) 260 (the owner's classes,
     // matched against the log 2026-11-29). Other letters (Off-road has not been matched yet) leave it to the guess from the speed reached.
     if (sample.classLetter == 'A' || sample.classLetter == 'B' || sample.classLetter == 'C') {
-        r.topSpeedKph = sample.classLetter == 'A' ? 420.0f : 320.0f;
+        r.topSpeedKph = sample.classLetter == 'A' ? 360.0f : (sample.classLetter == 'B' ? 300.0f : 260.0f);
         r.valid |= kHasTopSpeed;
     }
     // The car's top speed, when the game's own number is a plausible one in km/h.
@@ -974,7 +974,17 @@ DWORD WINAPI CarThread(void*) {
     bool lastFinished = false;
     int finishLines = 0;
     uint64_t racerLogAt = 0;
+    // What this thread costs, logged every 30 s while a car is read: samples taken, the average and the largest time one took; and each search's time.
+    uint64_t costAt = 0;
+    unsigned costSamples = 0;
+    double costMs = 0.0, costWorstMs = 0.0;
+    LARGE_INTEGER qpcFrequency;
+    QueryPerformanceFrequency(&qpcFrequency);
+    int searchReports = 0;
     DrivenFilter driven;
+    PauseDetector pause;
+    bool wasPaused = false;
+    int pauseLines = 0;
     int32_t lastRawGear = -99;
     int gearLines = 0;
     uint64_t lastLoss = 0;
@@ -999,9 +1009,20 @@ DWORD WINAPI CarThread(void*) {
         }
         if (!finder->HasCar()) {
             if (now >= nextAttemptMs) {
-                if (finder->FindCar()) {
+                LARGE_INTEGER searchStart, searchEnd;
+                QueryPerformanceCounter(&searchStart);
+                const bool foundCar = finder->FindCar();
+                QueryPerformanceCounter(&searchEnd);
+                if (searchReports < 6 || foundCar) {
+                    ++searchReports;
+                    Log("meters: looking for the car took %.1f ms%s", static_cast<double>(searchEnd.QuadPart - searchStart.QuadPart) * 1000.0 / static_cast<double>(qpcFrequency.QuadPart),
+                        searchReports == 6 ? " (the next failed searches are not logged)" : "");
+                }
+                if (foundCar) {
                     loggedFirst = false;
                     driven.Reset();
+                    pause.Reset();
+                    wasPaused = false;
                     finishArmed = false;
                     lastFinished = false;
                     Log("meters: found %s (%d car%s in memory)", finder->IdentifiedPlayer() ? "the player's car" : "a car, taken as the player's",
@@ -1015,7 +1036,24 @@ DWORD WINAPI CarThread(void*) {
             continue;
         }
         CarSample sample;
-        if (finder->Sample(&sample)) {
+        LARGE_INTEGER sampleStart, sampleEnd;
+        QueryPerformanceCounter(&sampleStart);
+        const bool sampled = finder->Sample(&sample);
+        QueryPerformanceCounter(&sampleEnd);
+        if (sampled) {
+            const double ms = static_cast<double>(sampleEnd.QuadPart - sampleStart.QuadPart) * 1000.0 / static_cast<double>(qpcFrequency.QuadPart);
+            ++costSamples;
+            costMs += ms;
+            if (ms > costWorstMs) costWorstMs = ms;
+            if (costAt == 0) costAt = now + 3000;
+            if (now >= costAt) {
+                Log("meters reading cost: %u samples in the last stretch, %.3f ms each on average, %.3f ms at worst", costSamples, costMs / costSamples, costWorstMs);
+                costSamples = 0;
+                costMs = costWorstMs = 0.0;
+                costAt = now + 30000;
+            }
+        }
+        if (sampled) {
             // The game's own "race finished" flag: trusted only after it has been seen off while the car was moving (an object that
             // merely looks like the flag would otherwise hide the skin in the middle of a race), then it hides the skin until the next car.
             if (sample.hasFinished) {
@@ -1027,7 +1065,16 @@ DWORD WINAPI CarThread(void*) {
                 lastFinished = sample.finished;
             }
             const bool raceOver = finishArmed && sample.hasFinished && sample.finished;
-            if (!driven.Update(CarLooksDriven(sample) && !raceOver, now)) {
+            const bool paused = pause.Update(sample, now);
+            if (paused != wasPaused) {
+                wasPaused = paused;
+                if (pauseLines < 20) {
+                    ++pauseLines;
+                    Log("meters: the car's numbers %s (speed %.0f km/h)%s", paused ? "have stopped changing" : "move again", static_cast<double>(sample.speedKph),
+                        paused ? ": the game is paused, the skin is hidden" : "");
+                }
+            }
+            if (!driven.Update(CarLooksDriven(sample) && !raceOver && !paused, now)) {
                 if (!loggedIdle) {
                     loggedIdle = true;
                     Log("meters: the car found is not being driven (neutral or a dead engine, and not moving: the garage or a screen after the race); the skin stays hidden until it is");

@@ -271,9 +271,9 @@ void TestGameMemory() {
     Reading rc = ReadingFromSample(classy, 0, 0);
     classy.classLetter = 'Z';
     Reading rz = ReadingFromSample(classy, 0, 0);
-    Check((ra.valid & kHasTopSpeed) && Near(ra.topSpeedKph, 420.0f, 0.1f) && (rb.valid & kHasTopSpeed) && Near(rb.topSpeedKph, 320.0f, 0.1f) &&
-              (rc.valid & kHasTopSpeed) && Near(rc.topSpeedKph, 320.0f, 0.1f) && !(rz.valid & kHasTopSpeed),
-          "reading: class A (Extreme) gives a top speed of 420 km/h, B (Performance) and C (Sport) 320, and a class not matched yet gives none");
+    Check((ra.valid & kHasTopSpeed) && Near(ra.topSpeedKph, 360.0f, 0.1f) && (rb.valid & kHasTopSpeed) && Near(rb.topSpeedKph, 300.0f, 0.1f) &&
+              (rc.valid & kHasTopSpeed) && Near(rc.topSpeedKph, 260.0f, 0.1f) && !(rz.valid & kHasTopSpeed),
+          "reading: class A (Extreme) gives a speedometer of 360 km/h, B (Performance) 300, C (Sport) 260, and a class not matched yet gives none");
     // A variable gearbox (the flag in the car's state) shows V in the car's gears; a one-gear car shows D; others show their number.
     CarSample gears;
     gears.hasGear = true;
@@ -293,6 +293,27 @@ void TestGameMemory() {
     Check(rv.gear == kGearVariable && rn.gear == 3 && rd.gear == kGearDrive && rneutral.gear == 0,
           "reading: a variable gearbox shows V, a one-gear car D, a normal car its gear, and neutral stays neutral",
           "v=%d n=%d d=%d neutral=%d", rv.gear, rn.gear, rd.gear, rneutral.gear);
+    // Pause: a moving car whose speed and rpm stay bit for bit the same for 400 ms is paused; driving changes them, standing still is not told.
+    PauseDetector pauseDetector;
+    CarSample moving;
+    moving.hasSpeed = moving.hasRpm = true;
+    moving.speedKph = 120.0f;
+    moving.rpm = 5000.0f;
+    bool p0 = pauseDetector.Update(moving, 1000);
+    moving.speedKph = 120.5f;
+    bool p1 = pauseDetector.Update(moving, 1100);   // it changes: not paused
+    bool p2 = pauseDetector.Update(moving, 1300);   // the same for 200 ms
+    bool p3 = pauseDetector.Update(moving, 1550);   // the same for 450 ms: paused
+    moving.speedKph = 121.0f;
+    bool p4 = pauseDetector.Update(moving, 1600);   // moves again
+    CarSample standing;
+    standing.hasSpeed = standing.hasRpm = true;
+    standing.speedKph = 0.0f;
+    standing.rpm = 850.0f;
+    pauseDetector.Update(standing, 2000);
+    bool p5 = pauseDetector.Update(standing, 5000);  // standing still for 3 s: not paused by this rule
+    Check(!p0 && !p1 && !p2 && p3 && !p4 && !p5, "pause: a moving car whose numbers stay identical for 400 ms is paused; changing numbers and a standing car are not",
+          "%d %d %d %d %d %d", p0, p1, p2, p3, p4, p5);
     int32_t g = 99;
     Check(ToGear(0, &g) && g == 0 && ToGear(1, &g) && g == 1 && ToGear(9, &g) && g == 9 && ToGear(10, &g) && g == -1 && !ToGear(11, &g) &&
               !ToGear(-1, &g),

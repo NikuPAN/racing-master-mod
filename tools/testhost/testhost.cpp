@@ -2872,6 +2872,19 @@ int main(int argc, char** argv) {
         car.rpm = r.rpmFraction * car.revLimitRpm;
         car.rawGear = r.gear;
         mtr::SetFakePlayerCar(car);
+        // A moving car's numbers never stand perfectly still (the mod treats that as the game being paused), so the stand-in's change by a hair
+        // every few milliseconds, too little to change the digits the skin shows.
+        static mtr::FakeCar s_driven;
+        s_driven = car;
+        CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+            for (unsigned n = 0;; ++n) {
+                mtr::FakeCar c = s_driven;
+                c.speedKph += (n & 1) ? 0.004f : -0.004f;
+                c.rpm += (n & 1) ? 0.5f : -0.5f;
+                mtr::SetFakePlayerCar(c);
+                Sleep(8);
+            }
+        }, nullptr, 0, nullptr);
     }
 
     const bool forwardingOk = CheckForwarding();

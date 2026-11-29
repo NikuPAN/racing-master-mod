@@ -188,6 +188,33 @@ private:
     uint64_t since_ = 0;
 };
 
+// Is the game paused? Pausing stops the world, so a moving car's speed and rpm stay bit for bit the same, where driving always changes them a
+// little at every step (owner's request, 2026-11-29: the gauge stayed in the pause menu). There is no game flag read for it (the game has many
+// unrelated IsPaused functions); a car that is standing still cannot be told from one that is paused, and it is left showing.
+class PauseDetector {
+public:
+    // Call with each sample; true while the numbers of a car moving at 3 km/h or more have not changed for 400 ms.
+    bool Update(const CarSample& sample, uint64_t nowMs) {
+        uint32_t speedBits = 0, rpmBits = 0;
+        std::memcpy(&speedBits, &sample.speedKph, 4);
+        std::memcpy(&rpmBits, &sample.rpm, 4);
+        if (!started_ || speedBits != speedBits_ || rpmBits != rpmBits_) {
+            started_ = true;
+            speedBits_ = speedBits;
+            rpmBits_ = rpmBits;
+            changedAt_ = nowMs;
+        }
+        const bool moving = sample.hasSpeed && (sample.speedKph >= 3.0f || sample.speedKph <= -3.0f);
+        return moving && nowMs - changedAt_ >= 400;
+    }
+    void Reset() { started_ = false; }
+
+private:
+    bool started_ = false;
+    uint32_t speedBits_ = 0, rpmBits_ = 0;
+    uint64_t changedAt_ = 0;
+};
+
 // The reading a sample makes (shared with the tests).
 Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs);
 
