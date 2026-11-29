@@ -220,17 +220,18 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
             }
             case ElementType::Digits: {
                 const int cells = e.cellWidth > 0 ? art->width / e.cellWidth : 0;
-                if (e.cellWidth <= 0 || art->width % e.cellWidth != 0 || (cells != 10 && cells != 12)) {
-                    Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10 or 12 digits of "
-                        "cell=%dx%d. The atlas is one row: 0 to 9, and for the gear also N and R after them.",
+                if (e.cellWidth <= 0 || art->width % e.cellWidth != 0 || (cells != 10 && cells != 12 && cells != 14)) {
+                    Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10, 12 or 14 digits of "
+                        "cell=%dx%d. The atlas is one row: 0 to 9, and for the gear also N and R, then D and V, after them.",
                         e.id.c_str(), e.picture.c_str(), art->width, e.cellWidth, e.cellHeight);
                     ok = false;
                 } else if (art->height < e.cellHeight) {
                     Say(messages, true, "[element.%s]: the atlas %s is only %d pixels high, less than the cell height %d.",
                         e.id.c_str(), e.picture.c_str(), art->height, e.cellHeight);
                     ok = false;
-                } else if (e.source == Source::Gear && cells != 12) {
-                    Say(messages, true, "[element.%s]: showing the gear needs 12 cells in the atlas (0 to 9, then N, then R); "
+                } else if (e.source == Source::Gear && cells != 12 && cells != 14) {
+                    Say(messages, true, "[element.%s]: showing the gear needs 12 cells in the atlas (0 to 9, then N, then R), or 14 with D "
+                        "and V (a car with one forward gear, a car with a variable gearbox) after them; "
                         "%s has %d.", e.id.c_str(), e.picture.c_str(), cells);
                     ok = false;
                 }

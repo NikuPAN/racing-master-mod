@@ -151,6 +151,18 @@ float EffectiveRevLimit(const Reading& r) {
     return g_settings.demo ? static_cast<float>(kDemoRevLimitRpm) : 0.0f;
 }
 
+// The car's top speed that picks the speedometer's scale: the game's own for the car when it could be read, else a guess
+// from how fast the car has gone: 320 km/h (the common kind), 420 once it has been seen faster than 320 (kept until the
+// game restarts). One writer (the frame thread), so a plain static.
+float EffectiveTopSpeed(const Reading& r) {
+    static float peak = 0.0f;
+    if ((r.valid & kHasTopSpeed) && r.topSpeedKph > 0.0f) {
+        return r.topSpeedKph;
+    }
+    if ((r.valid & kHasSpeed) && r.speedKph > peak) peak = r.speedKph;
+    return peak > 330.0f ? 420.0f : 320.0f;
+}
+
 // The value a source means, in the unit the element asked for. False when the reading lacks it.
 bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
     switch (e.source) {
@@ -222,9 +234,14 @@ void DrawCell(ImDrawList* list, const Placement& p, const SkinElement& e, int in
 void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
     const float step = e.cellWidth + e.spacing;
     if (e.source == Source::Gear) {
-        // Only the last place shows the gear: its number, N for neutral, R for reverse.
+        // Only the last place shows the gear: its number, N for neutral, R for reverse, D for a car with one forward
+        // gear and V for a variable gearbox (an atlas of 12 cells has no D and V: nothing is drawn for those).
         const int gear = static_cast<int>(std::lround(value));
-        const int index = gear > 0 ? (gear > 9 ? 9 : gear) : (gear == 0 ? 10 : 11);
+        int index = gear > 0 ? (gear > 9 ? 9 : gear) : (gear == 0 ? 10 : 11);
+        if (gear == kGearDrive) index = 12;
+        if (gear == kGearVariable) index = 13;
+        const Picture& atlas = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+        if ((index + 1) * e.cellWidth > atlas.width) return;
         DrawCell(list, p, e, index, e.x + (e.digits - 1) * step);
         return;
     }
@@ -262,8 +279,9 @@ void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float v
 // The coloured end of a tachometer: an arc from `zoneWidth` rpm below the rev limit to the limit, on the scale of
 // the dial it sits over (same value range and angles). Stroked along the middle of its thickness.
 void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit) {
-    const float from = std::max(limit - e.zoneWidth, e.minValue);
-    const float to = std::min(limit, e.maxValue);
+    // zone_from: a fixed band up to the end of the scale; otherwise the last zoneWidth rpm below the car's rev limit.
+    const float from = e.zoneFrom >= 0.0f ? std::max(e.zoneFrom, e.minValue) : std::max(limit - e.zoneWidth, e.minValue);
+    const float to = e.zoneFrom >= 0.0f ? e.maxValue : std::min(limit, e.maxValue);
     if (!(to > from)) {
         return;
     }
@@ -340,9 +358,10 @@ void DrawFrame(float displayWidth, float displayHeight) {
     const Placement placement = Place(displayWidth, displayHeight);
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const float revLimit = EffectiveRevLimit(reading);
+    const float topSpeed = EffectiveTopSpeed(reading);
     for (const SkinElement& e : g_skin->def.elements) {
-        if (!RevRangeAllows(e, revLimit)) {
-            continue;   // for another kind of car (rev_limit_range)
+        if (!RevRangeAllows(e, revLimit) || !TopSpeedAllows(e, topSpeed)) {
+            continue;   // for another kind of car (rev_limit_range, top_speed_range)
         }
         float value = 0.0f;
         switch (e.type) {
@@ -359,7 +378,7 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
                 break;
             case ElementType::Zone:
-                if ((reading.valid & kHasRpm) && EffectiveRevLimit(reading) > 0.0f) {
+                if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || EffectiveRevLimit(reading) > 0.0f)) {
                     DrawZone(list, placement, e, EffectiveRevLimit(reading));
                 }
                 break;

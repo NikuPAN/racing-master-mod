@@ -20,7 +20,13 @@ enum ReadingBits : uint32_t {
     kHasRpm = 2,
     kHasGear = 4,
     kHasRevLimit = 8,   // the car's own rev limit, read from the game (revLimitRpm)
+    kHasTopSpeed = 16,  // the car's own top speed, read from the game (topSpeedKph)
 };
+
+// Gear values beyond reverse (-1), neutral (0) and the forward gears (1 and up). A car with a single forward gear
+// (an electric car) is shown as D, a car with a continuously variable gearbox as V, as the game's own display does.
+constexpr int32_t kGearDrive = 20;
+constexpr int32_t kGearVariable = 21;
 
 struct Reading {
     float speedKph = 0.0f;     // kHasSpeed
@@ -29,6 +35,7 @@ struct Reading {
     float rpmFraction = 0.0f;
     int32_t gear = 0;          // kHasGear: 0 neutral, -1 reverse, 1 and up forward
     float revLimitRpm = 0.0f;  // kHasRevLimit: the car's rev limit in rpm, as the game has it
+    float topSpeedKph = 0.0f;  // kHasTopSpeed: the car's top speed in km/h, as the game has it
     uint32_t valid = 0;
     uint64_t tickMs = 0;       // GetTickCount64 when it was measured
 };
@@ -83,7 +90,7 @@ public:
     }
 
 private:
-    static constexpr int kWords = 7;
+    static constexpr int kWords = 8;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -93,6 +100,7 @@ private:
         w[4] = static_cast<uint32_t>(r.tickMs & 0xFFFFFFFFu);
         w[5] = static_cast<uint32_t>(r.tickMs >> 32);
         std::memcpy(&w[6], &r.revLimitRpm, 4);
+        std::memcpy(&w[7], &r.topSpeedKph, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -101,6 +109,7 @@ private:
         r->valid = w[3];
         r->tickMs = (static_cast<uint64_t>(w[5]) << 32) | w[4];
         std::memcpy(&r->revLimitRpm, &w[6], 4);
+        std::memcpy(&r->topSpeedKph, &w[7], 4);
     }
 
     std::atomic<uint32_t> seq_{0};

@@ -242,7 +242,7 @@ const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
-                                 "min_angle", "max_angle", "colour", "color", "zone_width"};
+                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -253,7 +253,7 @@ bool Contains(const char* const (&keys)[N], const std::string& key) {
 }
 
 bool KeyBelongsTo(ElementType type, const std::string& key) {
-    if (key == "rev_limit_range") return true;   // any element
+    if (key == "rev_limit_range" || key == "top_speed_range") return true;   // any element
     switch (type) {
         case ElementType::Image: return Contains(kImageKeys, key);
         case ElementType::Dial: return Contains(kDialKeys, key);
@@ -400,6 +400,22 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                             "example rev_limit_range=9001-15000 (the element then shows only for cars whose rev limit is in it).",
                             Shown(k.value).c_str());
             }
+        } else if (k.key == "top_speed_range") {
+            // "1-250": the car's top speed in km/h, lowest and highest (both included).
+            const size_t dash = k.value.find('-', 1);
+            float lo = 0.0f, hi = 0.0f;
+            if (dash != std::string::npos && ParseFloat(Trim(k.value.substr(0, dash)), &lo) && ParseFloat(Trim(k.value.substr(dash + 1)), &hi) &&
+                lo >= 0.0f && hi >= lo && hi <= 100000.0f) {
+                e.hasTopSpeedRange = true;
+                e.topSpeedMin = lo;
+                e.topSpeedMax = hi;
+            } else {
+                sink->Fatal(k.line, "\"top_speed_range=%s\" is not a range of top speeds in km/h, lowest then highest. Write for "
+                            "example top_speed_range=251-335 (the element then shows only for cars whose top speed is in it).",
+                            Shown(k.value).c_str());
+            }
+        } else if (k.key == "zone_from") {
+            TakeNumber(k, &e.zoneFrom, "8000", sink);
         } else if (k.key == "zone_width") {
             TakeNumber(k, &e.zoneWidth, "1000", sink);
         } else if (k.key == "colour" || k.key == "color") {
@@ -545,6 +561,11 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (radiusSeen && thicknessSeen && (!(e.radius > 0.0f) || !(e.thickness > 0.0f) || e.thickness > e.radius * 2.0f)) {
                 sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
                             "thicker than twice its radius.", id8, e.radius, e.thickness);
+            }
+            if (e.zoneFrom >= 0.0f && e.zoneFrom >= e.maxValue) {
+                sink->Fatal(line, "[element.%s] has zone_from=%g, which is not below the end of the scale (max_value=%g). The zone "
+                            "runs from zone_from up to the end of the scale, for example zone_from=8000 on a 9000 scale.", id8,
+                            e.zoneFrom, e.maxValue);
             }
             if (!(e.zoneWidth > 0.0f) || e.zoneWidth > 10000.0f) {
                 sink->Fatal(line, "[element.%s] has zone_width=%g. It is the length of the zone in rpm, from 1 to 10000, for "

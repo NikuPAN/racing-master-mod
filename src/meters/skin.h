@@ -94,6 +94,9 @@ struct SkinElement {
     // `thickness` wide whose middle is at `radius - thickness / 2`.
     float radius = 0.0f, thickness = 0.0f;
     float zoneWidth = 1000.0f;            // rpm
+    // `zone_from=8000`: the zone is fixed on the scale, from that value up to the dial's end, whatever the car's rev
+    // limit (a warning band for serious over-revving). Negative = not given: the zone sits at the rev limit instead.
+    float zoneFrom = -1.0f;
     uint8_t colourR = 235, colourG = 70, colourB = 60, colourA = 255;
 
     // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
@@ -101,11 +104,22 @@ struct SkinElement {
     // 0-24 thousand rpm) and show the one that fits. With no limit known the element stays hidden.
     bool hasRevRange = false;
     float revRangeMin = 0.0f, revRangeMax = 0.0f;
+
+    // Any element: `top_speed_range=MIN-MAX` (km/h). The element is drawn only while the car's top speed lies in that
+    // range, so a skin can carry a speedometer scale for each kind of car (0-240 for rally cars, 0-320, 0-420).
+    // When the game's own top speed for the car is not known the mod assumes 320, and 420 after seeing more than that.
+    bool hasTopSpeedRange = false;
+    float topSpeedMin = 0.0f, topSpeedMax = 0.0f;
 };
 
 // Whether an element is shown for a car with this rev limit (0 = unknown). Elements without a range always are.
 inline bool RevRangeAllows(const SkinElement& e, float revLimitRpm) {
     return !e.hasRevRange || (revLimitRpm > 0.0f && revLimitRpm >= e.revRangeMin && revLimitRpm <= e.revRangeMax);
+}
+
+// Whether an element is shown for a car with this top speed in km/h (never unknown: the caller supplies its guess).
+inline bool TopSpeedAllows(const SkinElement& e, float topSpeedKph) {
+    return !e.hasTopSpeedRange || (topSpeedKph >= e.topSpeedMin && topSpeedKph <= e.topSpeedMax);
 }
 
 struct SkinDef {

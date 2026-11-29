@@ -41,9 +41,9 @@ max_angle=135
 | `dial` | speed, rpm | `source`, `needle`, `min_angle`, `max_angle`, speed: `max_value`; with a `face`: `at`; without: `centre` | `face`, `pivot`, `centre`, `min_value`, `unit` |
 | `digits` | speed, gear | `source`, `atlas`, `cell=WxH`, `at` | `digits` (1 to 6, default 3 for speed and 1 for gear), `leading_zeros=0/1`, `spacing`, `unit` |
 | `bar` | speed, rpm | `source`, `picture`, `at`, speed or rpm in rpm: `max_value` | `min_value`, `direction=right/up`, `unit` |
-| `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000) |
+| `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000), `zone_from` (fixed start, rpm) |
 
-The **atlas** is one row of equal cells: `0123456789`, or for the gear `0123456789NR` (12 cells).
+The **atlas** is one row of equal cells: `0123456789`, or for the gear `0123456789NR` (12 cells) or `0123456789NRDV` (14 cells: D is a car with one forward gear, an electric car; V a variable gearbox; with 12 cells nothing is drawn for D and V).
 Digits are right-aligned. The gear is shown as its number, `N` for neutral and `R` for reverse.
 
 **The rpm comes as a fraction** (0 at the empty end of the game's own tachometer, 1 at its full end): the game's
@@ -62,11 +62,21 @@ range; with no limit known it stays hidden. Put a tachometer dial and its zone f
 hub cap and the gear (no range) once. Ranges should follow each other without gaps (`1-9000`, `9001-12000`, ...): a limit that falls in none
 shows no tachometer. The check is `RevRangeAllows` in `skin.h`, tested in `meterstest_skin.cpp`.
 
+**The same for the speedometer: `top_speed_range=MIN-MAX`** (any element, km/h, both ends included; 2026-11-29, the owner's request: rally
+cars need a 0-240 dial, sport and performance cars 0-320, race cars 0-420). An element with the key is drawn only while the car's top
+speed lies in the range. The mod takes the top speed from the game's own number for the car when it can read a plausible one (120 to 700 km/h;
+no such getter has been decoded yet, see `meters-memory.md`); otherwise it guesses 320 and switches to 420 once the car has gone faster than 330
+(`EffectiveTopSpeed` in `skin_draw.cpp`). The samples use `1-250`, `251-335`, `336-1000`. The check is `TopSpeedAllows` in `skin.h`.
+
 **The zone** is the coloured end of the scale: an arc that runs from `zone_width` rpm below the rev limit up to the
 limit, on the scale of the dial it sits over (give it the same `centre`, `min_value`/`max_value` and angles; `radius` is
 its outer edge and `thickness` its width, stroked along the middle). It is its own element, drawn where the limit is, so
 a face picture carries no red zone of its own and the zone moves with the limit. Draw order is file order: put the zone
 after the dial it sits over.
+
+**`zone_from=8000`** (2026-11-29, the owner's request) makes the zone a fixed band on the scale: from that value up to `max_value`,
+whatever the car's rev limit, so it can mark serious over-revving (the samples start it at the scale's second-last number: 8000 on a 9000 scale).
+It must be below `max_value`. Without it the zone follows the rev limit as described above.
 
 ## What the loader checks, and says
 
@@ -81,7 +91,7 @@ max_angle=135.`), the key and an example, so a skin maker can fix the file witho
 - Fatal, pictures: a name that is not a plain `.png` file in the skin's own folder (no folder, no
   drive, no `..`, no leading dot, no `* ? " < > |`); a file that is missing (named with the element
   that wants it), not a PNG, cut short, over 16 MB, over 4096 pixels either way; all pictures
-  together over 64 MB as RGBA; a pivot outside its needle picture; an atlas that is not 10 or 12
+  together over 64 MB as RGBA; a pivot outside its needle picture; an atlas that is not 10, 12 or 14
   whole cells wide, or lower than its cells, or (for the gear) without the N and R cells.
 - Notes: unknown keys and sections (the typo `max_angel` is named), a key that does not belong to
   the element's type, `unit` on a non-speed source, keys before the first section, an element that

@@ -50,8 +50,11 @@ void TestTelemetry() {
     r.gear = 4;
     r.valid = meters::kHasSpeed | meters::kHasRpm | meters::kHasGear;
     r.tickMs = (static_cast<uint64_t>(7) << 32) | 12345u;   // above 32 bits: both halves must survive
+    r.topSpeedKph = 322.5f;
+    r.valid |= meters::kHasTopSpeed;
     channel.Publish(r);
     const bool got = channel.Read(&seen);
+    Check(got && seen.topSpeedKph == 322.5f && (seen.valid & meters::kHasTopSpeed), "telemetry: the car's top speed travels with the reading");
     Check(got && seen.speedKph == 123.5f && seen.rpmFraction == 0.75f && seen.gear == 4 && seen.valid == r.valid &&
               seen.tickMs == r.tickMs,
           "telemetry: a published reading comes back whole, a 64-bit tick included",

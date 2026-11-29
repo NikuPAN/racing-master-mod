@@ -206,7 +206,7 @@ void TestSkinLoad() {
         Put(atlasDir, "skin.ini", std::string(kHead) + "[element.n]\ntype=digits\nsource=speed\natlas=a.png\ncell=8x12\nat=0,0\n");
         Put(atlasDir, "a.png", MakePng(85, 12, Solid(85, 12, 1, 1, 1, 255)));
         const Loaded odd = Load(atlasDir);
-        Check(!odd.ok && Says(odd, "the atlas a.png is 85 pixels wide, which is not 10 or 12 digits of cell=8x12"),
+        Check(!odd.ok && Says(odd, "the atlas a.png is 85 pixels wide, which is not 10, 12 or 14 digits of cell=8x12"),
               "skin load: an atlas that is not a whole number of cells is refused", "%s", Dump(odd).c_str());
 
         const std::wstring shortDir = work.Folder(L"atlas-short");
@@ -221,6 +221,10 @@ void TestSkinLoad() {
         const Loaded gear10 = Load(gearDir);
         Check(!gear10.ok && Says(gear10, "showing the gear needs 12 cells") && Says(gear10, "then N, then R"),
               "skin load: the gear needs the N and R cells, and the message says where they go");
+        Put(gearDir, "a.png", MakePng(96, 12, Solid(96, 12, 1, 1, 1, 255)));
+        Check(Load(gearDir).ok, "skin load: a gear atlas of 12 cells loads");
+        Put(gearDir, "a.png", MakePng(112, 12, Solid(112, 12, 1, 1, 1, 255)));
+        Check(Load(gearDir).ok, "skin load: a gear atlas of 14 cells (D and V after N and R) loads");
 
         const std::wstring outDir = work.Folder(L"outside");
         Put(outDir, "skin.ini", std::string(kHead) + "[element.logo]\ntype=image\npicture=logo.png\nat=150,100\n");

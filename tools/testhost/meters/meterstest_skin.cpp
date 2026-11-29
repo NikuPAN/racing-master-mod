@@ -309,6 +309,28 @@ void TestSkinParse() {
         Check(!meters::RevRangeAllows(e, 0.0f), "rev range: with no limit known an element with a range stays hidden");
     }
 
+    // top_speed_range: an element for one class of car, any element type.
+    {
+        const std::string image = "[skin]\nsize=300x300\n[element.a]\ntype=image\npicture=a.png\nat=0,0\n";
+        const Parsed good = Parse(image + "top_speed_range=251-335\n");
+        const meters::SkinElement* a = good.ok ? &good.def.elements[0] : nullptr;
+        Check(a && a->hasTopSpeedRange && a->topSpeedMin == 251.0f && a->topSpeedMax == 335.0f,
+              "skin parse: top_speed_range=251-335 is read on an image", "%s", Dump(good).c_str());
+        for (const char* bad : {"320", "335-251", "x-y", "1-", ""}) {
+            const Parsed p = Parse(image + "top_speed_range=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: the top speed range \"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not a range of top speeds in km/h, lowest then highest. Write for example top_speed_range=251-335"),
+                  name, "%s", Dump(p).c_str());
+        }
+        meters::SkinElement e;
+        Check(meters::TopSpeedAllows(e, 100.0f) && meters::TopSpeedAllows(e, 900.0f), "top speed range: an element without a range is for every car");
+        e.hasTopSpeedRange = true; e.topSpeedMin = 251.0f; e.topSpeedMax = 335.0f;
+        Check(!meters::TopSpeedAllows(e, 250.0f) && meters::TopSpeedAllows(e, 251.0f) && meters::TopSpeedAllows(e, 320.0f) &&
+                  meters::TopSpeedAllows(e, 335.0f) && !meters::TopSpeedAllows(e, 336.0f),
+              "top speed range: both ends are included");
+    }
+
     // The zone: a coloured arc at the rev limit, on a dial's scale.
     {
         const std::string zone = "[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=150,150\n"
@@ -343,6 +365,12 @@ void TestSkinParse() {
               "skin parse: a zone only goes with the rpm");
         const Parsed thick = Parse(zone + "thickness=200\n");
         Check(!thick.ok && Says(thick, "thickness=200"), "skin parse: an arc thicker than twice its radius is refused");
+        const Parsed fixed = Parse(zone + "zone_from=8000\n");
+        Check(fixed.ok && fixed.def.elements[0].zoneFrom == 8000.0f && Parse(zone).def.elements[0].zoneFrom < 0.0f,
+              "skin parse: zone_from=8000 fixes the band on the scale; without it the zone follows the rev limit", "%s", Dump(fixed).c_str());
+        const Parsed beyond = Parse(zone + "zone_from=9500\n");
+        Check(!beyond.ok && Says(beyond, "zone_from=9500, which is not below the end of the scale"),
+              "skin parse: a zone that starts beyond the end of the scale is refused");
         const Parsed wide = Parse(zone + "zone_width=0\n");
         Check(!wide.ok && Says(wide, "zone_width=0"), "skin parse: a zone of no length is refused");
         const Parsed stray = Parse(zone + "picture=a.png\n");
