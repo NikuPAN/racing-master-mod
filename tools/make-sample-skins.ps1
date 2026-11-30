@@ -249,7 +249,7 @@ $ini = @'
 [skin]
 name=Normal
 author=Racing Master Mod
-description=Two thin-rimmed dials with many ticks: a smaller speedometer on the left with a plain white number, and a big tachometer on the right with the gear. The tachometer's ticks and numbers are made for each car: its gauge ends at the car's rev limit rounded up to 1000 rpm, plus 1000. The speedometer scale follows the car's class (0-260, 0-300 or 0-360 km/h).
+description=Two thin-rimmed dials with many ticks: a smaller speedometer on the left with a plain white number, and a big tachometer on the right with the gear. The tachometer's ticks and numbers are made for each car: its gauge ends at the car's rev limit rounded to the nearest 1000 rpm, plus 1000. The speedometer scale follows the car's class (0-260, 0-300 or 0-360 km/h).
 size=554x340
 '@
 foreach ($s in $speedScales) {
@@ -288,6 +288,8 @@ min_angle=-135
 max_angle=135
 zone_step=500
 colour=EB463C
+low_part=0.28,0.14
+low_part_above=16000
 
 [element.rpm_zone]
 type=zone
@@ -301,6 +303,8 @@ min_angle=-135
 max_angle=135
 colour=EB463C
 zone_step=500
+low_part=0.28,0.14
+low_part_above=16000
 
 [element.rpm_dial]
 type=dial
@@ -313,6 +317,8 @@ max_value=auto
 min_angle=-135
 max_angle=135
 smooth=40
+low_part=0.28,0.14
+low_part_above=16000
 
 [element.rpm_hub]
 type=image

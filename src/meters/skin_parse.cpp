@@ -238,14 +238,14 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 
 const char* const kImageKeys[] = {"type", "at", "picture"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
-                                 "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra"};
+                                 "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra", "low_part", "low_part_above"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
-                                 "auto_round", "auto_extra"};
+                                 "auto_round", "auto_extra", "low_part", "low_part_above"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
-                                  "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra"};
+                                  "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra", "low_part", "low_part_above"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -471,6 +471,17 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             TakeNumber(k, &e.autoRound, "1000", sink);
         } else if (k.key == "auto_extra") {
             TakeNumber(k, &e.autoExtra, "1000", sink);
+        } else if (k.key == "low_part") {
+            float fraction = 0.0f, share = 0.0f;
+            if (ParsePair(k.value, &fraction, &share) && fraction > 0.0f && fraction < 1.0f && share > 0.0f && share < 1.0f) {
+                e.lowFraction = fraction;
+                e.lowShare = share;
+            } else {
+                sink->Fatal(k.line, "\"low_part=%s\" is not two numbers between 0 and 1: the share of the range that is squeezed and the share of the dial's "
+                            "sweep it gets. Write for example low_part=0.28,0.14.", Shown(k.value).c_str());
+            }
+        } else if (k.key == "low_part_above") {
+            TakeNumber(k, &e.lowAbove, "16000", sink);
         } else if (k.key == "size") {
             if (ParseInt(k.value, &e.size) && e.size >= 32 && e.size <= 1024) {
                 sizeSeen = true;
@@ -669,7 +680,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                     "the scale then follows the car's rev limit.", id8);
     }
     if (e.autoRange && (!(e.autoRound >= 1.0f) || e.autoRound > 10000.0f || e.autoExtra < 0.0f || e.autoExtra > 100000.0f)) {
-        sink->Fatal(line, "[element.%s] has auto_round=%g and auto_extra=%g. auto_round is the step in rpm the rev limit is rounded up to "
+        sink->Fatal(line, "[element.%s] has auto_round=%g and auto_extra=%g. auto_round is the step in rpm the rev limit is rounded to "
                     "(1 to 10000, for example 1000) and auto_extra the rpm added to it (0 to 100000, for example 1000).", id8, e.autoRound,
                     e.autoExtra);
     }

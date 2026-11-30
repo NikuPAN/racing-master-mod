@@ -7,9 +7,10 @@ Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 One skin instead of two, and a tachometer that fits every car.
 
 - **One skin, `normal`, replaces `classic` and `sport`.** A smaller speedometer (240 px) on the left with a plain white speed number, and the bigger tachometer on the right, the two 10 px closer than before. **If your `settings.ini` says `skin=sport` or `skin=classic`, change it to `skin=normal`** (with no settings file nothing needs doing).
-- **The tachometer's range follows the car.** Its last mark is the car's rev limit rounded up to 1000 rpm, plus 1000: a car limited at 6500 gets a gauge to 8000, 7500 to 9000, 8500 to 10000. The ticks and numbers are made by the mod for each range and kept, so there are no pictures to choose between. The red end still starts at the 500 rpm mark below the rev limit.
+- **The tachometer's range follows the car.** Its last mark is the car's rev limit rounded to the nearest 1000 rpm, plus 1000: a car limited at 7300 gets a gauge to 8000, 7500 to 9000, 8600 to 10000, 9000 to 10000. The ticks and numbers are made by the mod for each range and kept, so there are no pictures to choose between. The red end still starts at the 500 rpm mark below the rev limit.
+- **A gauge above 16000 rpm (electric cars) gives its first stretch a small part of the dial.** The first few thousand rpm, where such a motor has little torque, sit close together with smaller ticks and numbers, like a racing tachometer; the rest of the dial gets the room.
 - Smaller download: the skin's 40 per-range pictures are gone.
-- For developers: `[meters] capture=1` (off by default) writes raw windows of your own car's memory to a file while you drive, to find what else the game holds (boost, tyre temperatures, G-force). Read only, at most 48 MB a run, in `%LOCALAPPDATA%\RacingMasterMod\capture`.
+- For developers: `[meters] capture=1` (off by default) writes raw windows of your own car's memory to a file while you drive, to find what else the game holds (boost, tyre temperatures, G-force). Read only, at most 96 MB a run, in `%LOCALAPPDATA%\RacingMasterMod\capture`.
 
 Still not verified or not working, as in 0.1.0: recordings do not contain the meters (turn on NVIDIA's Desktop capture or record the whole screen); hiding while the game is paused has not been checked in the real game; exclusive full screen has not been tried.
 
@@ -18,9 +19,10 @@ Still not verified or not working, as in 0.1.0: recordings do not contain the me
 一款外觀取代兩款，轉速表也能配合每一台車。
 
 - **只剩一款外觀 `normal`，取代 `classic` 和 `sport`。**左邊是較小的時速表（240 像素），數字是簡單的白色；右邊是較大的轉速表，兩個比以前靠近 10 像素。**如果你的 `settings.ini` 寫的是 `skin=sport` 或 `skin=classic`，請改成 `skin=normal`**（沒有設定檔的話不用做任何事）。
-- **轉速表的刻度跟著車走。**最後一格是車的轉速上限進位到千轉，再加一千轉：上限 6500 的車是 8000，7500 的是 9000，8500 的是 10000。刻度和數字由模組依每個範圍畫出來並記住，不用再準備一堆圖。紅色區段還是從轉速上限下面的 500 轉那一格開始。
+- **轉速表的刻度跟著車走。**最後一格是車的轉速上限四捨五入到千轉，再加一千轉：上限 7300 的車是 8000，7500 的是 9000，8600 的是 10000，9000 的是 10000。刻度和數字由模組依每個範圍畫出來並記住，不用再準備一堆圖。紅色區段還是從轉速上限下面的 500 轉那一格開始。
+- **最高刻度超過 16000 轉的轉速表（電動車）把最前面一段縮小。**馬達在低轉速幾乎沒有扭力，所以最前面的幾千轉擠在錶盤的一小段，刻度和數字也比較小，像賽車用的轉速表；錶盤其餘的地方留給常用的轉速。
 - 下載更小：外觀裡 40 張各範圍的圖不見了。
-- 給開發者：`[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的原始記憶體片段寫進檔案，用來找出遊戲還有哪些資料（渦輪增壓、輪胎溫度、G 力）。只讀，每次最多 48 MB，放在 `%LOCALAPPDATA%\RacingMasterMod\capture`。
+- 給開發者：`[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的原始記憶體片段寫進檔案，用來找出遊戲還有哪些資料（渦輪增壓、輪胎溫度、G 力）。只讀，每次最多 96 MB，放在 `%LOCALAPPDATA%\RacingMasterMod\capture`。
 
 跟 0.1.0 一樣還沒確認或做不到的事：錄影錄不到儀表（請開啟 NVIDIA 的桌面擷取，或錄整個螢幕）；遊戲暫停時隱藏儀表還沒在真正的遊戲裡確認過；還沒試過獨佔全螢幕。
 

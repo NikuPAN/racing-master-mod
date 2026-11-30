@@ -118,11 +118,15 @@ struct SkinElement {
     // (the owner, 2026-11-29). The picture is drawn after the zone's arc.
 
     // `max_value=auto` (a dial or a zone in rpm): the end of the scale is not written but follows the car (the owner, 2026-11-30): its rev limit
-    // rounded up to a multiple of `auto_round` rpm (default 1000), plus `auto_extra` rpm (default 1000), so a car limited at 6500 gets a
+    // rounded to the nearest multiple of `auto_round` rpm (default 1000), plus `auto_extra` rpm (default 1000), so a car limited at 7300 gets a
     // gauge to 8000 and one limited at 7500 a gauge to 9000. A scale element (below) with the same keys draws the ticks and numbers for
     // that range. Hidden while the car's rev limit is not known.
     bool autoRange = false;
     float autoRound = 1000.0f, autoExtra = 1000.0f;
+    // `low_part=0.28,0.14` and `low_part_above=16000` (a dial, zone or scale with max_value=auto, all three the same): the first 28 % of a gauge
+    // whose last mark is above 16000 rpm takes only 14 % of the dial's sweep, with smaller ticks and numbers, like a racing tachometer for an
+    // electric motor that has no torque to speak of at low rpm (the owner, 2026-11-30). See src/meters/rpm_scale.h (MakeScaleMap).
+    float lowFraction = 0.0f, lowShare = 0.0f, lowAbove = 0.0f;
 
     // Scale (`type=scale`): the dial's ticks and numbers for the range the car gets, drawn by the mod into a picture of `size` x `size` pixels
     // at `at` (made once per range and reused; src/meters/rpm_scale.h). The numbers come from `atlas` (the digits 0 to 9 in one row of

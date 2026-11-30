@@ -71,17 +71,19 @@ bool Render(float maxRpm, meters::ScaleLayer layer, Picture* out) {
 }  // namespace
 
 void TestScale() {
-    // The gauge's range from the car's rev limit: round up to 1000 and add 1000 (the owner, 2026-11-30).
+    // The gauge's range from the car's rev limit: round to the nearest 1000 and add 1000 (the owner, 2026-11-30).
     Check(meters::AutoRpmMax(6500.0f, 1000.0f, 1000.0f) == 8000.0f && meters::AutoRpmMax(7500.0f, 1000.0f, 1000.0f) == 9000.0f &&
               meters::AutoRpmMax(8500.0f, 1000.0f, 1000.0f) == 10000.0f && meters::AutoRpmMax(9500.0f, 1000.0f, 1000.0f) == 11000.0f,
           "scale: a car limited at 6500, 7500, 8500 and 9500 rpm gets a gauge to 8000, 9000, 10000 and 11000",
           "%g %g %g %g", meters::AutoRpmMax(6500.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(7500.0f, 1000.0f, 1000.0f),
           meters::AutoRpmMax(8500.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(9500.0f, 1000.0f, 1000.0f));
-    Check(meters::AutoRpmMax(7000.0f, 1000.0f, 1000.0f) == 8000.0f && meters::AutoRpmMax(9000.0f, 1000.0f, 1000.0f) == 10000.0f &&
-              meters::AutoRpmMax(7006.0f, 1000.0f, 1000.0f) == 8000.0f && meters::AutoRpmMax(7020.0f, 1000.0f, 1000.0f) == 9000.0f,
-          "scale: a limit that is exactly a multiple of 1000 (or up to 10 rpm over, the game's number is a float) gets one step above it",
-          "%g %g %g %g", meters::AutoRpmMax(7000.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(9000.0f, 1000.0f, 1000.0f),
-          meters::AutoRpmMax(7006.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(7020.0f, 1000.0f, 1000.0f));
+    Check(meters::AutoRpmMax(7300.0f, 1000.0f, 1000.0f) == 8000.0f && meters::AutoRpmMax(8600.0f, 1000.0f, 1000.0f) == 10000.0f &&
+              meters::AutoRpmMax(9000.0f, 1000.0f, 1000.0f) == 10000.0f && meters::AutoRpmMax(7000.0f, 1000.0f, 1000.0f) == 8000.0f &&
+              meters::AutoRpmMax(7499.0f, 1000.0f, 1000.0f) == 8000.0f && meters::AutoRpmMax(7500.0f, 1000.0f, 1000.0f) == 9000.0f,
+          "scale: the owner's examples: 7300 gives 8000, 8600 gives 10000, 9000 gives 10000; below half a thousand rounds down, a half rounds up",
+          "%g %g %g %g %g %g", meters::AutoRpmMax(7300.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(8600.0f, 1000.0f, 1000.0f),
+          meters::AutoRpmMax(9000.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(7000.0f, 1000.0f, 1000.0f), meters::AutoRpmMax(7499.0f, 1000.0f, 1000.0f),
+          meters::AutoRpmMax(7500.0f, 1000.0f, 1000.0f));
     Check(meters::AutoRpmMax(0.0f, 1000.0f, 1000.0f) == 0.0f && meters::AutoRpmMax(-5.0f, 1000.0f, 1000.0f) == 0.0f &&
               meters::AutoRpmMax(500.0f, 1000.0f, 1000.0f) == 2000.0f && meters::AutoRpmMax(7500.0f, 500.0f, 500.0f) == 8000.0f,
           "scale: an unknown limit gives no range; the rounding and the extra can be set (500 and 500 gives 8000 for 7500)");
@@ -133,6 +135,68 @@ void TestScale() {
     Picture wide;
     Check(Render(20000.0f, meters::ScaleLayer::RedNumbers, &wide) && wide.InkInRing(100.0f, 133.0f) > 100,
           "scale: a 20000 rpm scale is made, with its numbers every 2000");
+
+    // The squeezed first part of a high gauge (an electric motor): the first stretch takes a small part of the sweep, with smaller ticks and numbers.
+    {
+        const meters::ScaleMap flat = meters::MakeScaleMap(16000.0f, 0.28f, 0.14f, 16000.0f, 1000);
+        const meters::ScaleMap high = meters::MakeScaleMap(19000.0f, 0.28f, 0.14f, 16000.0f, 2000);
+        const meters::ScaleMap taller = meters::MakeScaleMap(23000.0f, 0.28f, 0.14f, 16000.0f, 2000);
+        Check(flat.breakRpm == 0.0f && high.breakRpm == 6000.0f && taller.breakRpm == 6000.0f && high.lowShare == 0.14f,
+              "scale: a gauge of 16000 or less is an even scale; one of 19000 or 23000 squeezes its first 6000 rpm", "%g %g %g", flat.breakRpm,
+              high.breakRpm, taller.breakRpm);
+        Check(meters::MakeScaleMap(19000.0f, 0.0f, 0.14f, 16000.0f, 2000).breakRpm == 0.0f && meters::MakeScaleMap(19000.0f, 0.28f, 1.5f, 16000.0f, 2000).breakRpm == 0.0f,
+              "scale: no squeeze without both its numbers");
+        const float a0 = meters::AngleForRpm(high, 0.0f, 19000.0f, -135.0f, 135.0f), a1 = meters::AngleForRpm(high, 6000.0f, 19000.0f, -135.0f, 135.0f),
+                    a2 = meters::AngleForRpm(high, 19000.0f, 19000.0f, -135.0f, 135.0f);
+        Check(std::fabs(a0 + 135.0f) < 0.001f && std::fabs(a1 - (-135.0f + 270.0f * 0.14f)) < 0.001f && std::fabs(a2 - 135.0f) < 0.001f,
+              "scale: the squeezed part ends where its share of the sweep ends (0 at -135, 6000 at -97.2, the end at +135)", "%g %g %g", a0, a1, a2);
+        bool rising = true;
+        float last = -1000.0f;
+        for (float rpm = 0.0f; rpm <= 19000.0f; rpm += 250.0f) {
+            const float a = meters::AngleForRpm(high, rpm, 19000.0f, -135.0f, 135.0f);
+            if (!(a > last)) rising = false;
+            last = a;
+        }
+        const meters::ScaleMap none;
+        Check(rising && std::fabs(meters::AngleForRpm(none, 4500.0f, 9000.0f, -135.0f, 135.0f)) < 0.001f,
+              "scale: the angle always grows with the rpm, and with no squeeze the middle of the range is straight up");
+
+        const std::vector<uint8_t> pixels = BlockAtlas(12, 20, true);
+        meters::GlyphAtlas atlas;
+        atlas.rgba = pixels.data(); atlas.width = 120; atlas.height = 20; atlas.cellWidth = 12; atlas.cellHeight = 20;
+        meters::ScaleStyle style;
+        style.lowFraction = 0.28f; style.lowShare = 0.14f; style.lowAbove = 16000.0f;
+        Picture squeezed;
+        squeezed.size = style.size;
+        const bool squeezedMade = meters::RenderScale(style, 19000.0f, atlas, meters::ScaleLayer::Normal, &squeezed.rgba);
+        Check(squeezedMade, "scale: a squeezed 19000 rpm scale is made");
+        if (squeezedMade) {
+            auto at = [&](float rpm, float radius, int around) {
+                const float degrees = meters::AngleForRpm(high, rpm, 19000.0f, -135.0f, 135.0f), r = degrees * 3.14159265f / 180.0f;
+                return squeezed.MaxAround(static_cast<int>(160.0f + std::sin(r) * radius), static_cast<int>(160.0f - std::cos(r) * radius), around);
+            };
+            Check(at(1000.0f, 145.0f, 1) > 120 && at(3000.0f, 145.0f, 1) > 120 && at(5000.0f, 145.0f, 1) > 120,
+                  "scale: the squeezed part has its ticks every 1000 rpm, close together");
+            Check(at(1000.0f, 136.0f, 0) == 0 && at(8000.0f, 136.0f, 1) > 200,
+                  "scale: the squeezed ticks are shorter (nothing at 136 pixels out) than the long ticks of the rest (8000 rpm)");
+            Check(at(1500.0f, 145.0f, 0) == 0 && at(500.0f, 145.0f, 0) == 0 && at(2500.0f, 145.0f, 0) == 0,
+                  "scale: the squeezed part leaves out the ticks between the 1000s");
+            // The number 2 at 2000 rpm is smaller than the number 8 at 8000 rpm: less ink in its square.
+            auto ink = [&](float rpm, float radius) {
+                const float degrees = meters::AngleForRpm(high, rpm, 19000.0f, -135.0f, 135.0f), r = degrees * 3.14159265f / 180.0f;
+                const int cx = static_cast<int>(160.0f + std::sin(r) * radius), cy = static_cast<int>(160.0f - std::cos(r) * radius);
+                int count = 0;
+                for (int y = cy - 14; y <= cy + 14; ++y) {
+                    for (int x = cx - 14; x <= cx + 14; ++x) {
+                        if (x >= 0 && y >= 0 && x < squeezed.size && y < squeezed.size && squeezed.A(x, y) > 128) ++count;
+                    }
+                }
+                return count;
+            };
+            const int fewPixels = ink(2000.0f, 125.0f), manyPixels = ink(8000.0f, 119.0f);
+            Check(fewPixels > 8 && fewPixels * 2 < manyPixels, "scale: the numbers in the squeezed part are smaller than the others", "%d against %d pixels", fewPixels, manyPixels);
+        }
+    }
 
     // What cannot be made.
     {

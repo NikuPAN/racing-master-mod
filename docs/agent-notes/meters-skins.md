@@ -84,6 +84,24 @@ A zone may also carry a `picture` and an `at` (the same place as the dial's face
 `zone_snap=1000` (2026-11-29, after the owner saw a "7" half white and half red at a 7000 rpm limit) moves the picture's sector start half a step before the first multiple of that step at or above the zone's start, so a number or tick at the start lies wholly inside the sector and the one before it wholly outside: 7000 on a 0-9000 dial with a step of 1000 starts at 6500. `zone_arc=0` leaves the coloured arc out, so a second zone element can carry only a picture with a step of its own. The samples use two pictures per scale: the red ticks (snap = the tick step, so no tick is cut) in the zone that draws the arc, and the red numbers (snap = the label step) in a second zone with `zone_arc=0`. The speed
 digits (`align=centre` on a digits element puts the shown digits in the middle of their places; the samples use it, 2026-11-29) drop the fraction as the game's own number does (154.9 shows 154).
 
+## The scale element and the automatic range (2026-11-30)
+
+A tachometer that fits every car without a picture for each range. Three pieces, all for `source=rpm` / `unit=rpm`:
+
+- **`max_value=auto`** on a dial or a zone: the end of the scale follows the car's rev limit, rounded to the nearest multiple of `auto_round` rpm (default 1000, a half goes up) plus
+  `auto_extra` rpm (default 1000). The owner's rule: 7300 gives 8000, 7500 gives 9000, 8600 gives 10000, 9000 gives 10000. Hidden while the limit is not known. `AutoRpmMax` in `rpm_scale.cpp`.
+- **`type=scale`**: the ticks and numbers of that range, made by the mod (`src/meters/rpm_scale.cpp`, pure code, tested without a GPU) into a picture of `size` x `size` pixels at `at`, once per
+  range (a cache of eight), uploaded and reused. Keys: `atlas` (the digits 0 to 9 in one row of `cell`-sized cells; only its transparency is used) and `cell`, `at`, `size`, `centre`,
+  `min_angle`/`max_angle`, `radius` (where the ticks end, default 0.46 of the size), `tick_colour`, `number_colour`, `colour` (the red end) and `zone_step` (where the red end starts: the multiple of
+  that many rpm below the car's rev limit), `auto_round`/`auto_extra`. A number every 1000 rpm up to a gauge of 16000, every 2000 above it; a long tick at each number, a middle one every half
+  step, a short one every quarter step (every half step above 16000). The red end is two more pictures (red ticks, red numbers) shown inside the red zone's sector, as zone pictures are. Draw the
+  rim and face as an ordinary `image` below it, the arc as a `zone`, the needle as a `dial` without a face.
+- **`low_part=0.28,0.14` and `low_part_above=16000`** (the same on the scale, the zone and the dial): on a gauge whose last mark is above 16000 rpm the first 28 % of the range (rounded to a number)
+  takes only 14 % of the dial's sweep, with only the long and middle ticks, shorter and thinner, and numbers 0.55 as large (the owner, 2026-11-30: an electric motor has no torque at low rpm, like
+  the Stack racing tachometer he sent). `MakeScaleMap` and `AngleForRpm` give the angle for every part (ticks, needle, zone), so they always agree.
+
+`skins/normal` uses all three. The rest of the format is unchanged; `rev_limit_range` still works for skins that want a picture per range.
+
 ## What the loader checks, and says
 
 All messages name the line (`skin.ini line 9: "max_angle=abc" is not a number. Write for example
@@ -136,7 +154,7 @@ multiplied in). Pictures are looked at by file name, once each, even when severa
 
 `%LOCALAPPDATA%\RacingMasterMod\skins\<name>\skin.ini` and the pictures; `ListSkinFolders` lists the
 folders that hold a `skin.ini`; `[meters] skin=<name>` chooses one (`demo=1` to see it move, until the screen reader
-exists). Two sample skins live in the repository, `skins/classic` (a small 200 px speedometer on the left with its number, a big tachometer on the right with the gear in its hub, the speedometer's middle 50 px above the tachometer's; layout of 2026-11-29, swapped left and right on 2026-11-30 by the owner) and `skins/sport` (a 200 px speedometer on the left with a readout panel and a 320 px tachometer on the right, both with a thin metal rim, same 50 px offset; the readout's digits follow the 320 px design at the 200/320 ratio; original art, styled after a sports gauge the owner sent). Both carry five tachometer scales (0-9, 0-12, 0-15, 0-18, 0-24 thousand rpm; the 18 was added 2026-11-29 for electric cars that stop near 16000) chosen by `rev_limit_range` (`1-9100`, `9101-12100`, `12101-15100`, `15101-18100`, `18101-40000`) and three speedometer scales (0-260 Sport, 0-300 Performance, 0-360 Extreme) chosen by `top_speed_range` (`1-280`, `281-330`, `331-1000`). On every tachometer the last two numbers, their ticks and a red band (`zone_from` at the second-last number: 8000, 11000, 14000 or 12000 on Sport's 15 scale, 22000) are red. Needles reach 20 px further than the ticks' inner ends and have rounded edges. Sport labels every number the same size (every 1000 rpm up to 12, every 2000 on 15 and 24); its speedometer has lighter, smaller numbers than the tachometer. (A third, `digital`, was dropped on the owner's say-so, 2026-11-27: the game's own meter is already digital.) Drawn by `tools/make-sample-skins.ps1` (System.Drawing; original art, nothing of the game's) and checked by runs 53-53f (six screenshots in `out\screens`, one per skin and rev limit). How they reach a player (the release zip, an install line) is not decided yet.
+exists). One sample skin lives in the repository, `skins/normal` (since 2026-11-30 the only one; it replaced `classic` and `sport` and their 40 range pictures): a 240 px speedometer on the left (plain white three-digit speed, scales 0-260 Sport, 0-300 Performance and 0-360 Extreme chosen by `top_speed_range` `1-280`, `281-330`, `331-1000`, a number every 20 km/h, every 30 on 360) and a 320 px tachometer on the right made with `type=scale` and the squeezed first part above a 16000 gauge, with the gear in an amber box in its lower half, thin metal rims, the speedometer's middle 30 px above the tachometer's and the two squares 6 px into each other (all the owner's choices, 2026-11-30). Original art by `tools/make-sample-skins.ps1` (System.Drawing; nothing of the game's), checked by runs 53-53f (six screenshots in `out/screens`, one per rev limit). How they reach a player (the release zip, an install line) is not decided yet.
 
 **Why:** skin makers are not programmers; a skin that silently draws wrong is worse than one that
 refuses with the line number. The limits keep a bad or hostile skin from using the game's memory.

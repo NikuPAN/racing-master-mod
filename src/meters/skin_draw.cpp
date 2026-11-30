@@ -169,6 +169,11 @@ float Clamp01(float v) {
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
+// The squeezed first part of an automatic rpm gauge (low_part), for a gauge to `maxValue`; an even scale when the skin gives none.
+ScaleMap MapOf(const SkinElement& e, float maxValue) {
+    return e.autoRange ? MakeScaleMap(maxValue, e.lowFraction, e.lowShare, e.lowAbove, StepsForRange(maxValue).label) : ScaleMap();
+}
+
 // The rev limit the tachometer's numbers use: the car's own, read from the game (the reading carries it), else
 // the player's ([meters] rev_limit), or, for the demo drive, a typical one so that a skin with rpm numbers can be
 // previewed. 0 = none: an element in rpm stays hidden.
@@ -242,7 +247,10 @@ void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     }
     const Picture& needle = g_skin->pictures[static_cast<size_t>(e.needleIndex)];
     const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
-    const float angle = (e.minAngle + (e.maxAngle - e.minAngle) * t) * kPi / 180.0f;   // clockwise from up
+    const ScaleMap map = MapOf(e, maxValue);
+    const float degrees = map.breakRpm > 0.0f ? AngleForRpm(map, Clamp01(value / maxValue) * maxValue, maxValue, e.minAngle, e.maxAngle)
+                                              : e.minAngle + (e.maxAngle - e.minAngle) * t;
+    const float angle = degrees * kPi / 180.0f;   // clockwise from up
     const float c = std::cos(angle), s = std::sin(angle);
     const ImVec2 centre = At(p, e.centreX, e.centreY);
     // The needle's corners from its pivot, turned clockwise (screen y points down).
@@ -322,8 +330,9 @@ void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float v
 // The sector, in radians as ImGui's arcs count them (up is -90 degrees), in which a picture of marks in a colour shows for a zone from `from` to
 // `to` on a scale of `minValue` to `maxValue`. With `snap` (the step between the picture's marks) the sector starts half a step before the first mark at
 // or above the zone's start, so no number is cut in two, and runs half a step past the end (the last number sits on the scale's end angle).
-void SectorOf(float minValue, float maxValue, float minAngle, float maxAngle, float from, float to, float snap, float* a0, float* a1) {
+void SectorOf(float minValue, float maxValue, float minAngle, float maxAngle, float from, float to, float snap, const ScaleMap& map, float* a0, float* a1) {
     auto angleRaw = [&](float value) {
+        if (map.breakRpm > 0.0f) return (AngleForRpm(map, value, maxValue, minAngle, maxAngle) - 90.0f) * kPi / 180.0f;
         const float t = (value - minValue) / (maxValue - minValue);
         return (minAngle + (maxAngle - minAngle) * t - 90.0f) * kPi / 180.0f;
     };
@@ -388,7 +397,9 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     }
     // Degrees clockwise from up, as the dial's; ImGui's arcs start from the right and grow clockwise on a screen
     // whose y points down, so up is -90 degrees.
+    const ScaleMap map = MapOf(e, maxValue);
     auto angleOf = [&](float value) {
+        if (map.breakRpm > 0.0f) return (AngleForRpm(map, Clamp01(value / maxValue) * maxValue, maxValue, e.minAngle, e.maxAngle) - 90.0f) * kPi / 180.0f;
         const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
         return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
     };
@@ -400,7 +411,7 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     }
     if (e.pictureIndex >= 0) {
         float s0, s1;
-        SectorOf(e.minValue, maxValue, e.minAngle, e.maxAngle, from, to, e.zoneSnap, &s0, &s1);
+        SectorOf(e.minValue, maxValue, e.minAngle, e.maxAngle, from, to, e.zoneSnap, map, &s0, &s1);
         const Picture& art = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
         DrawSector(list, p, TextureOf(e.pictureIndex), static_cast<float>(art.width), static_cast<float>(art.height), e.x, e.y, e.centreX,
                    e.centreY, s0, s1);
@@ -443,6 +454,9 @@ MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm) {
     style.radius = e.radius;
     style.minAngle = e.minAngle;
     style.maxAngle = e.maxAngle;
+    style.lowFraction = e.lowFraction;
+    style.lowShare = e.lowShare;
+    style.lowAbove = e.lowAbove;
     style.tickR = e.tickR; style.tickG = e.tickG; style.tickB = e.tickB;
     style.numberR = e.numberR; style.numberG = e.numberG; style.numberB = e.numberB;
     style.redR = e.colourR; style.redG = e.colourG; style.redB = e.colourB;
@@ -482,10 +496,11 @@ void DrawScale(ImDrawList* list, const Placement& p, const SkinElement& e, int i
     float from = std::floor(limit / step) * step;
     from = std::max(std::min(from, maxRpm - step), 0.0f);
     const ScaleSteps steps = StepsForRange(maxRpm);
+    const ScaleMap map = MapOf(e, maxRpm);
     float a0, a1;
-    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.minor), &a0, &a1);
+    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.minor), map, &a0, &a1);
     DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redTicks)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
-    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.label), &a0, &a1);
+    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.label), map, &a0, &a1);
     DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redNumbers)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
 }
 

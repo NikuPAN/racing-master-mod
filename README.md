@@ -115,7 +115,7 @@ media_keys=1
 
 ### 儀表（時速表與轉速表）
 
-比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附一款外觀 `normal`：左邊較小的時速表，右邊較大的轉速表。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里；轉速表的最高刻度跟著車的轉速上限：上限進位到千轉，再加一千轉。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
+比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附一款外觀 `normal`：左邊較小的時速表，右邊較大的轉速表。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里；轉速表的最高刻度跟著車的轉速上限：上限四捨五入到千轉，再加一千轉。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
 
 **它跟音樂面板最大的不同：儀表要讀遊戲的記憶體。** 為了知道你那台車的時速、轉速和檔位，它會從遊戲記憶體裡讀這幾個數字。只讀，不寫入、不改遊戲程式、不連網路，畫面是另外開一個透明視窗疊在遊戲上，不碰遊戲的畫面輸出。但這比音樂面板更貼近遊戲本身，沒有人知道反作弊怎麼看這件事，被封的風險可能更高。**請務必先用分身帳號。**
 
@@ -272,7 +272,7 @@ media_keys=1
 
 ### Meters (speedometer and tachometer)
 
-During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. One look comes with it, `normal`: a smaller speedometer on the left and a bigger tachometer on the right. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h; the tachometer's top mark follows the car's rev limit: the limit rounded up to 1000, plus 1000. It is hidden outside a race (car selection, garage, podium, loading screens).
+During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. One look comes with it, `normal`: a smaller speedometer on the left and a bigger tachometer on the right. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h; the tachometer's top mark follows the car's rev limit: the limit rounded to the nearest 1000, plus 1000. It is hidden outside a race (car selection, garage, podium, loading screens).
 
 **The big difference from the music panel: the meters read the game's memory.** To know your car's speed, revs and gear, they read those numbers from the game's memory. Read only: nothing is written, no game code is changed, nothing goes online, and the picture is a separate transparent window laid over the game, so the game's own picture output is not touched. Still, this is closer to the game than the music panel is, nobody knows how the anti-cheat sees it, and the risk of a ban may be higher. **Use a spare account first.**
 

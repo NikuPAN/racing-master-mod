@@ -10,10 +10,24 @@
 
 namespace meters {
 
-// The gauge's full range in rpm for a car with this rev limit: the limit rounded up to a multiple of `round`, plus `extra`
-// (the owner's rule, 2026-11-30: round up to 1000 and add 1000, so 6500 gives 8000, 7500 gives 9000, 8500 gives 10000).
-// A limit up to 10 rpm above a multiple counts as that multiple (the game's own number is a float). 0 for an unknown limit.
+// The gauge's full range in rpm for a car with this rev limit: the limit rounded to the nearest multiple of `round` (a half goes up), plus `extra`
+// (the owner's rule, 2026-11-30: round to the nearest 1000 and add 1000, so 7300 gives 8000, 7500 gives 9000, 8600 gives 10000, 9000 gives 10000).
+// Always at least 500 rpm above the limit for a round of 1000. 0 for an unknown limit.
 float AutoRpmMax(float revLimitRpm, float round, float extra);
+
+// A scale whose first part is squeezed, like a racing tachometer that gives its first few thousand rpm a small stretch of the dial (the owner,
+// 2026-11-30: an electric motor has no torque to speak of at low rpm, so the first numbers are small and close together). Below `breakRpm` the
+// dial's sweep takes only `lowShare` of its angle; above it the rest. breakRpm 0 = an ordinary even scale.
+struct ScaleMap {
+    float breakRpm = 0.0f;
+    float lowShare = 0.0f;
+};
+// The squeeze for a gauge of `maxRpm`: only when maxRpm is above `above` and lowFraction and lowShare are given (both between 0 and 1). The
+// break is `lowFraction` of the range, rounded to a multiple of `labelStep` (never below one step, never above half the range).
+ScaleMap MakeScaleMap(float maxRpm, float lowFraction, float lowShare, float above, int labelStep);
+// The angle in degrees (clockwise from straight up) of `rpm` on a gauge from 0 to `maxRpm` over `minAngle` to `maxAngle`. Past either end the
+// nearest part carries on in a straight line.
+float AngleForRpm(const ScaleMap& map, float rpm, float maxRpm, float minAngle, float maxAngle);
 
 // How a range is divided, in rpm: a number every `label`, a longer tick every `mid`, a short one every `minor`. Up to 16000 a number
 // every 1000 (the 24 numbers of the largest range would not fit on a 320 px dial otherwise: above that every 2000).
@@ -36,6 +50,7 @@ struct ScaleStyle {
     float centreX = 160.0f, centreY = 160.0f;
     float radius = 0.0f;                  // where the ticks end, outwards; 0 = 0.46 of the size
     float minAngle = -135.0f, maxAngle = 135.0f;   // degrees clockwise from straight up
+    float lowFraction = 0.0f, lowShare = 0.0f, lowAbove = 0.0f;   // the squeezed first part (see MakeScaleMap); 0 = none
     uint8_t tickR = 248, tickG = 249, tickB = 252;      // the long ticks; the middle ones are 77 % of it, the short ones 60 %
     uint8_t numberR = 246, numberG = 247, numberB = 250;
     uint8_t redR = 235, redG = 70, redB = 60;

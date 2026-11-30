@@ -403,6 +403,16 @@ void TestSkinParse() {
         const Parsed autoSpeed = Parse("[skin]\nsize=600x400\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=100,100\nmin_angle=-135\nmax_angle=135\nmax_value=auto\n");
         Check(!autoSpeed.ok && Says(autoSpeed, "max_value=auto, which only works for the tachometer in rpm"),
               "skin parse: max_value=auto is refused on the speedometer");
+        const Parsed squeezed = Parse(dial + "max_value=auto\nlow_part=0.28,0.14\nlow_part_above=16000\n");
+        Check(squeezed.ok && squeezed.def.elements[0].lowFraction == 0.28f && squeezed.def.elements[0].lowShare == 0.14f && squeezed.def.elements[0].lowAbove == 16000.0f &&
+                  Parse(scale + "low_part=0.3,0.1\n").ok,
+              "skin parse: low_part and low_part_above are read on a dial and on a scale", "%s", Dump(squeezed).c_str());
+        for (const char* bad : {"0.3", "0,0.1", "0.3,1", "x,y", "1.2,0.1", ""}) {
+            const Parsed p = Parse(dial + "max_value=auto\nlow_part=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: low_part=\"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not two numbers between 0 and 1") && Says(p, "low_part=0.28,0.14"), name, "%s", Dump(p).c_str());
+        }
         const Parsed badRound = Parse(dial + "max_value=auto\nauto_round=0\n");
         Check(!badRound.ok && Says(badRound, "auto_round=0"), "skin parse: an auto_round of 0 is refused with an example");
     }

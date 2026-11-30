@@ -17,6 +17,8 @@ constexpr float kMinorLen = 0.015f, kMinorWidth = 0.005f;
 constexpr float kNumberGap = 0.012f;
 constexpr float kDefaultRadius = 0.46f;
 constexpr float kRedExtraWidth = 0.9f;    // pixels: the red copy of a tick is a little wider than the white one under it
+constexpr float kLowTickScale = 0.6f;     // ticks in the squeezed first part are this much shorter and thinner
+constexpr float kLowNumberScale = 0.55f;  // and their numbers this much smaller
 
 // A picture being drawn: premultiplied RGBA as floats, so marks can be laid over each other in any order.
 struct Canvas {
@@ -119,20 +121,37 @@ struct Glyphs {
 };
 
 // One number: its digits side by side, `centreX/Y` the middle of the ink. `shiftX/Y` moves the whole number by a fraction of a pixel.
-void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, float centreY, float shiftX, float shiftY, Colour colour) {
+void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, float centreY, float shiftX, float shiftY, Colour colour,
+                float scale = 1.0f) {
     char text[16];
     const int n = snprintf(text, sizeof(text), "%d", value);
     if (n <= 0) return;
     const GlyphAtlas& a = *glyphs.atlas;
-    const float totalWidth = static_cast<float>(n * a.cellWidth);
+    const float cellW = static_cast<float>(a.cellWidth) * scale, cellH = static_cast<float>(a.cellHeight) * scale;
+    const float totalWidth = static_cast<float>(n) * cellW;
     const int originX = static_cast<int>(std::lround(centreX - totalWidth * 0.5f));
-    const int originY = static_cast<int>(std::lround(centreY - (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f));
+    const int originY = static_cast<int>(std::lround(centreY - (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f * scale));
     for (int i = 0; i < n; ++i) {
         const int digit = text[i] - '0';
-        const int left = originX + i * a.cellWidth;
-        for (int y = originY - 1; y <= originY + a.cellHeight; ++y) {
-            for (int x = left - 1; x <= left + a.cellWidth; ++x) {
-                const float alpha = glyphs.AlphaAt(digit, static_cast<float>(x - left) + 0.5f - shiftX, static_cast<float>(y - originY) + 0.5f - shiftY);
+        const int left = originX + static_cast<int>(std::lround(static_cast<float>(i) * cellW));
+        const int w = static_cast<int>(std::ceil(cellW)), h = static_cast<int>(std::ceil(cellH));
+        for (int y = originY - 1; y <= originY + h; ++y) {
+            for (int x = left - 1; x <= left + w; ++x) {
+                float alpha;
+                if (scale >= 0.99f) {
+                    alpha = glyphs.AlphaAt(digit, static_cast<float>(x - left) + 0.5f - shiftX, static_cast<float>(y - originY) + 0.5f - shiftY);
+                } else {
+                    // Smaller than the atlas: four samples a pixel, so the strokes stay even.
+                    alpha = 0.0f;
+                    for (int j = 0; j < 2; ++j) {
+                        for (int k = 0; k < 2; ++k) {
+                            const float u = (static_cast<float>(x - left) + 0.25f + 0.5f * static_cast<float>(k) - shiftX) / scale;
+                            const float v = (static_cast<float>(y - originY) + 0.25f + 0.5f * static_cast<float>(j) - shiftY) / scale;
+                            alpha += glyphs.AlphaAt(digit, u, v);
+                        }
+                    }
+                    alpha *= 0.25f;
+                }
                 if (alpha > 0.0f) canvas->Over(x, y, colour.r, colour.g, colour.b, alpha);
             }
         }
@@ -143,8 +162,33 @@ void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, 
 
 float AutoRpmMax(float revLimitRpm, float round, float extra) {
     if (!(revLimitRpm > 0.0f) || !(round >= 1.0f)) return 0.0f;
-    const float steps = std::ceil((revLimitRpm - 10.0f) / round);
+    const float steps = std::floor(revLimitRpm / round + 0.5f);
     return std::max(steps, 1.0f) * round + extra;
+}
+
+ScaleMap MakeScaleMap(float maxRpm, float lowFraction, float lowShare, float above, int labelStep) {
+    ScaleMap map;
+    if (!(lowFraction > 0.0f && lowFraction < 1.0f) || !(lowShare > 0.0f && lowShare < 1.0f) || !(maxRpm > above) || labelStep < 1) return map;
+    const float step = static_cast<float>(labelStep);
+    float breakRpm = std::floor(lowFraction * maxRpm / step + 0.5f) * step;
+    breakRpm = std::max(breakRpm, step);
+    breakRpm = std::min(breakRpm, std::floor(maxRpm * 0.5f / step) * step);
+    if (!(breakRpm >= step)) return map;
+    map.breakRpm = breakRpm;
+    map.lowShare = lowShare;
+    return map;
+}
+
+float AngleForRpm(const ScaleMap& map, float rpm, float maxRpm, float minAngle, float maxAngle) {
+    float t;
+    if (map.breakRpm > 0.0f && map.breakRpm < maxRpm) {
+        const float lowFraction = map.breakRpm / maxRpm;
+        const float f = rpm / maxRpm;
+        t = f <= lowFraction ? map.lowShare * f / lowFraction : map.lowShare + (1.0f - map.lowShare) * (f - lowFraction) / (1.0f - lowFraction);
+    } else {
+        t = rpm / maxRpm;
+    }
+    return minAngle + (maxAngle - minAngle) * t;
 }
 
 ScaleSteps StepsForRange(float maxRpm) {
@@ -163,6 +207,7 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
     const float size = static_cast<float>(style.size);
     const float radius = style.radius > 0.0f ? style.radius : size * kDefaultRadius;
     const ScaleSteps steps = StepsForRange(maxRpm);
+    const ScaleMap map = MakeScaleMap(maxRpm, style.lowFraction, style.lowShare, style.lowAbove, steps.label);
     const Colour tick = Make(style.tickR, style.tickG, style.tickB);
     const Colour red = Make(style.redR, style.redG, style.redB);
     const Colour number = Make(style.numberR, style.numberG, style.numberB);
@@ -173,7 +218,10 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
     const int last = static_cast<int>(std::floor(maxRpm / static_cast<float>(steps.minor) + 1.0e-4f));
     for (int i = 0; i <= last; ++i) {
         const int rpm = i * steps.minor;
-        const float angle = (style.minAngle + (style.maxAngle - style.minAngle) * static_cast<float>(rpm) / maxRpm) * kPi / 180.0f;
+        // The squeezed first part: only the long and middle ticks, shorter and thinner, with smaller numbers.
+        const bool low = map.breakRpm > 0.0f && static_cast<float>(rpm) < map.breakRpm;
+        if (low && rpm % steps.mid != 0) continue;
+        const float angle = AngleForRpm(map, static_cast<float>(rpm), maxRpm, style.minAngle, style.maxAngle) * kPi / 180.0f;
         const float dx = std::sin(angle), dy = -std::cos(angle);
         float len, width;
         Colour colour;
@@ -185,6 +233,10 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
         } else {
             len = kMinorLen * size; width = kMinorWidth * size; colour = Scaled(tick, 0.60f);
         }
+        if (low) {
+            len *= kLowTickScale;
+            width *= kLowTickScale;
+        }
         if (ticks) {
             DrawTick(&canvas, style.centreX, style.centreY, dx, dy, radius - len, radius, (width + extraWidth) * 0.5f,
                      layer == ScaleLayer::Normal ? colour : red);
@@ -194,16 +246,17 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
             const int value = rpm / 1000;
             char text[16];
             const int digits = snprintf(text, sizeof(text), "%d", value);
-            const float halfW = static_cast<float>(digits * atlas.cellWidth) * 0.5f, halfH = static_cast<float>(glyphs.InkHeight()) * 0.5f;
+            const float k = low ? kLowNumberScale : 1.0f;
+            const float halfW = static_cast<float>(digits * atlas.cellWidth) * 0.5f * k, halfH = static_cast<float>(glyphs.InkHeight()) * 0.5f * k;
             const float reach = std::fabs(dx) * halfW + std::fabs(dy) * halfH;
-            const float r = radius - kMajorLen * size - kNumberGap * size - reach;
+            const float r = radius - (low ? kLowTickScale : 1.0f) * kMajorLen * size - kNumberGap * size - reach;
             const float cx = style.centreX + dx * r, cy = style.centreY + dy * r;
             if (layer == ScaleLayer::Normal) {
-                DrawNumber(&canvas, glyphs, value, cx, cy, 0.0f, 0.0f, number);
+                DrawNumber(&canvas, glyphs, value, cx, cy, 0.0f, 0.0f, number, k);
             } else {
                 // A little bolder than the white number under it, so no white edge shows round the red one.
                 static const float kShifts[5][2] = {{0.0f, 0.0f}, {0.6f, 0.0f}, {-0.6f, 0.0f}, {0.0f, 0.6f}, {0.0f, -0.6f}};
-                for (const auto& s : kShifts) DrawNumber(&canvas, glyphs, value, cx, cy, s[0], s[1], red);
+                for (const auto& s : kShifts) DrawNumber(&canvas, glyphs, value, cx, cy, s[0], s[1], red, k);
             }
         }
     }
