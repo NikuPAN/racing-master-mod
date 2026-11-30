@@ -115,9 +115,9 @@ media_keys=1
 
 ### 儀表（時速表與轉速表）
 
-比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附兩款：`classic`（經典）和 `sport`（運動）。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
+比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附一款外觀 `normal`：左邊較小的時速表，右邊較大的轉速表。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里；轉速表的最高刻度跟著車的轉速上限：上限四捨五入到千轉，再加一千轉。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
 
-**它跟音樂面板最大的不同：儀表要讀遊戲的記憶體。** 為了知道你那台車的時速、轉速和檔位，它會從遊戲記憶體裡讀這幾個數字。只讀，不寫入、不改遊戲程式、不連網路，畫面是另外開一個透明視窗疊在遊戲上，不碰遊戲的畫面輸出。但這比音樂面板更貼近遊戲本身，沒有人知道反作弊怎麼看這件事，被封的風險可能更高。**請務必先用分身帳號。**
+**它跟音樂面板最大的不同：儀表要讀遊戲的記憶體。** 為了知道你那台車的時速、轉速和檔位，它會從遊戲記憶體裡讀這幾個數字。只讀，不寫入、不改遊戲程式、不連網路，畫面是另外開一個透明視窗疊在遊戲上，不碰遊戲的畫面輸出。但這比音樂面板更貼近遊戲本身，沒有人知道反作弊怎麼看這件事，所以風險可能比音樂面板高一些。建議先用分身帳號，下面[有完整的說明](#儀表到底怎麼運作風險有多大實話)。
 
 #### 安裝儀表
 
@@ -129,12 +129,12 @@ media_keys=1
 
 #### 換外觀、位置和大小
 
-預設用 `sport`。要改的話，在 `%LOCALAPPDATA%\RacingMasterMod` 裡建一個 `settings.ini`：
+預設用 `normal`。要改的話，在 `%LOCALAPPDATA%\RacingMasterMod` 裡建一個 `settings.ini`：
 
 ```ini
 [meters]
-; skins 資料夾裡的資料夾名稱：classic 或 sport
-skin=classic
+; skins 資料夾裡的資料夾名稱（內附的是 normal）
+skin=normal
 ; 位置：top-left、top-centre、top-right、bottom-left、bottom-centre、bottom-right
 corner=bottom-right
 ; 大小，單位是百分比（25 到 400）
@@ -144,6 +144,40 @@ margin=24
 ; 0 = 不顯示儀表
 mode=on
 ```
+
+#### 儀表到底怎麼運作，風險有多大（實話）
+
+**簡單說：**
+
+- 遊戲沒有把時速、轉速開放給外掛。儀表要畫自己的錶，就得知道你那台車現在的數字。
+- 它的做法是從遊戲自己的記憶體裡**讀**這幾個數字：時速、轉速、檔位，還有車的級別。這些數字本來就放在那裡，遊戲每一刻都在更新。就像站在遊戲後面，看一眼它自己記的帳。
+- 它只讀，不改。不會改任何數字，不改遊戲檔案，不連網路，也不送任何東西出去。
+- 錶畫在另外開的一個透明視窗裡，疊在遊戲上面，不碰遊戲自己的畫面。
+
+**我們刻意做了什麼，讓痕跡盡量小：**
+
+- 只讀，從不寫入遊戲的記憶體。
+- 不在遊戲的程式裡掛鉤子，也不改遊戲的程式碼。儀表版連遊戲的畫面輸出都不掛。
+- 不改遊戲檔案，不連網路。
+- 不躲。沒有隱藏自己，沒有繞過或關掉反作弊，也沒有從外面把程式塞進遊戲。遊戲要是擋下它，就到此為止。
+- 只在遊戲裡啟動。其他程式載入它的時候，它什麼也不做。
+
+**我們能說的，和不能說的：**
+
+- 能說的：上面這些都是事實，程式碼是公開的，你可以自己檢查。作者自己在分身帳號上測試，到目前為止沒有遇到任何問題。
+- 不能說的：它會不會被遊戲的反作弊算進去。遊戲有反作弊（網易的，還有一個在系統層級運作的驅動程式），它看什麼、怎麼判斷，外人不知道，也沒有公開的規則。
+- 讀別的程式的記憶體，不管原因是什麼，反作弊都有辦法注意到；它看得到「有東西在讀」，看不到我們只是為了畫一個錶。模組用 `version.dll` 這個檔名放在遊戲資料夾裡，這種放法同樣有可能被看見。
+- 規則也可能隨著遊戲更新改變，所以今天的情況不能代表以後。
+- 因此我們沒辦法保證，也不會說它「安全」。這是你自己的決定；想降低風險的話，請像作者一樣先用分身帳號。
+
+**技術細節（給想知道的人）：**
+
+1. **載入方式。** 儀表是一個叫 `version.dll` 的檔案，放在 `g112-Win64-Shipping.exe` 旁邊。Windows 會先載入它，而不是系統的 `version.dll`；它把原本的 17 個函式原樣轉給系統的那一份，所以遊戲看不出差別。只有在這個遊戲的程式裡它才會啟動，別的程式載入它時只做轉發。
+2. **怎麼找到資料。** 啟動後，一條執行緒在遊戲程式的資料區裡找 Unreal Engine 4.26 的名稱表和物件表（靠它們的形狀認出來）。再用遊戲自己登記的函式名（`GetEngineRPM`、`GetSpeedKPH`、`GetCurrentGear` 等）找到取得數字的程式碼，**直接讀那幾行機器碼**，從裡面看出每個數字放在車的資料結構的哪個位置。位置不是寫死的，遊戲更新只要沒改程式碼的樣子，仍然找得到。
+3. **怎麼讀。** 每秒約 100 次，用有保護的方式讀那幾個位置的數字（讀不到就放棄，不會當掉遊戲）。從頭到尾沒有執行遊戲的任何函式，沒有寫入，沒有改程式碼。哪一台是你的車，是看遊戲自己的比賽進度記錄裡記的是哪一台，不是用猜的。
+4. **怎麼畫。** 儀表自己開一個透明、可以點穿、永遠在最上面的視窗，用自己的 Direct3D 裝置畫好，再交給 Windows 疊在遊戲上。它不建立畫面輸出（swap chain），也不掛 `Present`，所以 NVIDIA Smooth Motion 不會讓它閃，代價是遊戲自己的畫面輸出裡沒有它：用 NVIDIA 的遊戲錄影不會錄到儀表。
+5. **它沒有做的事。** 沒有驅動程式，沒有從外部注入，沒有開啟遊戲的行程去讀或寫，沒有隱藏模組或視窗，沒有碰反作弊的任何東西，沒有網路連線。視窗和 `version.dll` 都是一般的、看得到的東西。
+6. **診斷模式。** `settings.ini` 裡的 `[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的一些原始記憶體片段寫進檔案，給作者找出遊戲還有哪些資料（渦輪、輪胎溫度、G 力）。同樣是只讀。要用不用由你決定，不開就完全不會做。
 
 #### 儀表的限制
 
@@ -272,9 +306,9 @@ media_keys=1
 
 ### Meters (speedometer and tachometer)
 
-During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. Two looks come with it: `classic` and `sport`. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h. It is hidden outside a race (car selection, garage, podium, loading screens).
+During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. One look comes with it, `normal`: a smaller speedometer on the left and a bigger tachometer on the right. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h; the tachometer's top mark follows the car's rev limit: the limit rounded to the nearest 1000, plus 1000. It is hidden outside a race (car selection, garage, podium, loading screens).
 
-**The big difference from the music panel: the meters read the game's memory.** To know your car's speed, revs and gear, they read those numbers from the game's memory. Read only: nothing is written, no game code is changed, nothing goes online, and the picture is a separate transparent window laid over the game, so the game's own picture output is not touched. Still, this is closer to the game than the music panel is, nobody knows how the anti-cheat sees it, and the risk of a ban may be higher. **Use a spare account first.**
+**The big difference from the music panel: the meters read the game's memory.** To know your car's speed, revs and gear, they read those numbers from the game's memory. Read only: nothing is written, no game code is changed, nothing goes online, and the picture is a separate transparent window laid over the game, so the game's own picture output is not touched. Still, this is closer to the game than the music panel is, nobody knows how the anti-cheat sees it, so the risk may be a little higher. We suggest a spare account first, and [the full explanation is below](#how-the-meters-really-work-and-what-the-risk-is-the-plain-truth).
 
 #### Install the meters
 
@@ -286,12 +320,12 @@ During a race this shows your speed, revs and gear at the bottom right of the sc
 
 #### Change the look, place and size
 
-`sport` is used by default. To change it, create `settings.ini` in `%LOCALAPPDATA%\RacingMasterMod`:
+`normal` is used by default. To change it, create `settings.ini` in `%LOCALAPPDATA%\RacingMasterMod`:
 
 ```ini
 [meters]
-; the name of a folder inside "skins": classic or sport
-skin=classic
+; the name of a folder inside "skins" (the one that comes with it is normal)
+skin=normal
 ; place: top-left, top-centre, top-right, bottom-left, bottom-centre, bottom-right
 corner=bottom-right
 ; size in percent (25 to 400)
@@ -301,6 +335,40 @@ margin=24
 ; 0 = no meters
 mode=on
 ```
+
+#### How the meters really work, and what the risk is (the plain truth)
+
+**In plain words:**
+
+- The game does not offer speed or revs to add-ons. To draw its own dials, the mod has to know your car's numbers.
+- It does that by **reading** those numbers from the game's own memory: speed, revs, gear and the car's class. They are already there; the game updates them every moment. It is like standing behind the game and glancing at the book it keeps.
+- It only reads. It never changes a number, never changes a game file, never goes online and never sends anything out.
+- The dials are drawn in a separate transparent window laid over the game. The game's own picture is not touched.
+
+**What we deliberately did to keep the footprint small:**
+
+- Read only: nothing is ever written to the game's memory.
+- No hook inside the game's code and no change to the game's code. This build does not even hook the game's picture output.
+- No game files changed, nothing online.
+- No hiding. The mod does not hide itself, does not bypass or switch off the anti-cheat, and nothing is pushed into the game from outside. If the game blocks it, that is the end of it.
+- It only starts inside the game. When another program loads it, it does nothing but pass calls on.
+
+**What we can say, and what we cannot:**
+
+- What we can say: everything above is fact, and the source code is public, so you can check it yourself. The author tests on a spare account and has run into no problem so far.
+- What we cannot say: whether the game's anti-cheat counts it. The game has anti-cheat (NetEase's, plus a driver that works at system level), and what it looks at and how it decides is not public.
+- Reading another program's memory, for whatever reason, is something anti-cheat tools are able to notice; they can see that something is reading, not that it is only to draw a dial. The mod sits in the game folder as a file called `version.dll`, and that way of loading can be noticed too.
+- The rules can also change with a game update, so how things are today does not tell us how they will be later.
+- So we cannot give a guarantee and will not call it "safe". The decision is yours; if you want to lower the risk, do what the author does and use a spare account first.
+
+**Technical detail, for those who want it:**
+
+1. **How it loads.** The mod is a file called `version.dll` placed next to `g112-Win64-Shipping.exe`. Windows loads it instead of the system's `version.dll`; it forwards the original 17 functions unchanged to the real one, so the game cannot tell the difference. It only starts inside this game's process; in any other program it only forwards.
+2. **How it finds the data.** After start-up a thread looks through the game executable's data for Unreal Engine 4.26's name table and object table (recognised by their shape). Then, using the function names the game registers itself (`GetEngineRPM`, `GetSpeedKPH`, `GetCurrentGear` and so on), it finds the code that fetches each number and **reads those few instructions** to see where in the car's data structure each number lives. The places are not hard-coded, so a game update that does not change the shape of that code is still followed.
+3. **How it reads.** About 100 times a second, with guarded reads (an unreadable address is given up on, it cannot crash the game). No game function is ever run, nothing is written, no code is patched. Which car is yours is taken from the game's own race-progress record, not guessed.
+4. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it.
+5. **What it does not do.** No driver, no injection from outside, no opening of the game's process to read or write it, no hiding of the module or window, no touching of anything of the anti-cheat's, no network connection. The window and `version.dll` are ordinary, visible things.
+6. **Diagnostic mode.** `[meters] capture=1` in `settings.ini` (off by default) writes raw windows of your own car's memory to a file while you drive, so the author can find what else the game holds (turbo, tyre temperatures, G-force). Also read only. It is your choice, and when it is off nothing of it happens.
 
 #### Limits of the meters
 
