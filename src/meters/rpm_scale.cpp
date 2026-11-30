@@ -1,0 +1,223 @@
+#include "rpm_scale.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace meters {
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+
+// The sizes of the marks, as shares of the picture's side (the sport face's: 320 px gave 13.6, 7.4 and 4.8 px long ticks).
+constexpr float kMajorLen = 0.0425f, kMajorWidth = 0.011f;
+constexpr float kMidLen = 0.023f, kMidWidth = 0.0065f;
+constexpr float kMinorLen = 0.015f, kMinorWidth = 0.005f;
+constexpr float kNumberGap = 0.012f;
+constexpr float kDefaultRadius = 0.46f;
+constexpr float kRedExtraWidth = 0.9f;    // pixels: the red copy of a tick is a little wider than the white one under it
+
+// A picture being drawn: premultiplied RGBA as floats, so marks can be laid over each other in any order.
+struct Canvas {
+    int size = 0;
+    std::vector<float> px;
+    void Init(int s) {
+        size = s;
+        px.assign(static_cast<size_t>(s) * static_cast<size_t>(s) * 4, 0.0f);
+    }
+    void Over(int x, int y, float r, float g, float b, float a) {
+        if (x < 0 || y < 0 || x >= size || y >= size || a <= 0.0f) return;
+        float* d = &px[(static_cast<size_t>(y) * static_cast<size_t>(size) + static_cast<size_t>(x)) * 4];
+        const float k = 1.0f - a;
+        d[0] = r * a + d[0] * k;
+        d[1] = g * a + d[1] * k;
+        d[2] = b * a + d[2] * k;
+        d[3] = a + d[3] * k;
+    }
+};
+
+struct Colour {
+    float r, g, b;
+};
+Colour Make(uint8_t r, uint8_t g, uint8_t b) {
+    return Colour{r / 255.0f, g / 255.0f, b / 255.0f};
+}
+Colour Scaled(Colour c, float k) {
+    return Colour{c.r * k, c.g * k, c.b * k};
+}
+
+// A tick: a rectangle from `r0` to `r1` away from the centre along (dx, dy), `halfWidth` to either side, with 4x4 samples a pixel.
+void DrawTick(Canvas* canvas, float cx, float cy, float dx, float dy, float r0, float r1, float halfWidth, Colour colour) {
+    const float nx = -dy, ny = dx;
+    float minX = 1.0e9f, minY = 1.0e9f, maxX = -1.0e9f, maxY = -1.0e9f;
+    const float ts[2] = {r0, r1};
+    const float ss[2] = {-halfWidth, halfWidth};
+    for (const float t : ts) {
+        for (const float s : ss) {
+            const float x = cx + dx * t + nx * s, y = cy + dy * t + ny * s;
+            minX = std::min(minX, x);
+            maxX = std::max(maxX, x);
+            minY = std::min(minY, y);
+            maxY = std::max(maxY, y);
+        }
+    }
+    const int x0 = std::max(0, static_cast<int>(std::floor(minX))), x1 = std::min(canvas->size - 1, static_cast<int>(std::ceil(maxX)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(minY))), y1 = std::min(canvas->size - 1, static_cast<int>(std::ceil(maxY)));
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            int inside = 0;
+            for (int j = 0; j < 4; ++j) {
+                for (int i = 0; i < 4; ++i) {
+                    const float vx = static_cast<float>(x) + (static_cast<float>(i) + 0.5f) * 0.25f - cx;
+                    const float vy = static_cast<float>(y) + (static_cast<float>(j) + 0.5f) * 0.25f - cy;
+                    const float t = vx * dx + vy * dy;
+                    const float s = vx * nx + vy * ny;
+                    if (t >= r0 && t <= r1 && s >= -halfWidth && s <= halfWidth) ++inside;
+                }
+            }
+            if (inside > 0) canvas->Over(x, y, colour.r, colour.g, colour.b, static_cast<float>(inside) / 16.0f);
+        }
+    }
+}
+
+// The glyphs' alpha, with the rows that hold ink (over every digit), found once.
+struct Glyphs {
+    const GlyphAtlas* atlas = nullptr;
+    int inkTop = 0, inkBottom = -1;   // rows of a cell that hold ink in any digit
+
+    bool Init(const GlyphAtlas& a) {
+        atlas = &a;
+        inkTop = a.cellHeight;
+        inkBottom = -1;
+        for (int digit = 0; digit < 10; ++digit) {
+            for (int y = 0; y < a.cellHeight; ++y) {
+                for (int x = 0; x < a.cellWidth; ++x) {
+                    if (Alpha(digit, x, y) > 16) {
+                        inkTop = std::min(inkTop, y);
+                        inkBottom = std::max(inkBottom, y);
+                    }
+                }
+            }
+        }
+        return inkBottom >= inkTop;
+    }
+    int Alpha(int digit, int x, int y) const {
+        if (x < 0 || y < 0 || x >= atlas->cellWidth || y >= atlas->cellHeight) return 0;
+        return atlas->rgba[(static_cast<size_t>(y) * static_cast<size_t>(atlas->width) + static_cast<size_t>(digit * atlas->cellWidth + x)) * 4 + 3];
+    }
+    // Bilinear, so a glyph can be laid down a fraction of a pixel to the side (the red numbers' slightly bolder copy).
+    float AlphaAt(int digit, float x, float y) const {
+        const float sx = x - 0.5f, sy = y - 0.5f;
+        const int x0 = static_cast<int>(std::floor(sx)), y0 = static_cast<int>(std::floor(sy));
+        const float fx = sx - static_cast<float>(x0), fy = sy - static_cast<float>(y0);
+        const float a = static_cast<float>(Alpha(digit, x0, y0)), b = static_cast<float>(Alpha(digit, x0 + 1, y0));
+        const float c = static_cast<float>(Alpha(digit, x0, y0 + 1)), d = static_cast<float>(Alpha(digit, x0 + 1, y0 + 1));
+        return ((a * (1.0f - fx) + b * fx) * (1.0f - fy) + (c * (1.0f - fx) + d * fx) * fy) / 255.0f;
+    }
+    int InkHeight() const { return inkBottom - inkTop + 1; }
+};
+
+// One number: its digits side by side, `centreX/Y` the middle of the ink. `shiftX/Y` moves the whole number by a fraction of a pixel.
+void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, float centreY, float shiftX, float shiftY, Colour colour) {
+    char text[16];
+    const int n = snprintf(text, sizeof(text), "%d", value);
+    if (n <= 0) return;
+    const GlyphAtlas& a = *glyphs.atlas;
+    const float totalWidth = static_cast<float>(n * a.cellWidth);
+    const int originX = static_cast<int>(std::lround(centreX - totalWidth * 0.5f));
+    const int originY = static_cast<int>(std::lround(centreY - (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f));
+    for (int i = 0; i < n; ++i) {
+        const int digit = text[i] - '0';
+        const int left = originX + i * a.cellWidth;
+        for (int y = originY - 1; y <= originY + a.cellHeight; ++y) {
+            for (int x = left - 1; x <= left + a.cellWidth; ++x) {
+                const float alpha = glyphs.AlphaAt(digit, static_cast<float>(x - left) + 0.5f - shiftX, static_cast<float>(y - originY) + 0.5f - shiftY);
+                if (alpha > 0.0f) canvas->Over(x, y, colour.r, colour.g, colour.b, alpha);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+float AutoRpmMax(float revLimitRpm, float round, float extra) {
+    if (!(revLimitRpm > 0.0f) || !(round >= 1.0f)) return 0.0f;
+    const float steps = std::ceil((revLimitRpm - 10.0f) / round);
+    return std::max(steps, 1.0f) * round + extra;
+}
+
+ScaleSteps StepsForRange(float maxRpm) {
+    if (maxRpm <= 16000.0f) return ScaleSteps{1000, 500, 250};
+    return ScaleSteps{2000, 1000, 500};
+}
+
+bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas, ScaleLayer layer, std::vector<uint8_t>* rgba) {
+    if (style.size < 32 || style.size > 2048 || !(maxRpm >= 1000.0f) || maxRpm > 100000.0f || style.minAngle == style.maxAngle) return false;
+    if (!atlas.rgba || atlas.cellWidth < 1 || atlas.cellHeight < 1 || atlas.width < atlas.cellWidth * 10 || atlas.height < atlas.cellHeight) return false;
+    Glyphs glyphs;
+    if (!glyphs.Init(atlas)) return false;
+
+    Canvas canvas;
+    canvas.Init(style.size);
+    const float size = static_cast<float>(style.size);
+    const float radius = style.radius > 0.0f ? style.radius : size * kDefaultRadius;
+    const ScaleSteps steps = StepsForRange(maxRpm);
+    const Colour tick = Make(style.tickR, style.tickG, style.tickB);
+    const Colour red = Make(style.redR, style.redG, style.redB);
+    const Colour number = Make(style.numberR, style.numberG, style.numberB);
+    const bool ticks = layer != ScaleLayer::RedNumbers;
+    const bool numbers = layer != ScaleLayer::RedTicks;
+    const float extraWidth = layer == ScaleLayer::RedTicks ? kRedExtraWidth : 0.0f;
+
+    const int last = static_cast<int>(std::floor(maxRpm / static_cast<float>(steps.minor) + 1.0e-4f));
+    for (int i = 0; i <= last; ++i) {
+        const int rpm = i * steps.minor;
+        const float angle = (style.minAngle + (style.maxAngle - style.minAngle) * static_cast<float>(rpm) / maxRpm) * kPi / 180.0f;
+        const float dx = std::sin(angle), dy = -std::cos(angle);
+        float len, width;
+        Colour colour;
+        const bool major = rpm % steps.label == 0;
+        if (major) {
+            len = kMajorLen * size; width = kMajorWidth * size; colour = tick;
+        } else if (rpm % steps.mid == 0) {
+            len = kMidLen * size; width = kMidWidth * size; colour = Scaled(tick, 0.77f);
+        } else {
+            len = kMinorLen * size; width = kMinorWidth * size; colour = Scaled(tick, 0.60f);
+        }
+        if (ticks) {
+            DrawTick(&canvas, style.centreX, style.centreY, dx, dy, radius - len, radius, (width + extraWidth) * 0.5f,
+                     layer == ScaleLayer::Normal ? colour : red);
+        }
+        if (numbers && major) {
+            // The number's middle sits inside the long tick, with a small gap, so that the number's edge facing the tick is `gap` from it.
+            const int value = rpm / 1000;
+            char text[16];
+            const int digits = snprintf(text, sizeof(text), "%d", value);
+            const float halfW = static_cast<float>(digits * atlas.cellWidth) * 0.5f, halfH = static_cast<float>(glyphs.InkHeight()) * 0.5f;
+            const float reach = std::fabs(dx) * halfW + std::fabs(dy) * halfH;
+            const float r = radius - kMajorLen * size - kNumberGap * size - reach;
+            const float cx = style.centreX + dx * r, cy = style.centreY + dy * r;
+            if (layer == ScaleLayer::Normal) {
+                DrawNumber(&canvas, glyphs, value, cx, cy, 0.0f, 0.0f, number);
+            } else {
+                // A little bolder than the white number under it, so no white edge shows round the red one.
+                static const float kShifts[5][2] = {{0.0f, 0.0f}, {0.6f, 0.0f}, {-0.6f, 0.0f}, {0.0f, 0.6f}, {0.0f, -0.6f}};
+                for (const auto& s : kShifts) DrawNumber(&canvas, glyphs, value, cx, cy, s[0], s[1], red);
+            }
+        }
+    }
+
+    rgba->assign(canvas.px.size(), 0);
+    for (size_t i = 0; i + 3 < canvas.px.size(); i += 4) {
+        const float a = std::min(1.0f, canvas.px[i + 3]);
+        if (a <= 0.0f) continue;
+        for (size_t k = 0; k < 3; ++k) {
+            (*rgba)[i + k] = static_cast<uint8_t>(std::lround(std::min(1.0f, canvas.px[i + k] / a) * 255.0f));
+        }
+        (*rgba)[i + 3] = static_cast<uint8_t>(std::lround(a * 255.0f));
+    }
+    return true;
+}
+
+}  // namespace meters

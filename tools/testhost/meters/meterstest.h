@@ -18,6 +18,7 @@ int Summary();
 // One function per area, each in its own meterstest_*.cpp.
 void TestTelemetry();
 void TestDemo();
+void TestScale();
 void TestSkinParse();
 void TestSkinLoad();
 void TestCarDecode();

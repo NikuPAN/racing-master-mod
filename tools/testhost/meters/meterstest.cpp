@@ -61,6 +61,7 @@ int main(int argc, char** argv) {
     }
     mtr::TestTelemetry();
     mtr::TestDemo();
+    mtr::TestScale();
     mtr::TestSkinParse();
     mtr::TestSkinLoad();
     mtr::TestCarDecode();

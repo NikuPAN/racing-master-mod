@@ -267,6 +267,7 @@ $musicSources = @(
 # folders are known, and goes into the DLL only.
 $meterLogicSources = @(
     'src\meters\demo_source.cpp',
+    'src\meters\rpm_scale.cpp',
     'src\meters\skin_parse.cpp',
     'src\meters\skin_load.cpp',
     'src\meters\gamemem\car_decode.cpp',
@@ -498,6 +499,7 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest.cpp',
     'tools\testhost\meters\meterstest_telemetry.cpp',
     'tools\testhost\meters\meterstest_demo.cpp',
+    'tools\testhost\meters\meterstest_rpm_scale.cpp',
     'tools\testhost\meters\meterstest_png.cpp',
     'tools\testhost\meters\meterstest_skin.cpp',
     'tools\testhost\meters\meterstest_skin_load.cpp',
