@@ -221,9 +221,9 @@ void TestSkinParse() {
         const Parsed unit = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=1,1\n"
                                   "min_angle=0\nmax_angle=90\nmax_value=300\nunit=knots\n");
         Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown speed unit is refused");
-        const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=boost\nneedle=n.png\ncentre=1,1\n"
+        const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=fuel\nneedle=n.png\ncentre=1,1\n"
                                     "min_angle=0\nmax_angle=90\n");
-        Check(!source.ok && Says(source, "\"source=boost\" is not something the game shows"),
+        Check(!source.ok && Says(source, "\"source=fuel\" is not something the meters can show") && Says(source, "boost, power or torque"),
               "skin parse: a source the game does not show is refused");
     }
 
@@ -415,6 +415,57 @@ void TestSkinParse() {
         }
         const Parsed badRound = Parse(dial + "max_value=auto\nauto_round=0\n");
         Check(!badRound.ok && Says(badRound, "auto_round=0"), "skin parse: an auto_round of 0 is refused with an example");
+    }
+
+    // The pro skin's elements: a boost dial, the tyre squares and the G dot, and `requires`.
+    {
+        const std::string tyres = "[skin]\nsize=600x400\n[element.t]\ntype=tyres\ncell=40x34\nat=200,350\nspacing=8\n";
+        const Parsed good = Parse(tyres);
+        const meters::SkinElement* e = good.ok ? &good.def.elements[0] : nullptr;
+        Check(e && e->type == meters::ElementType::Tyres && e->cellWidth == 40 && e->cellHeight == 34 && e->spacing == 8.0f && e->tyresRow && e->coldC == 60.0f &&
+                  e->hotC == 95.0f && e->requireBits == 64u,
+              "skin parse: tyres read whole, in a row, with 60 and 95 degrees, and always need the tyre temperatures", "%s", Dump(good).c_str());
+        const Parsed styled = Parse(tyres + "layout=grid\ncold=50\nhot=100\ncold_colour=102030\nok_colour=#405060\nhot_colour=AA0000\nradius=6\n");
+        const meters::SkinElement* s = styled.ok ? &styled.def.elements[0] : nullptr;
+        Check(s && !s->tyresRow && s->coldC == 50.0f && s->hotC == 100.0f && s->coldColour[0] == 0x10 && s->okColour[2] == 0x60 && s->hotColour[0] == 0xAA && s->radius == 6.0f,
+              "skin parse: a tyre layout, limits, colours and corner radius are read", "%s", Dump(styled).c_str());
+        const Parsed backwards = Parse(tyres + "cold=95\nhot=60\n");
+        Check(!backwards.ok && Says(backwards, "The cold limit must be below the hot one"), "skin parse: tyre limits the wrong way round are refused with an example");
+        const Parsed bareTyres = Parse("[skin]\nsize=600x400\n[element.t]\ntype=tyres\n");
+        Check(!bareTyres.ok && Says(bareTyres, "the size of one square") && Says(bareTyres, "a place"), "skin parse: tyres missing their size and place get one message each");
+
+        const std::string dot = "[skin]\nsize=600x400\n[element.g]\ntype=gdot\ncentre=500,200\nradius=60\n";
+        const Parsed gd = Parse(dot);
+        const meters::SkinElement* g = gd.ok ? &gd.def.elements[0] : nullptr;
+        Check(g && g->type == meters::ElementType::GDot && g->radius == 60.0f && g->maxG == 2.0f && g->dotRadius == 6.0f && !g->flipX && !g->flipY && g->requireBits == 128u,
+              "skin parse: a G dot reads whole, with 2 g to the ring and a 6 pixel dot, and always needs G-force", "%s", Dump(gd).c_str());
+        const Parsed gs = Parse(dot + "max_g=3\ndot=8\nflip_x=1\nflip_y=1\nsmooth=60\ncolour=FFFFFF\nring_colour=808080\n");
+        const meters::SkinElement* h = gs.ok ? &gs.def.elements[0] : nullptr;
+        Check(h && h->maxG == 3.0f && h->dotRadius == 8.0f && h->flipX && h->flipY && h->smoothMs == 60.0f && h->ringColour[0] == 0x80,
+              "skin parse: a G dot's range, size, flips, smoothing and colours are read", "%s", Dump(gs).c_str());
+        const Parsed noRing = Parse("[skin]\nsize=600x400\n[element.g]\ntype=gdot\n");
+        Check(!noRing.ok && Says(noRing, "the middle of its ring") && Says(noRing, "the ring's radius"), "skin parse: a G dot without a centre and radius gets one message each");
+        const Parsed bigDot = Parse(dot + "max_g=0\n");
+        Check(!bigDot.ok && Says(bigDot, "max_g=0"), "skin parse: a G dot with no range is refused");
+
+        const std::string boost = "[skin]\nsize=600x400\n[element.b]\ntype=dial\nsource=boost\nneedle=n.png\ncentre=80,200\nmin_angle=-120\nmax_angle=120\n";
+        const Parsed bd = Parse(boost + "requires=boost\n");
+        Check(bd.ok && bd.def.elements[0].source == meters::Source::Boost && bd.def.elements[0].requireBits == 32u,
+              "skin parse: a dial may show the boost and be required to have a turbo", "%s", Dump(bd).c_str());
+        const Parsed many = Parse(boost + "requires=boost, g ,tyres,power\n");
+        Check(many.ok && many.def.elements[0].requireBits == (32u | 64u | 128u | 256u), "skin parse: requires takes several things separated by commas");
+        for (const char* bad : {"turbo", "boost,", "", "boost;g"}) {
+            const Parsed p = Parse(boost + "requires=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: requires=\"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not what a car can give") && Says(p, "requires=boost"), name, "%s", Dump(p).c_str());
+        }
+        const Parsed bar = Parse("[skin]\nsize=600x400\n[element.p]\ntype=bar\nsource=power\npicture=p.png\nat=0,0\n");
+        Check(!bar.ok && Says(bar, "the power in kilowatts"), "skin parse: a power bar must say the power at its end");
+        const Parsed bar2 = Parse("[skin]\nsize=600x400\n[element.p]\ntype=bar\nsource=power\npicture=p.png\nat=0,0\nmax_value=800\n");
+        Check(bar2.ok && bar2.def.elements[0].source == meters::Source::Power, "skin parse: a bar may show the engine's power");
+        const Parsed digits = Parse("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=torque\natlas=d.png\ncell=10x16\nat=0,0\n");
+        Check(digits.ok && digits.def.elements[0].source == meters::Source::Torque, "skin parse: digits may show the engine's torque");
     }
 
     // The zone: a coloured arc at the rev limit, on a dial's scale.

@@ -46,8 +46,9 @@ constexpr size_t kMaxSkinIniBytes = 64 * 1024;
 constexpr size_t kMaxPictureFileBytes = 16u * 1024 * 1024;
 constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures together, as 8-bit RGBA
 
-enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale };
-enum class Source { None, Speed, Rpm, Gear };
+enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale, Tyres, GDot };
+// boost: the turbo's boost as a share of the car's maximum (0 to about 1); power: the engine's live power in kilowatts; torque: its live torque in newton metres.
+enum class Source { None, Speed, Rpm, Gear, Boost, Power, Torque };
 enum class SpeedUnit { Kph, Mph };
 
 struct SkinElement {
@@ -136,6 +137,24 @@ struct SkinElement {
     int size = 0;
     uint8_t tickR = 248, tickG = 249, tickB = 252;
     uint8_t numberR = 246, numberG = 247, numberB = 250;
+
+    // Any element: `requires=boost` (or tyres, g, power, several separated by commas): drawn only while the car gives that data. So a boost gauge
+    // appears only on a car with a turbo (the game's own charge type is not 0), and the whole pro skin quietly drops what the car cannot tell.
+    uint32_t requireBits = 0;
+
+    // Tyres (`type=tyres`): the four tyres' temperatures as small squares coloured blue below `cold` degrees Celsius, green up to `hot`, red above
+    // (the owner, 2026-11-30: 60 and 95). `cell=WxH` is one square, `spacing` the gap, `radius` rounds the corners, `layout=row` puts them in a line
+    // (front left, front right, rear left, rear right) and `layout=grid` as seen from above (front row first). `at` is the top-left.
+    float coldC = 60.0f, hotC = 95.0f;
+    bool tyresRow = true;
+    uint8_t coldColour[3] = {60, 120, 220}, okColour[3] = {60, 180, 100}, hotColour[3] = {235, 70, 60};
+
+    // G dot (`type=gdot`): a ring of `radius` pixels at `centre` and a dot of `dot` pixels that moves with the car's G-force, `max_g` g to the ring.
+    // The dot shows the force the driver feels: out to the side in a corner, forward when braking. `flip_x` and `flip_y` turn it round; `smooth` is
+    // the time constant of its movement in milliseconds, as for a needle. `colour` is the dot's, `ring_colour` the ring's.
+    float maxG = 2.0f, dotRadius = 6.0f;
+    bool flipX = false, flipY = false;
+    uint8_t ringColour[3] = {150, 154, 166};
 
     // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
     // that range (both ends included), so one skin can carry a tachometer scale for each kind of car (0-9, 0-14,

@@ -1,5 +1,6 @@
 #include "demo_source.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace meters {
@@ -50,6 +51,22 @@ Reading DemoReading(double seconds) {
     reading.rpmFraction = rpm;
     reading.gear = speed < 0.5f ? 0 : gear;
     reading.valid = kHasSpeed | kHasRpm | kHasGear;
+
+    // The pro skin's numbers, made up the same way: a turbo that builds with the revs, tyres that warm up over the lap (the fronts first), a corner to the
+    // right and then the left while the car is moving, and the engine's power following the revs.
+    reading.boost = static_cast<float>(Smooth((rpm - 0.45f) / 0.25f));
+    const float warm = static_cast<float>(Smooth(t / 30.0));
+    reading.tyreC[0] = 28.0f + 52.0f * warm;
+    reading.tyreC[1] = 28.0f + 58.0f * warm;
+    reading.tyreC[2] = 28.0f + 68.0f * warm;
+    reading.tyreC[3] = 28.0f + 76.0f * warm;
+    const double moving = Smooth(speed / 40.0);
+    reading.gLateral = static_cast<float>(1.4 * std::sin(t * 0.7) * moving);
+    const double before = SpeedAt(t > 0.1 ? t - 0.1 : 0.0), after = SpeedAt(t + 0.1);
+    reading.gForward = static_cast<float>((after - before) / 0.2 / 3.6 / 9.81);
+    reading.powerKw = static_cast<float>(420.0 * rpm * (0.35 + 0.65 * Smooth((speed + 5.0) / 40.0)));
+    reading.torqueNm = reading.powerKw * 1000.0f / (std::max(rpm, 0.15f) * 8000.0f * 0.10472f);
+    reading.valid |= kHasBoost | kHasTyres | kHasG | kHasPower;
     return reading;
 }
 

@@ -244,6 +244,8 @@ const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
                                  "auto_round", "auto_extra", "low_part", "low_part_above"};
+const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "layout", "cold", "hot", "cold_colour", "ok_colour", "hot_colour", "radius"};
+const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
                                   "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra", "low_part", "low_part_above"};
 
@@ -256,7 +258,7 @@ bool Contains(const char* const (&keys)[N], const std::string& key) {
 }
 
 bool KeyBelongsTo(ElementType type, const std::string& key) {
-    if (key == "rev_limit_range" || key == "top_speed_range") return true;   // any element
+    if (key == "rev_limit_range" || key == "top_speed_range" || key == "requires") return true;   // any element
     switch (type) {
         case ElementType::Image: return Contains(kImageKeys, key);
         case ElementType::Dial: return Contains(kDialKeys, key);
@@ -264,6 +266,8 @@ bool KeyBelongsTo(ElementType type, const std::string& key) {
         case ElementType::Bar: return Contains(kBarKeys, key);
         case ElementType::Zone: return Contains(kZoneKeys, key);
         case ElementType::Scale: return Contains(kScaleKeys, key);
+        case ElementType::Tyres: return Contains(kTyresKeys, key);
+        case ElementType::GDot: return Contains(kGDotKeys, key);
     }
     return false;
 }
@@ -276,6 +280,8 @@ const char* TypeName(ElementType type) {
         case ElementType::Bar: return "bar";
         case ElementType::Zone: return "zone";
         case ElementType::Scale: return "scale";
+        case ElementType::Tyres: return "tyres";
+        case ElementType::GDot: return "gdot";
     }
     return "?";
 }
@@ -348,7 +354,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
     }
     if (!typeKey) {
         sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits, type=bar, "
-                    "type=zone or type=scale.", id.c_str());
+                    "type=zone, type=scale, type=tyres or type=gdot.", id.c_str());
         return;
     }
     SkinElement e;
@@ -360,8 +366,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
     else if (EqualsNoCase(typeKey->value, "bar")) e.type = ElementType::Bar;
     else if (EqualsNoCase(typeKey->value, "zone")) e.type = ElementType::Zone;
     else if (EqualsNoCase(typeKey->value, "scale")) e.type = ElementType::Scale;
+    else if (EqualsNoCase(typeKey->value, "tyres") || EqualsNoCase(typeKey->value, "tires")) e.type = ElementType::Tyres;
+    else if (EqualsNoCase(typeKey->value, "gdot")) e.type = ElementType::GDot;
     else {
-        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar, zone or scale.",
+        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar, zone, scale, tyres or gdot.",
                     Shown(typeKey->value).c_str());
         return;
     }
@@ -384,7 +392,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (EqualsNoCase(k.value, "speed")) e.source = Source::Speed;
             else if (EqualsNoCase(k.value, "rpm")) e.source = Source::Rpm;
             else if (EqualsNoCase(k.value, "gear")) e.source = Source::Gear;
-            else sink->Fatal(k.line, "\"source=%s\" is not something the game shows. Use speed, rpm or gear.", Shown(k.value).c_str());
+            else if (EqualsNoCase(k.value, "boost")) e.source = Source::Boost;
+            else if (EqualsNoCase(k.value, "power")) e.source = Source::Power;
+            else if (EqualsNoCase(k.value, "torque")) e.source = Source::Torque;
+            else sink->Fatal(k.line, "\"source=%s\" is not something the meters can show. Use speed, rpm, gear, boost, power or torque.", Shown(k.value).c_str());
         } else if (k.key == "unit") {
             unitText = k.value;
             unitLine = k.line;
@@ -467,6 +478,51 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             } else if (TakeNumber(k, &e.maxValue, "300", sink)) {
                 maxValueSeen = true;
             }
+        } else if (k.key == "requires") {
+            // "boost", "tyres", "g", "power": what the car must give for the element to show; several with commas.
+            size_t from = 0;
+            bool bad = false;
+            uint32_t bits = 0;
+            while (from <= k.value.size()) {
+                size_t comma = k.value.find(',', from);
+                if (comma == std::string::npos) comma = k.value.size();
+                const std::string word = Trim(k.value.substr(from, comma - from));
+                if (EqualsNoCase(word, "boost")) bits |= 32u;
+                else if (EqualsNoCase(word, "tyres") || EqualsNoCase(word, "tires")) bits |= 64u;
+                else if (EqualsNoCase(word, "g")) bits |= 128u;
+                else if (EqualsNoCase(word, "power")) bits |= 256u;
+                else bad = true;
+                from = comma + 1;
+            }
+            if (bad || bits == 0) {
+                sink->Fatal(k.line, "\"requires=%s\" is not what a car can give. Use boost, tyres, g or power, or several separated by commas, for "
+                            "example requires=boost (the element then shows only on a car with a turbo).", Shown(k.value).c_str());
+            } else {
+                e.requireBits = bits;
+            }
+        } else if (k.key == "cold" || k.key == "hot") {
+            float degrees = 0.0f;
+            if (TakeNumber(k, &degrees, k.key == "cold" ? "60" : "95", sink)) (k.key == "cold" ? e.coldC : e.hotC) = degrees;
+        } else if (k.key == "cold_colour" || k.key == "ok_colour" || k.key == "hot_colour" || k.key == "ring_colour") {
+            uint8_t r = 0, g = 0, b = 0, a = 255;
+            if (ParseColour(k.value, &r, &g, &b, &a)) {
+                uint8_t* target = k.key == "cold_colour" ? e.coldColour : (k.key == "ok_colour" ? e.okColour : (k.key == "hot_colour" ? e.hotColour : e.ringColour));
+                target[0] = r; target[1] = g; target[2] = b;
+            } else {
+                sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=3C78DC (red, green, blue).",
+                            k.key.c_str(), Shown(k.value).c_str(), k.key.c_str());
+            }
+        } else if (k.key == "layout") {
+            if (EqualsNoCase(k.value, "row")) e.tyresRow = true;
+            else if (EqualsNoCase(k.value, "grid")) e.tyresRow = false;
+            else sink->Fatal(k.line, "\"layout=%s\" is not row or grid. Write layout=row for four squares in a line, layout=grid for two by two.", Shown(k.value).c_str());
+        } else if (k.key == "max_g") {
+            TakeNumber(k, &e.maxG, "2", sink);
+        } else if (k.key == "dot") {
+            TakeNumber(k, &e.dotRadius, "6", sink);
+        } else if (k.key == "flip_x" || k.key == "flip_y") {
+            if (k.value == "0" || k.value == "1") (k.key == "flip_x" ? e.flipX : e.flipY) = k.value == "1";
+            else sink->Fatal(k.line, "\"%s=%s\" is not 0 or 1.", k.key.c_str(), Shown(k.value).c_str());
         } else if (k.key == "auto_round") {
             TakeNumber(k, &e.autoRound, "1000", sink);
         } else if (k.key == "auto_extra") {
@@ -573,6 +629,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(minAngleSeen && maxAngleSeen, "both angles, for example min_angle=-135 and max_angle=135 "
                  "(degrees clockwise from straight up)");
             if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the scale, for example max_value=300");
+            if (e.source == Source::Power || e.source == Source::Torque) need(maxValueSeen, "the power in kilowatts (or the torque in newton metres) at the end of the scale, for example max_value=800");
             if (e.source == Source::Rpm && e.rpmUnits) {
                 need(maxValueSeen, "the rpm at the end of the scale, for example max_value=9000 (it is in rpm because of unit=rpm)");
             }
@@ -606,9 +663,36 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(!e.picture.empty(), "a picture, for example picture=bar.png");
             need(e.hasAt, "a place, for example at=10,10");
             if (e.source == Source::Speed) need(maxValueSeen, "the speed at the end of the bar, for example max_value=300");
+            if (e.source == Source::Power || e.source == Source::Torque) need(maxValueSeen, "the power in kilowatts (or the torque in newton metres) at the end of the bar, for example max_value=800");
             if (e.source == Source::Rpm && e.rpmUnits) {
                 need(maxValueSeen, "the rpm at the end of the bar, for example max_value=9000 (it is in rpm because of unit=rpm)");
             }
+            break;
+        case ElementType::Tyres:
+            need(cellSeen, "the size of one square, for example cell=36x30");
+            need(e.hasAt, "a place, for example at=10,10");
+            if (!(e.coldC < e.hotC) || e.coldC < -100.0f || e.hotC > 1000.0f) {
+                sink->Fatal(line, "[element.%s] has cold=%g and hot=%g. The cold limit must be below the hot one, in degrees Celsius, for example cold=60 "
+                            "and hot=95.", id8, e.coldC, e.hotC);
+            }
+            if (e.spacing < 0.0f || e.spacing > 200.0f) {
+                sink->Fatal(line, "[element.%s] has spacing=%g. It is the gap between squares in pixels, from 0 to 200.", id8, e.spacing);
+            }
+            e.requireBits |= 64u;   // tyres always need their temperatures
+            break;
+        case ElementType::GDot:
+            need(e.hasCentre, "the middle of its ring, for example centre=500,200");
+            need(radiusSeen, "the ring's radius in pixels, for example radius=60");
+            if (radiusSeen && !(e.radius >= 4.0f && e.radius <= 400.0f)) {
+                sink->Fatal(line, "[element.%s] has radius=%g. The ring's radius must be from 4 to 400 pixels.", id8, e.radius);
+            }
+            if (!(e.maxG >= 0.2f && e.maxG <= 20.0f)) {
+                sink->Fatal(line, "[element.%s] has max_g=%g. It is how many g reach the ring, from 0.2 to 20, for example max_g=2.", id8, e.maxG);
+            }
+            if (!(e.dotRadius >= 1.0f && e.dotRadius <= 100.0f)) {
+                sink->Fatal(line, "[element.%s] has dot=%g. The dot's radius must be from 1 to 100 pixels.", id8, e.dotRadius);
+            }
+            e.requireBits |= 128u;   // a G dot always needs the G-force
             break;
         case ElementType::Scale:
             need(sourceSeen && e.source == Source::Rpm, "source=rpm: a scale is the tachometer's ticks and numbers");

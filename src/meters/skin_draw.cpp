@@ -30,6 +30,7 @@ MeterSettings g_settings;                      // written before the frame hook 
 const Channel* g_channel = nullptr;            // the same
 double g_fixedDemoSeconds = -1.0;              // the same
 float g_smoothed[kMaxElements] = {};            // each smoothed dial's value as drawn (draw thread only)
+float g_smoothed2[kMaxElements] = {};           // a G dot's second coordinate
 bool g_smoothedValid[kMaxElements] = {};
 long long g_lastDrawQpc = 0;
 bool g_windowMode = false;                     // the skin has a window of its own: drawn at its top-left, no corner and margin
@@ -220,6 +221,18 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
         case Source::Gear:
             if (!(r.valid & kHasGear)) return false;
             *value = static_cast<float>(r.gear);
+            return true;
+        case Source::Boost:
+            if (!(r.valid & kHasBoost)) return false;
+            *value = r.boost;
+            return true;
+        case Source::Power:
+            if (!(r.valid & kHasPower)) return false;
+            *value = r.powerKw;
+            return true;
+        case Source::Torque:
+            if (!(r.valid & kHasPower)) return false;
+            *value = r.torqueNm;
             return true;
         case Source::None:
             return false;
@@ -504,6 +517,52 @@ void DrawScale(ImDrawList* list, const Placement& p, const SkinElement& e, int i
     DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redNumbers)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
 }
 
+// The four tyres as coloured squares: blue below the skin's cold limit, green up to the hot one, red above (the owner's 60 and 95 degrees).
+// The reading holds rear left, rear right, front left, front right; the squares go front left, front right, rear left, rear right, in a row or two by two.
+void DrawTyres(ImDrawList* list, const Placement& p, const SkinElement& e, const Reading& reading) {
+    static const int kOrder[4] = {2, 3, 0, 1};
+    const float rounding = e.radius > 0.0f ? e.radius * p.scale : 4.0f * p.scale;
+    for (int slot = 0; slot < 4; ++slot) {
+        const float degrees = reading.tyreC[kOrder[slot]];
+        const uint8_t* colour = degrees < e.coldC ? e.coldColour : (degrees <= e.hotC ? e.okColour : e.hotColour);
+        const int column = e.tyresRow ? slot : slot % 2, row = e.tyresRow ? 0 : slot / 2;
+        const float x = e.x + column * (e.cellWidth + e.spacing), y = e.y + row * (e.cellHeight + e.spacing);
+        const ImVec2 a = At(p, x, y), b = At(p, x + e.cellWidth, y + e.cellHeight);
+        list->AddRectFilled(a, b, IM_COL32(colour[0], colour[1], colour[2], 255), rounding);
+        list->AddRect(a, b, IM_COL32(0, 0, 0, 110), rounding, 1.0f * p.scale, ImDrawFlags_None);
+    }
+}
+
+// A ring with a dot that moves with the car's G-force: out to the side in a corner, forward when braking, back when accelerating (the force the driver
+// feels). The ring is the skin's `max_g`; the dot never leaves it. Smoothed like a needle when the skin says so.
+void DrawGDot(ImDrawList* list, const Placement& p, const SkinElement& e, size_t index, const Reading& reading, float dt) {
+    float x = (e.flipX ? 1.0f : -1.0f) * reading.gLateral / e.maxG;
+    float y = (e.flipY ? -1.0f : 1.0f) * reading.gForward / e.maxG;
+    if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
+        g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], x, dt, e.smoothMs) : x;
+        g_smoothed2[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed2[index], y, dt, e.smoothMs) : y;
+        g_smoothedValid[index] = true;
+        x = g_smoothed[index];
+        y = g_smoothed2[index];
+    }
+    const float length = std::sqrt(x * x + y * y);
+    if (length > 1.0f) {
+        x /= length;
+        y /= length;
+    }
+    const ImVec2 centre = At(p, e.centreX, e.centreY);
+    const float radius = e.radius * p.scale;
+    const ImU32 ring = IM_COL32(e.ringColour[0], e.ringColour[1], e.ringColour[2], 255);
+    const ImU32 faint = IM_COL32(e.ringColour[0], e.ringColour[1], e.ringColour[2], 110);
+    list->AddCircle(centre, radius, ring, 48, 1.5f * p.scale);
+    list->AddCircle(centre, radius * 0.5f, faint, 36, 1.0f * p.scale);
+    list->AddLine(ImVec2(centre.x - radius, centre.y), ImVec2(centre.x + radius, centre.y), faint, 1.0f * p.scale);
+    list->AddLine(ImVec2(centre.x, centre.y - radius), ImVec2(centre.x, centre.y + radius), faint, 1.0f * p.scale);
+    const ImVec2 dot(centre.x + x * radius, centre.y + y * radius);
+    list->AddCircleFilled(dot, e.dotRadius * p.scale, IM_COL32(e.colourR, e.colourG, e.colourB, 255), 24);
+    list->AddCircle(dot, e.dotRadius * p.scale, IM_COL32(0, 0, 0, 140), 24, 1.0f * p.scale);
+}
+
 Placement Place(float displayWidth, float displayHeight) {
     Placement p;
     p.scale = static_cast<float>(g_settings.scalePercent) / 100.0f;
@@ -601,6 +660,9 @@ void DrawFrame(float displayWidth, float displayHeight) {
         if (!RevRangeAllows(e, revLimit) || !TopSpeedAllows(e, topSpeed)) {
             continue;   // for another kind of car (rev_limit_range, top_speed_range)
         }
+        if ((reading.valid & e.requireBits) != e.requireBits) {
+            continue;   // the car gives none of what this element needs (requires=boost on a car with no turbo)
+        }
         float value = 0.0f;
         switch (e.type) {
             case ElementType::Image:
@@ -631,6 +693,12 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 break;
             case ElementType::Scale:
                 if ((reading.valid & kHasRpm) && revLimit > 0.0f) DrawScale(list, placement, e, static_cast<int>(index), revLimit);
+                break;
+            case ElementType::Tyres:
+                DrawTyres(list, placement, e, reading);
+                break;
+            case ElementType::GDot:
+                DrawGDot(list, placement, e, index, reading, dt);
                 break;
         }
     }

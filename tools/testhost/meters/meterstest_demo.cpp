@@ -11,7 +11,7 @@ void TestDemo() {
     using meters::DemoReading;
 
     const meters::Reading start = DemoReading(0.0);
-    Check(start.valid == (meters::kHasSpeed | meters::kHasRpm | meters::kHasGear) && start.speedKph == 0.0f &&
+    Check(start.valid == (meters::kHasSpeed | meters::kHasRpm | meters::kHasGear | meters::kHasBoost | meters::kHasTyres | meters::kHasG | meters::kHasPower) && start.speedKph == 0.0f &&
               start.gear == 0 && std::fabs(start.rpmFraction - 0.12f) < 0.001f,
           "demo: the drive starts at a standstill in neutral with the engine idling",
           "speed=%g rpm=%g gear=%d", start.speedKph, start.rpmFraction, start.gear);

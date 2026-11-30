@@ -239,6 +239,12 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 height = static_cast<float>(e.cellHeight);
                 break;
             }
+            case ElementType::Tyres:
+                width = e.tyresRow ? 4.0f * e.cellWidth + 3.0f * e.spacing : 2.0f * e.cellWidth + e.spacing;
+                height = e.tyresRow ? static_cast<float>(e.cellHeight) : 2.0f * e.cellHeight + e.spacing;
+                break;
+            case ElementType::GDot:
+                break;   // a ring and a dot drawn by the mod; it has no picture and no top-left to measure from
             case ElementType::Scale: {
                 if (e.cellWidth <= 0 || art->width != e.cellWidth * 10) {
                     Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10 digits (0 to 9) of cell=%dx%d.",
@@ -262,7 +268,7 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 break;   // an arc; its picture, when it has one, is drawn inside the arc's sector and may be any size
         }
         // A face-less dial and a zone have no top-left to measure from.
-        const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone;
+        const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone && e.type != ElementType::GDot;
         const float left = e.x;
         const float top = e.y;
         if (ok && measurable &&
