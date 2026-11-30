@@ -35,3 +35,8 @@ without (boost); and a different class of car. A note of what was done when (a c
 
 **Analysis** is offline, by correlating each float in a block against speed, rpm and their changes (a tyre temperature is a slow float of tens of degrees; a boost pressure rises with
 throttle and rpm; a lateral G swings with the steering). The analysis script is written when the first file exists.
+
+**The professional skin: what the owner has decided so far (2026-11-30), not built.** One combined dial instead of a speedometer and a tachometer: the tachometer with the gear in its
+upper half and the speed as three digits in its lower half (no speed needle). Boost: a small separate gauge, drawn only for a car that has a turbo. Tyre temperatures: four small
+coloured squares in the car's tyre layout (blue cold, green right, red hot), no numbers. G-force: a dot in a circle (sideways in corners, forward and back under braking and acceleration).
+Each waits for the capture to confirm the numbers; the owner tests the `normal` skin first.
