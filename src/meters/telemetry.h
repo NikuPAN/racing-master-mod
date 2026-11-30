@@ -42,6 +42,7 @@ struct Reading {
     float topSpeedKph = 0.0f;  // kHasTopSpeed: the car's top speed in km/h, as the game has it
     // The pro skin's numbers (src/meters/gamemem/pro_data.h):
     float boost = 0.0f;        // kHasBoost: the turbo's boost as a share of the car's maximum, 0 to about 1
+    float maxBoost = 0.0f;     // kHasBoost: the car's own maximum boost in bar (a gauge with real numbers is made from it)
     float tyreC[4] = {};       // kHasTyres: degrees Celsius: rear left, rear right, front left, front right
     float gLateral = 0.0f;     // kHasG: g, positive toward the car's right
     float gForward = 0.0f;     // kHasG: g, positive forward
@@ -101,7 +102,7 @@ public:
     }
 
 private:
-    static constexpr int kWords = 17;
+    static constexpr int kWords = 18;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -118,6 +119,7 @@ private:
         std::memcpy(&w[14], &r.gForward, 4);
         std::memcpy(&w[15], &r.powerKw, 4);
         std::memcpy(&w[16], &r.torqueNm, 4);
+        std::memcpy(&w[17], &r.maxBoost, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -133,6 +135,7 @@ private:
         std::memcpy(&r->gForward, &w[14], 4);
         std::memcpy(&r->powerKw, &w[15], 4);
         std::memcpy(&r->torqueNm, &w[16], 4);
+        std::memcpy(&r->maxBoost, &w[17], 4);
     }
 
     std::atomic<uint32_t> seq_{0};

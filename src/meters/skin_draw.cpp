@@ -224,7 +224,8 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             return true;
         case Source::Boost:
             if (!(r.valid & kHasBoost)) return false;
-            *value = r.boost;
+            // A dial with max_value=auto reads bar (its scale is numbered from the car's own maximum boost); otherwise the share of that maximum.
+            *value = e.autoRange ? r.boost * r.maxBoost : r.boost;
             return true;
         case Source::Power:
             if (!(r.valid & kHasPower)) return false;
@@ -234,6 +235,23 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             if (!(r.valid & kHasPower)) return false;
             *value = r.torqueNm;
             return true;
+        case Source::GLat:
+            if (!(r.valid & kHasG)) return false;
+            *value = std::fabs(r.gLateral);
+            return true;
+        case Source::GFwd:
+            if (!(r.valid & kHasG)) return false;
+            *value = std::fabs(r.gForward);
+            return true;
+        case Source::TyreRL:
+        case Source::TyreRR:
+        case Source::TyreFL:
+        case Source::TyreFR: {
+            if (!(r.valid & kHasTyres)) return false;
+            const int index = e.source == Source::TyreRL ? 0 : (e.source == Source::TyreRR ? 1 : (e.source == Source::TyreFL ? 2 : 3));
+            *value = r.tyreC[index] < 0.0f ? 0.0f : r.tyreC[index];
+            return true;
+        }
         case Source::None:
             return false;
     }
@@ -295,6 +313,37 @@ void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, floa
         const Picture& atlas = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
         if ((index + 1) * e.cellWidth > atlas.width) return;
         DrawCell(list, p, e, index, e.x + (e.digits - 1) * step);
+        return;
+    }
+    if (e.decimals > 0) {
+        // A number with a decimal point (G-force): `digits` places, the last `decimals` of them after the point, a narrow point between, rounded to the shown
+        // places and capped at the largest the places hold. The atlas's 11th cell is the point.
+        int scale = 1;
+        for (int i = 0; i < e.decimals; ++i) scale *= 10;
+        int limit = 1;
+        for (int i = 0; i < e.digits; ++i) limit *= 10;
+        const float magnitude = value < 0.0f ? 0.0f : value;
+        int number = magnitude >= static_cast<float>(limit - 1) / static_cast<float>(scale) ? limit - 1 : static_cast<int>(magnitude * static_cast<float>(scale) + 0.5f);
+        if (number >= limit) number = limit - 1;
+        const float dotWidth = e.cellWidth * 0.45f;
+        const float whole = e.digits * static_cast<float>(e.cellWidth) + (e.digits - 1) * e.spacing + dotWidth;
+        // The integer part has at least one digit (0.8, not .8); digits to the left of it are left blank.
+        int integerPlaces = 1;
+        for (int q = scale * 10; q <= number && integerPlaces < e.digits - e.decimals; q *= 10) ++integerPlaces;
+        const int shown = integerPlaces + e.decimals;
+        const float used = shown * static_cast<float>(e.cellWidth) + (shown - 1) * e.spacing + dotWidth;
+        float x = e.x + (e.alignCentre ? (whole - used) * 0.5f : whole - used);
+        int divisor = 1;
+        for (int i = 1; i < shown; ++i) divisor *= 10;
+        for (int place = 0; place < shown; ++place) {
+            if (place == integerPlaces) {
+                DrawCell(list, p, e, 10, x - (e.cellWidth - dotWidth) * 0.5f);
+                x += dotWidth;
+            }
+            DrawCell(list, p, e, (number / divisor) % 10, x);
+            x += e.cellWidth + e.spacing;
+            divisor /= 10;
+        }
         return;
     }
     // The speed drops its fraction, as the game's own number does (154.9 shows 154); other sources are whole numbers already.
@@ -432,7 +481,7 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
 }
 
 // The scale (type=scale) for a gauge of `maxRpm`: made on first use, then kept (see g_scales). Null when it cannot be made.
-MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm) {
+MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, bool boost = false) {
     ++g_scaleClock;
     MadeScale* free = nullptr;
     MadeScale* oldest = &g_scales[0];
@@ -477,23 +526,36 @@ MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm) {
     layer.width = layer.height = e.size;
     ID3D11ShaderResourceView** targets[3] = {&slot->white, &slot->redTicks, &slot->redNumbers};
     const ScaleLayer layers[3] = {ScaleLayer::Normal, ScaleLayer::RedTicks, ScaleLayer::RedNumbers};
+    const int layerCount = boost ? 1 : 3;   // a boost gauge has no red end
     LARGE_INTEGER frequency, begin, finish;
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&begin);
-    for (int i = 0; i < 3; ++i) {
-        if (!RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba) || !(*targets[i] = MakeView(g_device, layer))) {
+    for (int i = 0; i < layerCount; ++i) {
+        const bool rendered = boost ? RenderBoostScale(style, static_cast<float>(maxRpm) / 100.0f, atlas, &layer.rgba)
+                                    : RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba);
+        if (!rendered || !(*targets[i] = MakeView(g_device, layer))) {
             for (int k = 0; k < 3; ++k) {
                 if (*targets[k]) { (*targets[k])->Release(); *targets[k] = nullptr; }
             }
-            Log("meters: the tachometer scale for a gauge of %d rpm could not be made, so the numbers and ticks of that range are not drawn", maxRpm);
+            Log("meters: the %s scale for a gauge of %d could not be made, so the numbers and ticks of that range are not drawn", boost ? "boost" : "tachometer", maxRpm);
             return nullptr;
         }
     }
     QueryPerformanceCounter(&finish);
     slot->failed = false;
-    Log("meters: the tachometer scale for a gauge of %d rpm was made in %.1f ms (once for this range)", maxRpm,
+    Log("meters: the %s scale for a gauge of %d%s was made in %.1f ms (once for this range)", boost ? "boost" : "tachometer", maxRpm, boost ? " (hundredths of a bar)" : " rpm",
         static_cast<double>(finish.QuadPart - begin.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart));
     return slot;
+}
+
+// A boost gauge's ticks and numbers, for the car's own maximum boost (rpm_scale.h: BoostMarksFor): 0 0.5 1.0 1.5 2.0 on a 2.0 car.
+void DrawBoostScale(ImDrawList* list, const Placement& p, const SkinElement& e, int index, const Reading& reading) {
+    const BoostMarks marks = BoostMarksFor(reading.maxBoost);
+    if (!(marks.end > 0.0f)) return;
+    const MadeScale* made = ScaleFor(index, e, static_cast<int>(std::lround(marks.end * 100.0f)), true);
+    if (!made) return;
+    const float side = static_cast<float>(e.size);
+    list->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->white)), At(p, e.x, e.y), At(p, e.x + side, e.y + side));
 }
 
 // The scale's ticks and numbers for the car's gauge, and its red end inside the red zone's sector.
@@ -669,14 +731,16 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 DrawImage(list, placement, e);
                 break;
             case ElementType::Dial:
-                if (e.autoRange && !(revLimit > 0.0f)) break;   // the gauge's range comes from the car's rev limit, not known yet
+                if (e.autoRange && e.source != Source::Boost && !(revLimit > 0.0f)) break;   // the gauge's range comes from the car's rev limit, not known yet
+                if (e.autoRange && e.source == Source::Boost && !(BoostMarksFor(reading.maxBoost).end > 0.0f)) break;
                 if (ValueOf(reading, e, &value)) {
                     if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
                         g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
                         g_smoothedValid[index] = true;
                         value = g_smoothed[index];
                     }
-                    DrawDial(list, placement, e, value, e.autoRange ? AutoRpmMax(revLimit, e.autoRound, e.autoExtra) : e.maxValue);
+                    DrawDial(list, placement, e, value,
+                             !e.autoRange ? e.maxValue : (e.source == Source::Boost ? BoostMarksFor(reading.maxBoost).end : AutoRpmMax(revLimit, e.autoRound, e.autoExtra)));
                 }
                 break;
             case ElementType::Digits:
@@ -692,7 +756,11 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 }
                 break;
             case ElementType::Scale:
-                if ((reading.valid & kHasRpm) && revLimit > 0.0f) DrawScale(list, placement, e, static_cast<int>(index), revLimit);
+                if (e.source == Source::Boost) {
+                    if (reading.valid & kHasBoost) DrawBoostScale(list, placement, e, static_cast<int>(index), reading);
+                } else if ((reading.valid & kHasRpm) && revLimit > 0.0f) {
+                    DrawScale(list, placement, e, static_cast<int>(index), revLimit);
+                }
                 break;
             case ElementType::Tyres:
                 DrawTyres(list, placement, e, reading);

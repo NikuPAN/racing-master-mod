@@ -38,6 +38,17 @@ struct ScaleSteps {
 };
 ScaleSteps StepsForRange(float maxRpm);
 
+// The numbers of a boost gauge (the owner, 2026-12-01: real numbers from the car's own maximum boost, 5 or 6 of them). The dial ends at the maximum rounded up to
+// the next 0.5 bar and is marked: steps of 0.1 up to 0.5, of 0.2 up to 1.0, of 0.5 up to 2.5, and above that five equal parts (3.0 gives 0.6, 3.5 gives 0.7).
+// So 2.0 reads 0 0.5 1.0 1.5 2.0 and 3.0 reads 0 0.6 1.2 1.8 2.4 3.0. `end` is 0 when the car has no usable maximum.
+struct BoostMarks {
+    float end = 0.0f;
+    float step = 0.0f;
+};
+BoostMarks BoostMarksFor(float maxBoost);
+// The label of a boost value: "0" for nothing, else one decimal ("0.5", "1.0", "2.4"). Returns the length.
+int FormatBoost(float value, char* out, size_t size);
+
 // The digits 0 to 9 in one row of equal cells (RGBA, straight alpha; only the alpha is used, the colour comes from the style).
 struct GlyphAtlas {
     const uint8_t* rgba = nullptr;
@@ -62,5 +73,9 @@ enum class ScaleLayer { Normal, RedTicks, RedNumbers };
 
 // size * size * 4 bytes, straight alpha, transparent where nothing is drawn. False when the style or the atlas cannot be used.
 bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& glyphs, ScaleLayer layer, std::vector<uint8_t>* rgba);
+
+// The ticks and numbers of a boost gauge for a car with this maximum boost (BoostMarksFor), in the same picture form as RenderScale, ticks and numbers in the
+// style's colours only (no red layers). The atlas holds the digits 0 to 9 and, as an 11th cell, the decimal point.
+bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& glyphs, std::vector<uint8_t>* rgba);
 
 }  // namespace meters

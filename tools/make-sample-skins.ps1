@@ -33,7 +33,7 @@ function Save-Canvas($Canvas, [string]$Path) {
 
 function Color([int]$R, [int]$G, [int]$B, [int]$A = 255) { [System.Drawing.Color]::FromArgb($A, $R, $G, $B) }
 
-function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$FontName, $Colour, [double]$FontScale = 0.78, [int]$Cells = 14) {
+function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$FontName, $Colour, [double]$FontScale = 0.78, [int]$Cells = 14, [switch]$Dot) {
     $c = New-Canvas ($CellWidth * $Cells) $CellHeight
     $g = $c.Graphics
     $font = New-Object System.Drawing.Font($FontName, [single]($CellHeight * $FontScale), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
@@ -41,6 +41,7 @@ function Draw-Atlas([string]$Path, [int]$CellWidth, [int]$CellHeight, [string]$F
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
     $labels = '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'V'
+    if ($Dot) { $labels[10] = '.' }   # an atlas of 11 cells: the digits, then the decimal point
     for ($i = 0; $i -lt $Cells; $i++) {
         $g.DrawString($labels[$i], $font, $brush, (New-Object System.Drawing.RectangleF(($i * $CellWidth), 0, $CellWidth, $CellHeight)), $format)
     }
@@ -356,12 +357,17 @@ Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
 Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60) 0.85
 Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
 Draw-Atlas (Join-Path $pro 'digits_power.png') 14 22 'Segoe UI' (Color 214 218 228) 0.8 10
-# The boost gauge: ticks numbered 0, 25, 50, 75 and 100 (percent of the car's own maximum boost, which differs from car to car), a needle and a hub.
-Draw-SportFace (Join-Path $pro 'boost_face.png') 150 100 25 0 10 5 'BOOST %' 0.08 0.80 $null -1 'rpm'
+# The boost gauge: its ticks and numbers are made by the mod from the car's own maximum boost (0 0.5 1.0 1.5 2.0 on a 2.0 car), a needle and a hub.
+Draw-SportFace (Join-Path $pro 'boost_face.png') 150 9 1 0 0.5 0.25 'BOOST bar' 0.07 0.68 $null -1 'plain' '' -NoMarks
+Draw-Atlas (Join-Path $pro 'boost_digits.png') 9 14 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
 Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 62 12
 Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 # The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
-Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.11 0.86 $null -1 'plain' '' -NoMarks
+Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
+    @{ Text = '2'; X = 75; Y = 29; Size = 10 }, @{ Text = '2'; X = 75; Y = 121; Size = 10 }, @{ Text = '2'; X = 29; Y = 75; Size = 10 }, @{ Text = '2'; X = 121; Y = 75; Size = 10 },
+    @{ Text = '1'; X = 82; Y = 56; Size = 9 }, @{ Text = '1'; X = 82; Y = 94; Size = 9 }, @{ Text = '1'; X = 56; Y = 68; Size = 9 }, @{ Text = '1'; X = 94; Y = 68; Size = 9 })
+Draw-Atlas (Join-Path $pro 'g_digits.png') 10 15 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
+Draw-Atlas (Join-Path $pro 'tyre_digits.png') 9 15 'Segoe UI' (Color 255 255 255) 0.8 10
 # The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
 function Draw-TyreLabels([string]$Path) {
     $c = New-Canvas 112 96
@@ -372,7 +378,7 @@ function Draw-TyreLabels([string]$Path) {
     $names = 'FL', 'FR', 'RL', 'RR'
     for ($k = 0; $k -lt 4; $k++) {
         $x = ($k % 2) * 84 + 14
-        $y = [Math]::Floor($k / 2) * 54 + 21
+        $y = [Math]::Floor($k / 2) * 54 + 12
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 0 0 0 150))), [single]($x + 1), [single]($y + 1), $format)
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 255 255 255))), [single]$x, [single]$y, $format)
     }
@@ -504,14 +510,25 @@ picture=boost_face.png
 at=0,106
 requires=boost
 
+[element.boost_scale]
+type=scale
+source=boost
+atlas=boost_digits.png
+cell=9x14
+at=0,106
+size=150
+centre=75,181
+min_angle=-135
+max_angle=135
+requires=boost
+
 [element.boost_dial]
 type=dial
 source=boost
 needle=boost_needle.png
 pivot=4,50
 centre=75,181
-min_value=0
-max_value=1
+max_value=auto
 min_angle=-135
 max_angle=135
 smooth=60
@@ -550,12 +567,73 @@ requires=g
 [element.g_dot]
 type=gdot
 centre=75,351
-radius=50
+radius=38
 max_g=2
 dot=6
 smooth=60
 colour=FFFFFF
 ring_colour=96A0B4
+[element.tyre_fl_number]
+type=digits
+source=tyre_fl
+atlas=tyre_digits.png
+cell=9x15
+at=264,22
+digits=3
+align=centre
+requires=tyres
+
+[element.tyre_fr_number]
+type=digits
+source=tyre_fr
+atlas=tyre_digits.png
+cell=9x15
+at=348,22
+digits=3
+align=centre
+requires=tyres
+
+[element.tyre_rl_number]
+type=digits
+source=tyre_rl
+atlas=tyre_digits.png
+cell=9x15
+at=264,76
+digits=3
+align=centre
+requires=tyres
+
+[element.tyre_rr_number]
+type=digits
+source=tyre_rr
+atlas=tyre_digits.png
+cell=9x15
+at=348,76
+digits=3
+align=centre
+requires=tyres
+
+[element.g_lat_number]
+type=digits
+source=glat
+atlas=g_digits.png
+cell=10x15
+at=33,398
+digits=2
+decimals=1
+align=centre
+requires=g
+
+[element.g_fwd_number]
+type=digits
+source=gfwd
+atlas=g_digits.png
+cell=10x15
+at=93,398
+digits=2
+decimals=1
+align=centre
+requires=g
 '@
 Set-Content -Path (Join-Path $pro 'skin.ini') -Value $ini -Encoding utf8
 

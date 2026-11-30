@@ -55,6 +55,7 @@ Reading DemoReading(double seconds) {
     // The pro skin's numbers, made up the same way: a turbo that builds with the revs, tyres that warm up over the lap (the fronts first), a corner to the
     // right and then the left while the car is moving, and the engine's power following the revs.
     reading.boost = static_cast<float>(Smooth((rpm - 0.45f) / 0.25f));
+    reading.maxBoost = 2.3f;   // a made-up turbo car; the gauge's numbers follow it
     const float warm = static_cast<float>(Smooth(t / 30.0));
     reading.tyreC[0] = 28.0f + 52.0f * warm;
     reading.tyreC[1] = 28.0f + 58.0f * warm;

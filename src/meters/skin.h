@@ -48,7 +48,9 @@ constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures toget
 
 enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale, Tyres, GDot };
 // boost: the turbo's boost as a share of the car's maximum (0 to about 1); power: the engine's live power in kilowatts; torque: its live torque in newton metres.
-enum class Source { None, Speed, Rpm, Gear, Boost, Power, Torque };
+// glat and gfwd: the size of the sideways and the forward-or-back G-force (always positive: the dot shows the direction); tyre_rl, tyre_rr, tyre_fl, tyre_fr: one tyre's
+// temperature in degrees Celsius (rear left, rear right, front left, front right).
+enum class Source { None, Speed, Rpm, Gear, Boost, Power, Torque, GLat, GFwd, TyreRL, TyreRR, TyreFL, TyreFR };
 enum class SpeedUnit { Kph, Mph };
 
 struct SkinElement {
@@ -91,6 +93,9 @@ struct SkinElement {
     // `align=centre`: the digits shown (without leading zeros) sit in the middle of the `digits` places instead of at the right
     // end (the owner, 2026-11-29: a speed of 7 or 154 centred in its readout box).
     bool alignCentre = false;
+    // `decimals=1`: that many of the `digits` places come after a decimal point (digits=2, decimals=1 shows 0.8 or 2.4). The atlas then has the decimal point as an
+    // 11th cell after the digits 0 to 9 (the owner, 2026-12-01: live G-force numbers). 0 = whole numbers.
+    int decimals = 0;
     float spacing = 0.0f;                 // extra pixels between two digits
 
     // Bar: grows to the right, or upwards.

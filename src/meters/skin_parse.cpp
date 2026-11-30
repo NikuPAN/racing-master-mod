@@ -239,7 +239,7 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 const char* const kImageKeys[] = {"type", "at", "picture"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
                                  "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra", "low_part", "low_part_above"};
-const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
+const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "decimals", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
@@ -395,7 +395,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else if (EqualsNoCase(k.value, "boost")) e.source = Source::Boost;
             else if (EqualsNoCase(k.value, "power")) e.source = Source::Power;
             else if (EqualsNoCase(k.value, "torque")) e.source = Source::Torque;
-            else sink->Fatal(k.line, "\"source=%s\" is not something the meters can show. Use speed, rpm, gear, boost, power or torque.", Shown(k.value).c_str());
+            else if (EqualsNoCase(k.value, "glat")) e.source = Source::GLat;
+            else if (EqualsNoCase(k.value, "gfwd")) e.source = Source::GFwd;
+            else if (EqualsNoCase(k.value, "tyre_rl") || EqualsNoCase(k.value, "tire_rl")) e.source = Source::TyreRL;
+            else if (EqualsNoCase(k.value, "tyre_rr") || EqualsNoCase(k.value, "tire_rr")) e.source = Source::TyreRR;
+            else if (EqualsNoCase(k.value, "tyre_fl") || EqualsNoCase(k.value, "tire_fl")) e.source = Source::TyreFL;
+            else if (EqualsNoCase(k.value, "tyre_fr") || EqualsNoCase(k.value, "tire_fr")) e.source = Source::TyreFR;
+            else sink->Fatal(k.line, "\"source=%s\" is not something the meters can show. Use speed, rpm, gear, boost, power, torque, glat, gfwd, tyre_rl, tyre_rr, tyre_fl or tyre_fr.", Shown(k.value).c_str());
         } else if (k.key == "unit") {
             unitText = k.value;
             unitLine = k.line;
@@ -580,6 +586,14 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else if (EqualsNoCase(k.value, "right")) e.alignCentre = false;
             else sink->Fatal(k.line, "\"align=%s\" is not centre or right. Write align=centre to put the number in the middle of its places.",
                              Shown(k.value).c_str());
+        } else if (k.key == "decimals") {
+            if (ParseInt(k.value, &e.decimals) && e.decimals >= 0 && e.decimals <= 3) {
+                // checked against the number of places below
+            } else {
+                sink->Fatal(k.line, "\"decimals=%s\" is not how many places come after the decimal point, from 0 to 3. Write for example decimals=1 (with digits=2 "
+                            "that shows 0.8 or 2.4).", Shown(k.value).c_str());
+                e.decimals = 0;
+            }
         } else if (k.key == "leading_zeros") {
             if (k.value == "0" || k.value == "1") e.leadingZeros = k.value == "1";
             else sink->Fatal(k.line, "\"leading_zeros=%s\" is not 0 or 1.", Shown(k.value).c_str());
@@ -657,6 +671,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             need(cellSeen, "the size of one digit, for example cell=32x48");
             need(e.hasAt, "a place, for example at=10,10");
             if (!digitsSeen) e.digits = e.source == Source::Gear ? 1 : 3;
+            if (e.decimals > 0 && e.decimals >= e.digits) {
+                sink->Fatal(line, "[element.%s] has digits=%d and decimals=%d. There must be at least one place before the decimal point, so decimals must be below digits "
+                            "(for example digits=2 and decimals=1).", id8, e.digits, e.decimals);
+            }
             break;
         case ElementType::Bar:
             need(sourceSeen, "a source: source=speed or source=rpm");
@@ -701,9 +719,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             e.requireBits |= 128u;   // a G dot always needs the G-force
             break;
         case ElementType::Scale:
-            need(sourceSeen && e.source == Source::Rpm, "source=rpm: a scale is the tachometer's ticks and numbers");
-            need(e.rpmUnits, "unit=rpm: its numbers are in rpm");
-            need(!e.picture.empty(), "an atlas of the digits 0 to 9, for example atlas=digits.png");
+            need(sourceSeen && (e.source == Source::Rpm || e.source == Source::Boost),
+                 "source=rpm: a scale is the tachometer's ticks and numbers (or source=boost for a boost gauge's)");
+            if (e.source != Source::Boost) need(e.rpmUnits, "unit=rpm: its numbers are in rpm");
+            need(!e.picture.empty(), "an atlas of the digits 0 to 9 (and a decimal point as an 11th cell for a boost gauge), for example atlas=digits.png");
             need(cellSeen, "the size of one digit in the atlas, for example cell=17x24");
             need(e.hasAt, "a place, for example at=0,0");
             need(sizeSeen, "the side of its picture in pixels, for example size=320");
@@ -765,9 +784,9 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             break;
     }
-    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits)) {
-        sink->Fatal(line, "[element.%s] has max_value=auto, which only works for the tachometer in rpm (source=rpm and unit=rpm): the end of "
-                    "the scale then follows the car's rev limit.", id8);
+    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits) && e.source != Source::Boost) {
+        sink->Fatal(line, "[element.%s] has max_value=auto, which only works for the tachometer in rpm (source=rpm and unit=rpm) and for the boost gauge "
+                    "(source=boost): the end of the scale then follows the car's rev limit or its maximum boost.", id8);
     }
     if (e.autoRange && (!(e.autoRound >= 1.0f) || e.autoRound > 10000.0f || e.autoExtra < 0.0f || e.autoExtra > 100000.0f)) {
         sink->Fatal(line, "[element.%s] has auto_round=%g and auto_extra=%g. auto_round is the step in rpm the rev limit is rounded to "

@@ -223,7 +223,7 @@ void TestSkinParse() {
         Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown speed unit is refused");
         const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=fuel\nneedle=n.png\ncentre=1,1\n"
                                     "min_angle=0\nmax_angle=90\n");
-        Check(!source.ok && Says(source, "\"source=fuel\" is not something the meters can show") && Says(source, "boost, power or torque"),
+        Check(!source.ok && Says(source, "\"source=fuel\" is not something the meters can show") && Says(source, "gear, boost, power, torque, glat, gfwd"),
               "skin parse: a source the game does not show is refused");
     }
 
@@ -468,6 +468,27 @@ void TestSkinParse() {
         Check(!bar.ok && Says(bar, "the power in kilowatts"), "skin parse: a power bar must say the power at its end");
         const Parsed bar2 = Parse("[skin]\nsize=600x400\n[element.p]\ntype=bar\nsource=power\npicture=p.png\nat=0,0\nmax_value=800\n");
         Check(bar2.ok && bar2.def.elements[0].source == meters::Source::Power, "skin parse: a bar may show the engine's power");
+        const Parsed boostScale = Parse("[skin]\nsize=600x400\n[element.s]\ntype=scale\nsource=boost\natlas=d.png\ncell=9x14\nat=0,0\nsize=150\nmin_angle=-135\nmax_angle=135\n");
+        Check(boostScale.ok && boostScale.def.elements[0].source == meters::Source::Boost && boostScale.def.elements[0].type == meters::ElementType::Scale,
+              "skin parse: a scale may be a boost gauge's (source=boost), with no unit=rpm", "%s", Dump(boostScale).c_str());
+        const Parsed autoBoost = Parse(boost + "max_value=auto\n");
+        Check(autoBoost.ok && autoBoost.def.elements[0].autoRange, "skin parse: a boost dial may say max_value=auto (its end follows the car's maximum boost)", "%s", Dump(autoBoost).c_str());
+        for (const char* name : {"glat", "gfwd", "tyre_rl", "tyre_rr", "tyre_fl", "tyre_fr", "tire_fl"}) {
+            const Parsed p = Parse(std::string("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=") + name + "\natlas=d.png\ncell=10x16\nat=0,0\n");
+            char label[160];
+            snprintf(label, sizeof(label), "skin parse: digits may show source=%s", name);
+            Check(p.ok, label, "%s", Dump(p).c_str());
+        }
+        const Parsed decimals = Parse("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=glat\natlas=d.png\ncell=10x15\nat=0,0\ndigits=2\ndecimals=1\n");
+        Check(decimals.ok && decimals.def.elements[0].decimals == 1 && decimals.def.elements[0].digits == 2, "skin parse: decimals=1 with digits=2 is read", "%s", Dump(decimals).c_str());
+        for (const char* bad : {"4", "-1", "x", ""}) {
+            const Parsed p = Parse(std::string("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=glat\natlas=d.png\ncell=10x15\nat=0,0\ndigits=2\ndecimals=") + bad + "\n");
+            char label[160];
+            snprintf(label, sizeof(label), "skin parse: decimals=\"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not how many places come after the decimal point") && Says(p, "decimals=1"), label, "%s", Dump(p).c_str());
+        }
+        const Parsed tooMany = Parse("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=glat\natlas=d.png\ncell=10x15\nat=0,0\ndigits=2\ndecimals=2\n");
+        Check(!tooMany.ok && Says(tooMany, "at least one place before the decimal point"), "skin parse: all places after the decimal point is refused");
         const Parsed digits = Parse("[skin]\nsize=600x400\n[element.d]\ntype=digits\nsource=torque\natlas=d.png\ncell=10x16\nat=0,0\n");
         Check(digits.ok && digits.def.elements[0].source == meters::Source::Torque, "skin parse: digits may show the engine's torque");
     }

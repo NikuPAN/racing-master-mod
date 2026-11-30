@@ -220,7 +220,11 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
             }
             case ElementType::Digits: {
                 const int cells = e.cellWidth > 0 ? art->width / e.cellWidth : 0;
-                if (e.cellWidth <= 0 || art->width % e.cellWidth != 0 || (cells != 10 && cells != 12 && cells != 14)) {
+                if (e.decimals > 0 && cells != 11) {
+                    Say(messages, true, "[element.%s]: with decimals=%d the atlas %s needs 11 cells (the digits 0 to 9, then a decimal point) of cell=%dx%d; it is %d "
+                        "pixels wide.", e.id.c_str(), e.decimals, e.picture.c_str(), e.cellWidth, e.cellHeight, art->width);
+                    ok = false;
+                } else if (e.cellWidth <= 0 || art->width % e.cellWidth != 0 || (e.decimals == 0 && cells != 10 && cells != 12 && cells != 14)) {
                     Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10, 12 or 14 digits of "
                         "cell=%dx%d. The atlas is one row: 0 to 9, and for the gear also N and R, then D and V, after them.",
                         e.id.c_str(), e.picture.c_str(), art->width, e.cellWidth, e.cellHeight);
@@ -246,9 +250,10 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
             case ElementType::GDot:
                 break;   // a ring and a dot drawn by the mod; it has no picture and no top-left to measure from
             case ElementType::Scale: {
-                if (e.cellWidth <= 0 || art->width != e.cellWidth * 10) {
-                    Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10 digits (0 to 9) of cell=%dx%d.",
-                        e.id.c_str(), e.picture.c_str(), art->width, e.cellWidth, e.cellHeight);
+                const int atlasCells = e.source == Source::Boost ? 11 : 10;
+                if (e.cellWidth <= 0 || art->width != e.cellWidth * atlasCells) {
+                    Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not %d cells (the digits 0 to 9%s) of cell=%dx%d.",
+                        e.id.c_str(), e.picture.c_str(), art->width, atlasCells, atlasCells == 11 ? ", then a decimal point" : "", e.cellWidth, e.cellHeight);
                     ok = false;
                 } else if (art->height < e.cellHeight) {
                     Say(messages, true, "[element.%s]: the atlas %s is only %d pixels high, less than the cell height %d.",

@@ -121,19 +121,40 @@ struct Glyphs {
 };
 
 // One number: its digits side by side, `centreX/Y` the middle of the ink. `shiftX/Y` moves the whole number by a fraction of a pixel.
-void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, float centreY, float shiftX, float shiftY, Colour colour,
-                float scale = 1.0f) {
-    char text[16];
-    const int n = snprintf(text, sizeof(text), "%d", value);
-    if (n <= 0) return;
+constexpr float kDotAdvance = 0.45f;   // the decimal point takes this share of a digit's width
+
+// The glyph cell of a character (0 to 9, or 10 for a decimal point), -1 for any other.
+int CellOf(char c, const GlyphAtlas& a) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c == '.' && a.width >= a.cellWidth * 11) return 10;
+    return -1;
+}
+
+float TextWidth(const char* text, const GlyphAtlas& a, float scale) {
+    float width = 0.0f;
+    for (const char* c = text; *c; ++c) {
+        if (CellOf(*c, a) < 0) continue;
+        width += static_cast<float>(a.cellWidth) * scale * (*c == '.' ? kDotAdvance : 1.0f);
+    }
+    return width;
+}
+
+// One string of digits (and a decimal point), the middle of its ink at (centreX, centreY); a decimal point is narrow, so "1.5" reads as one number.
+void DrawText(Canvas* canvas, const Glyphs& glyphs, const char* text, float centreX, float centreY, float shiftX, float shiftY, Colour colour,
+              float scale = 1.0f) {
     const GlyphAtlas& a = *glyphs.atlas;
     const float cellW = static_cast<float>(a.cellWidth) * scale, cellH = static_cast<float>(a.cellHeight) * scale;
-    const float totalWidth = static_cast<float>(n) * cellW;
+    const float totalWidth = TextWidth(text, a, scale);
     const int originX = static_cast<int>(std::lround(centreX - totalWidth * 0.5f));
     const int originY = static_cast<int>(std::lround(centreY - (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f * scale));
-    for (int i = 0; i < n; ++i) {
-        const int digit = text[i] - '0';
-        const int left = originX + static_cast<int>(std::lround(static_cast<float>(i) * cellW));
+    float cursor = 0.0f;
+    for (const char* c = text; *c; ++c) {
+        const int digit = CellOf(*c, a);
+        if (digit < 0) continue;
+        const bool dot = *c == '.';
+        const float advance = cellW * (dot ? kDotAdvance : 1.0f);
+        const int left = originX + static_cast<int>(std::lround(cursor - (dot ? (cellW - advance) * 0.5f : 0.0f)));
+        cursor += advance;
         const int w = static_cast<int>(std::ceil(cellW)), h = static_cast<int>(std::ceil(cellH));
         for (int y = originY - 1; y <= originY + h; ++y) {
             for (int x = left - 1; x <= left + w; ++x) {
@@ -156,6 +177,13 @@ void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, 
             }
         }
     }
+}
+
+void DrawNumber(Canvas* canvas, const Glyphs& glyphs, int value, float centreX, float centreY, float shiftX, float shiftY, Colour colour,
+                float scale = 1.0f) {
+    char text[16];
+    if (snprintf(text, sizeof(text), "%d", value) <= 0) return;
+    DrawText(canvas, glyphs, text, centreX, centreY, shiftX, shiftY, colour, scale);
 }
 
 }  // namespace
@@ -189,6 +217,27 @@ float AngleForRpm(const ScaleMap& map, float rpm, float maxRpm, float minAngle, 
         t = rpm / maxRpm;
     }
     return minAngle + (maxAngle - minAngle) * t;
+}
+
+BoostMarks BoostMarksFor(float maxBoost) {
+    BoostMarks m;
+    if (!(maxBoost > 0.05f)) return m;
+    float end = std::ceil(maxBoost / 0.5f - 1.0e-4f) * 0.5f;
+    if (end < 0.5f) end = 0.5f;
+    if (end > 10.0f) end = 10.0f;
+    float step;
+    if (end <= 0.5f) step = 0.1f;
+    else if (end <= 1.0f) step = 0.2f;
+    else if (end <= 2.5f) step = 0.5f;
+    else step = std::floor(end / 5.0f * 10.0f + 0.5f) / 10.0f;   // five equal parts
+    m.end = end;
+    m.step = step;
+    return m;
+}
+
+int FormatBoost(float value, char* out, size_t size) {
+    if (std::fabs(value) < 0.005f) return snprintf(out, size, "0");
+    return snprintf(out, size, "%.1f", static_cast<double>(value));
 }
 
 ScaleSteps StepsForRange(float maxRpm) {
@@ -259,6 +308,53 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
                 for (const auto& s : kShifts) DrawNumber(&canvas, glyphs, value, cx, cy, s[0], s[1], red, k);
             }
         }
+    }
+
+    rgba->assign(canvas.px.size(), 0);
+    for (size_t i = 0; i + 3 < canvas.px.size(); i += 4) {
+        const float a = std::min(1.0f, canvas.px[i + 3]);
+        if (a <= 0.0f) continue;
+        for (size_t k = 0; k < 3; ++k) {
+            (*rgba)[i + k] = static_cast<uint8_t>(std::lround(std::min(1.0f, canvas.px[i + k] / a) * 255.0f));
+        }
+        (*rgba)[i + 3] = static_cast<uint8_t>(std::lround(a * 255.0f));
+    }
+    return true;
+}
+
+bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& atlas, std::vector<uint8_t>* rgba) {
+    const BoostMarks marks = BoostMarksFor(maxBoost);
+    if (style.size < 32 || style.size > 2048 || !(marks.end > 0.0f) || style.minAngle == style.maxAngle) return false;
+    if (!atlas.rgba || atlas.cellWidth < 1 || atlas.cellHeight < 1 || atlas.width < atlas.cellWidth * 11 || atlas.height < atlas.cellHeight) return false;
+    Glyphs glyphs;
+    if (!glyphs.Init(atlas)) return false;
+
+    Canvas canvas;
+    canvas.Init(style.size);
+    const float size = static_cast<float>(style.size);
+    const float radius = style.radius > 0.0f ? style.radius : size * kDefaultRadius;
+    const Colour tick = Make(style.tickR, style.tickG, style.tickB);
+    const Colour number = Make(style.numberR, style.numberG, style.numberB);
+    const int majors = static_cast<int>(std::lround(marks.end / marks.step));
+    auto angleOf = [&](float value) { return (style.minAngle + (style.maxAngle - style.minAngle) * value / marks.end) * kPi / 180.0f; };
+    for (int i = 0; i <= majors; ++i) {
+        const float value = static_cast<float>(i) * marks.step;
+        // The short ticks first (four between this number and the next), then the long tick and its number over them.
+        if (i < majors) {
+            for (int j = 1; j <= 4; ++j) {
+                const float a = angleOf(value + marks.step * static_cast<float>(j) / 5.0f);
+                DrawTick(&canvas, style.centreX, style.centreY, std::sin(a), -std::cos(a), radius - kMinorLen * size, radius, kMinorWidth * size * 0.5f, Scaled(tick, 0.60f));
+            }
+        }
+        const float a = angleOf(value);
+        const float dx = std::sin(a), dy = -std::cos(a);
+        DrawTick(&canvas, style.centreX, style.centreY, dx, dy, radius - kMajorLen * size, radius, kMajorWidth * size * 0.5f, tick);
+        char text[16];
+        FormatBoost(value, text, sizeof(text));
+        const float halfW = TextWidth(text, atlas, 1.0f) * 0.5f, halfH = static_cast<float>(glyphs.InkHeight()) * 0.5f;
+        const float reach = std::fabs(dx) * halfW + std::fabs(dy) * halfH;
+        const float r = radius - kMajorLen * size - kNumberGap * size - reach;
+        DrawText(&canvas, glyphs, text, style.centreX + dx * r, style.centreY + dy * r, 0.0f, 0.0f, number);
     }
 
     rgba->assign(canvas.px.size(), 0);

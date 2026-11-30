@@ -996,6 +996,7 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
     if (pro.hasCharge && pro.chargeType != 0 && pro.maxBoost > 0.05f) {
         const float share = pro.boostLive / pro.maxBoost;
         r.boost = share < 0.0f ? 0.0f : (share > 1.2f ? 1.2f : share);
+        r.maxBoost = pro.maxBoost;
         r.valid |= kHasBoost;
     }
     if (pro.hasTyres) {

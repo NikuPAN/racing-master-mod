@@ -4,6 +4,7 @@
 #include "meters/rpm_scale.h"
 
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace mtr {
@@ -196,6 +197,63 @@ void TestScale() {
             const int fewPixels = ink(2000.0f, 125.0f), manyPixels = ink(8000.0f, 119.0f);
             Check(fewPixels > 8 && fewPixels * 2 < manyPixels, "scale: the numbers in the squeezed part are smaller than the others", "%d against %d pixels", fewPixels, manyPixels);
         }
+    }
+
+    // The boost gauge's numbers: the dial ends at the maximum rounded up to the next 0.5 and is marked in round steps (the owner's examples: 2.0 gives
+    // 0 0.5 1.0 1.5 2.0, and 3.0 gives 0 0.6 1.2 1.8 2.4 3.0).
+    {
+        const meters::BoostMarks two = meters::BoostMarksFor(2.0f), three = meters::BoostMarksFor(3.0f), odd = meters::BoostMarksFor(2.3f), smallBoost = meters::BoostMarksFor(0.9f),
+                                 half = meters::BoostMarksFor(0.4f), bigBoost = meters::BoostMarksFor(3.5f), five = meters::BoostMarksFor(4.9f);
+        Check(std::fabs(two.end - 2.0f) < 1e-4f && std::fabs(two.step - 0.5f) < 1e-4f && std::fabs(three.end - 3.0f) < 1e-4f && std::fabs(three.step - 0.6f) < 1e-4f,
+              "boost: a 2.0 car's dial ends at 2.0 in steps of 0.5, a 3.0 car's at 3.0 in steps of 0.6", "%g/%g %g/%g", two.end, two.step, three.end, three.step);
+        Check(std::fabs(odd.end - 2.5f) < 1e-4f && std::fabs(odd.step - 0.5f) < 1e-4f && std::fabs(smallBoost.end - 1.0f) < 1e-4f && std::fabs(smallBoost.step - 0.2f) < 1e-4f &&
+                  std::fabs(half.end - 0.5f) < 1e-4f && std::fabs(half.step - 0.1f) < 1e-4f && std::fabs(bigBoost.end - 3.5f) < 1e-4f && std::fabs(bigBoost.step - 0.7f) < 1e-4f &&
+                  std::fabs(five.end - 5.0f) < 1e-4f && std::fabs(five.step - 1.0f) < 1e-4f,
+              "boost: 2.3 ends at 2.5, 0.9 at 1.0 in steps of 0.2, 0.4 at 0.5 in steps of 0.1, 3.5 and 4.9 in five equal parts", "%g/%g %g/%g %g/%g %g/%g %g/%g", odd.end, odd.step,
+              smallBoost.end, smallBoost.step, half.end, half.step, bigBoost.end, bigBoost.step, five.end, five.step);
+        Check(meters::BoostMarksFor(0.0f).end == 0.0f && meters::BoostMarksFor(-1.0f).end == 0.0f && meters::BoostMarksFor(0.03f).end == 0.0f && meters::BoostMarksFor(99.0f).end <= 10.0f,
+              "boost: a car with no maximum gets no gauge, and a silly maximum is capped at 10 bar");
+        char a[16], b[16], c[16], d[16];
+        meters::FormatBoost(0.0f, a, sizeof(a));
+        meters::FormatBoost(0.5f, b, sizeof(b));
+        meters::FormatBoost(1.2f, c, sizeof(c));
+        meters::FormatBoost(2.4000001f, d, sizeof(d));
+        Check(std::string(a) == "0" && std::string(b) == "0.5" && std::string(c) == "1.2" && std::string(d) == "2.4", "boost: labels are 0, then one decimal (0.5, 1.2, 2.4)", "%s %s %s %s", a, b, c, d);
+
+        // The gauge itself: an 11-cell atlas (10 digit blocks, the 11th cell a smallBoost block for the point).
+        std::vector<uint8_t> pixels(static_cast<size_t>(10) * 11 * 14 * 4, 0);
+        for (int cell = 0; cell < 11; ++cell) {
+            const int x0 = cell == 10 ? 4 : 1, x1 = cell == 10 ? 6 : 9;
+            for (int y = cell == 10 ? 10 : 2; y < 12; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    uint8_t* p = &pixels[(static_cast<size_t>(y) * 110 + static_cast<size_t>(cell * 10 + x)) * 4];
+                    p[0] = p[1] = p[2] = p[3] = 255;
+                }
+            }
+        }
+        meters::GlyphAtlas atlas;
+        atlas.rgba = pixels.data(); atlas.width = 110; atlas.height = 14; atlas.cellWidth = 10; atlas.cellHeight = 14;
+        meters::ScaleStyle style;
+        style.size = 150; style.centreX = 75.0f; style.centreY = 75.0f;
+        Picture gauge;
+        gauge.size = 150;
+        const bool gaugeMade = meters::RenderBoostScale(style, 2.0f, atlas, &gauge.rgba);
+        Check(gaugeMade && gauge.rgba.size() == 150u * 150u * 4u, "boost: a gauge for a 2.0 car is gaugeMade, 150 x 150 pixels");
+        if (gaugeMade) {
+            auto at = [&](float value, float end, float radius) {
+                const float degrees = (-135.0f + 270.0f * value / end) * 3.14159265f / 180.0f;
+                return gauge.MaxAround(static_cast<int>(75.0f + std::sin(degrees) * radius), static_cast<int>(75.0f - std::cos(degrees) * radius), 1);
+            };
+            Check(at(0.0f, 2.0f, 66.0f) > 150 && at(1.0f, 2.0f, 66.0f) > 150 && at(2.0f, 2.0f, 66.0f) > 150 && at(0.5f, 2.0f, 66.0f) > 150,
+                  "boost: the long ticks are where 0, 0.5, 1.0 and 2.0 are on the dial (-135 to +135 degrees over 0 to 2.0)");
+            Check(at(0.1f, 2.0f, 68.0f) > 100 && at(0.1f, 2.0f, 60.0f) == 0, "boost: four short ticks between the numbers, shorter than the long ones (here at 0.1)");
+            Check(gauge.InkInRing(0.0f, 30.0f) == 0 && gauge.InkInRing(30.0f, 60.0f) > 60, "boost: the numbers are in the ring inside the ticks and nothing is in the middle");
+        }
+        meters::GlyphAtlas ten = atlas;
+        ten.width = 100;
+        std::vector<uint8_t> unused;
+        Check(!meters::RenderBoostScale(style, 0.0f, atlas, &unused) && !meters::RenderBoostScale(style, 2.0f, ten, &unused),
+              "boost: no maximum, or an atlas without the decimal point, is refused");
     }
 
     // What cannot be made.

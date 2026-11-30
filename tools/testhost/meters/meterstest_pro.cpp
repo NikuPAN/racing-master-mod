@@ -135,14 +135,14 @@ void TestPro() {
         s.speedKph = 100.0f;
         s.pro = d;
         const meters::Reading r = meters::gamemem::ReadingFromSample(s, 0, 5);
-        Check((r.valid & meters::kHasBoost) && Near(r.boost, 0.5f, 0.001f) && (r.valid & meters::kHasTyres) && Near(r.tyreC[3], 90.2f, 0.01f) &&
+        Check((r.valid & meters::kHasBoost) && Near(r.boost, 0.5f, 0.001f) && Near(r.maxBoost, 2.0f, 0.001f) && (r.valid & meters::kHasTyres) && Near(r.tyreC[3], 90.2f, 0.01f) &&
                   (r.valid & meters::kHasG) && Near(r.gLateral, 1.5f, 0.001f) && (r.valid & meters::kHasPower) && Near(r.powerKw, 450.0f, 0.01f) &&
                   Near(r.torqueNm, 807.0f, 0.01f),
               "pro: the reading carries boost as a share of the maximum, the tyres, G-force and power in kilowatts");
         meters::Channel channel;
         channel.Publish(r);
         meters::Reading back;
-        Check(channel.Read(&back) && Near(back.boost, r.boost, 1.0e-6f) && Near(back.tyreC[0], r.tyreC[0], 1.0e-6f) && Near(back.tyreC[3], r.tyreC[3], 1.0e-6f) &&
+        Check(channel.Read(&back) && Near(back.boost, r.boost, 1.0e-6f) && Near(back.maxBoost, r.maxBoost, 1.0e-6f) && Near(back.tyreC[0], r.tyreC[0], 1.0e-6f) && Near(back.tyreC[3], r.tyreC[3], 1.0e-6f) &&
                   Near(back.gLateral, r.gLateral, 1.0e-6f) && Near(back.gForward, r.gForward, 1.0e-6f) && Near(back.powerKw, r.powerKw, 1.0e-6f) &&
                   Near(back.torqueNm, r.torqueNm, 1.0e-6f) && back.valid == r.valid && back.tickMs == r.tickMs,
               "pro: the new numbers go through the lock-free channel unchanged");
