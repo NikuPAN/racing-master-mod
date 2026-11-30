@@ -145,6 +145,9 @@ struct SkinElement {
     // Tyres (`type=tyres`): the four tyres' temperatures as small squares coloured blue below `cold` degrees Celsius, green up to `hot`, red above
     // (the owner, 2026-11-30: 60 and 95). `cell=WxH` is one square, `spacing` the gap, `radius` rounds the corners, `layout=row` puts them in a line
     // (front left, front right, rear left, rear right) and `layout=grid` as seen from above (front row first). `at` is the top-left.
+    // `spacing_x` and `spacing_y` give the gaps between columns and rows separately (the owner, 2026-12-01: tall rectangles laid out like a car's four wheels,
+    // a wide gap between left and right, a narrow one between front and rear); each falls back to `spacing` when not given (negative here).
+    float spacingX = -1.0f, spacingY = -1.0f;
     float coldC = 60.0f, hotC = 95.0f;
     bool tyresRow = true;
     uint8_t coldColour[3] = {60, 120, 220}, okColour[3] = {60, 180, 100}, hotColour[3] = {235, 70, 60};

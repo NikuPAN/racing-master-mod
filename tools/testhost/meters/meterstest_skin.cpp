@@ -429,6 +429,10 @@ void TestSkinParse() {
         const meters::SkinElement* s = styled.ok ? &styled.def.elements[0] : nullptr;
         Check(s && !s->tyresRow && s->coldC == 50.0f && s->hotC == 100.0f && s->coldColour[0] == 0x10 && s->okColour[2] == 0x60 && s->hotColour[0] == 0xAA && s->radius == 6.0f,
               "skin parse: a tyre layout, limits, colours and corner radius are read", "%s", Dump(styled).c_str());
+        const Parsed apart = Parse(tyres + "layout=grid\nspacing_x=56\nspacing_y=12\n");
+        const meters::SkinElement* ap = apart.ok ? &apart.def.elements[0] : nullptr;
+        Check(ap && ap->spacingX == 56.0f && ap->spacingY == 12.0f && e->spacingX == 8.0f && e->spacingY == 8.0f,
+              "skin parse: tyre squares may have different gaps between columns and rows; each falls back to spacing", "%s", Dump(apart).c_str());
         const Parsed backwards = Parse(tyres + "cold=95\nhot=60\n");
         Check(!backwards.ok && Says(backwards, "The cold limit must be below the hot one"), "skin parse: tyre limits the wrong way round are refused with an example");
         const Parsed bareTyres = Parse("[skin]\nsize=600x400\n[element.t]\ntype=tyres\n");

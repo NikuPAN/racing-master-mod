@@ -244,7 +244,7 @@ const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
                                  "auto_round", "auto_extra", "low_part", "low_part_above"};
-const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "layout", "cold", "hot", "cold_colour", "ok_colour", "hot_colour", "radius"};
+const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "hot", "cold_colour", "ok_colour", "hot_colour", "radius"};
 const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
                                   "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra", "low_part", "low_part_above"};
@@ -516,6 +516,9 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (EqualsNoCase(k.value, "row")) e.tyresRow = true;
             else if (EqualsNoCase(k.value, "grid")) e.tyresRow = false;
             else sink->Fatal(k.line, "\"layout=%s\" is not row or grid. Write layout=row for four squares in a line, layout=grid for two by two.", Shown(k.value).c_str());
+        } else if (k.key == "spacing_x" || k.key == "spacing_y") {
+            float gap = 0.0f;
+            if (TakeNumber(k, &gap, "40", sink)) (k.key == "spacing_x" ? e.spacingX : e.spacingY) = gap;
         } else if (k.key == "max_g") {
             TakeNumber(k, &e.maxG, "2", sink);
         } else if (k.key == "dot") {
@@ -675,9 +678,12 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 sink->Fatal(line, "[element.%s] has cold=%g and hot=%g. The cold limit must be below the hot one, in degrees Celsius, for example cold=60 "
                             "and hot=95.", id8, e.coldC, e.hotC);
             }
-            if (e.spacing < 0.0f || e.spacing > 200.0f) {
-                sink->Fatal(line, "[element.%s] has spacing=%g. It is the gap between squares in pixels, from 0 to 200.", id8, e.spacing);
+            if (e.spacing < 0.0f || e.spacing > 200.0f || e.spacingX > 400.0f || e.spacingY > 400.0f) {
+                sink->Fatal(line, "[element.%s] has spacing=%g, spacing_x=%g and spacing_y=%g. They are gaps between squares in pixels, from 0 to 200 (400 for "
+                            "spacing_x and spacing_y).", id8, e.spacing, e.spacingX, e.spacingY);
             }
+            if (e.spacingX < 0.0f) e.spacingX = e.spacing;
+            if (e.spacingY < 0.0f) e.spacingY = e.spacing;
             e.requireBits |= 64u;   // tyres always need their temperatures
             break;
         case ElementType::GDot:

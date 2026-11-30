@@ -240,8 +240,8 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 break;
             }
             case ElementType::Tyres:
-                width = e.tyresRow ? 4.0f * e.cellWidth + 3.0f * e.spacing : 2.0f * e.cellWidth + e.spacing;
-                height = e.tyresRow ? static_cast<float>(e.cellHeight) : 2.0f * e.cellHeight + e.spacing;
+                width = e.tyresRow ? 4.0f * e.cellWidth + 3.0f * e.spacingX : 2.0f * e.cellWidth + e.spacingX;
+                height = e.tyresRow ? static_cast<float>(e.cellHeight) : 2.0f * e.cellHeight + e.spacingY;
                 break;
             case ElementType::GDot:
                 break;   // a ring and a dot drawn by the mod; it has no picture and no top-left to measure from

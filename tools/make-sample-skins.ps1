@@ -343,19 +343,19 @@ at=381,253
 Set-Content -Path (Join-Path $normal 'skin.ini') -Value $ini -Encoding utf8
 
 # ---- pro: one combined dial, with a boost gauge, the tyres' temperatures, a G meter and the engine's power around it ------------------------------------
-# The owner's decisions of 2026-11-30 and 2026-12-01: the tachometer is the only dial, with the gear in its upper half and the speed in three digits in its lower half
-# (no speedometer), and a small power bar under the speed with its figure in kilowatts under the bar. A column on its left, top to bottom: a small round boost gauge with
+# The owner's decisions of 2026-11-30 and 2026-12-01: the tachometer is the only dial, at the far right, with the gear in its upper half and the speed in three digits in its lower half
+# (no speedometer), and a small power bar under the speed with its figure in kilowatts under the bar. Above it the tyres as a two by two; on its left, top to bottom, a boost gauge and the G meter, together as tall as the dial: a small round boost gauge with
 # numbered ticks (only on a car with a turbo, the game's own charge type), the four tyres as a two by two of rounded rectangles marked FL, FR, RL and RR (blue under 60 degrees,
 # green to 95, red above), and the G meter on the same dark face as the dials. 480 x 400 pixels.
 $pro = Join-Path $out 'pro'
 Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -Labels @(
-    @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 188; Y = 270; Size = 11 })
+    @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 184; Y = 273; Size = 14 })
 Draw-Atlas (Join-Path $pro 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
 Draw-SportNeedle (Join-Path $pro 'rpm_needle.png') 14 180 34
 Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
 Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60) 0.85
 Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
-Draw-Atlas (Join-Path $pro 'digits_power.png') 9 14 'Segoe UI' (Color 200 204 214) 0.8 10
+Draw-Atlas (Join-Path $pro 'digits_power.png') 14 22 'Segoe UI' (Color 214 218 228) 0.8 10
 # The boost gauge: ticks numbered 0, 25, 50, 75 and 100 (percent of the car's own maximum boost, which differs from car to car), a needle and a hub.
 Draw-SportFace (Join-Path $pro 'boost_face.png') 150 100 25 0 10 5 'BOOST %' 0.08 0.80 $null -1 'rpm'
 Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 62 12
@@ -364,15 +364,15 @@ Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.11 0.86 $null -1 'plain' '' -NoMarks
 # The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
 function Draw-TyreLabels([string]$Path) {
-    $c = New-Canvas 144 76
+    $c = New-Canvas 112 96
     $g = $c.Graphics
-    $font = New-Object System.Drawing.Font('Segoe UI', [single]15, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $font = New-Object System.Drawing.Font('Segoe UI', [single]13, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
     $names = 'FL', 'FR', 'RL', 'RR'
     for ($k = 0; $k -lt 4; $k++) {
-        $x = ($k % 2) * 76 + 34
-        $y = [Math]::Floor($k / 2) * 42 + 17
+        $x = ($k % 2) * 84 + 14
+        $y = [Math]::Floor($k / 2) * 54 + 21
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 0 0 0 150))), [single]($x + 1), [single]($y + 1), $format)
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 255 255 255))), [single]$x, [single]$y, $format)
     }
@@ -400,13 +400,13 @@ $ini = @'
 [skin]
 name=Pro
 author=Racing Master Mod
-description=One combined dial: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar, and on its left a column of a numbered boost gauge (only on a car with a turbo), the four tyres' temperatures and a G meter. Made for the owner's 2026-12-01 design.
-size=480x400
+description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar; the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
+size=480x426
 
 [element.dial_base]
 type=image
 picture=dial_base.png
-at=160,40
+at=160,106
 
 [element.rpm_scale]
 type=scale
@@ -414,9 +414,9 @@ source=rpm
 unit=rpm
 atlas=scale_digits.png
 cell=15x28
-at=160,40
+at=160,106
 size=320
-centre=320,200
+centre=320,266
 min_angle=-135
 max_angle=135
 zone_step=500
@@ -428,7 +428,7 @@ low_part_above=16000
 type=zone
 source=rpm
 unit=rpm
-centre=320,200
+centre=320,266
 radius=152
 thickness=5
 max_value=auto
@@ -444,28 +444,28 @@ type=digits
 source=gear
 atlas=digits_gear.png
 cell=34x48
-at=303,130
+at=303,196
 
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_speed.png
 cell=28x42
-at=278,230
+at=278,296
 digits=3
 align=centre
 
 [element.power_frame]
 type=image
 picture=power_frame.png
-at=265,292
+at=265,358
 requires=power
 
 [element.power_bar]
 type=bar
 source=power
 picture=power_fill.png
-at=265,292
+at=265,358
 max_value=800
 requires=power
 
@@ -473,8 +473,8 @@ requires=power
 type=digits
 source=power
 atlas=digits_power.png
-cell=9x14
-at=307,302
+cell=14x22
+at=284,368
 digits=3
 align=centre
 requires=power
@@ -485,7 +485,7 @@ source=rpm
 unit=rpm
 needle=rpm_needle.png
 pivot=7,146
-centre=320,200
+centre=320,266
 max_value=auto
 min_angle=-135
 max_angle=135
@@ -496,12 +496,12 @@ low_part_above=16000
 [element.rpm_hub]
 type=image
 picture=rpm_hub.png
-at=297,177
+at=297,243
 
 [element.boost_face]
 type=image
 picture=boost_face.png
-at=0,0
+at=0,106
 requires=boost
 
 [element.boost_dial]
@@ -509,7 +509,7 @@ type=dial
 source=boost
 needle=boost_needle.png
 pivot=4,50
-centre=75,75
+centre=75,181
 min_value=0
 max_value=1
 min_angle=-135
@@ -520,15 +520,17 @@ requires=boost
 [element.boost_hub]
 type=image
 picture=boost_hub.png
-at=64,64
+at=64,170
 requires=boost
 
 [element.tyres]
 type=tyres
-at=3,160
-cell=68x34
-spacing=8
-radius=7
+at=264,0
+cell=28x42
+spacing=12
+spacing_x=56
+spacing_y=12
+radius=6
 layout=grid
 cold=60
 hot=95
@@ -536,18 +538,18 @@ hot=95
 [element.tyre_labels]
 type=image
 picture=tyre_labels.png
-at=3,160
+at=264,0
 requires=tyres
 
 [element.g_face]
 type=image
 picture=g_face.png
-at=0,250
+at=0,276
 requires=g
 
 [element.g_dot]
 type=gdot
-centre=75,325
+centre=75,351
 radius=50
 max_g=2
 dot=6

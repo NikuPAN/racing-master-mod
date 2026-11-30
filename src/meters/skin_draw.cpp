@@ -526,7 +526,7 @@ void DrawTyres(ImDrawList* list, const Placement& p, const SkinElement& e, const
         const float degrees = reading.tyreC[kOrder[slot]];
         const uint8_t* colour = degrees < e.coldC ? e.coldColour : (degrees <= e.hotC ? e.okColour : e.hotColour);
         const int column = e.tyresRow ? slot : slot % 2, row = e.tyresRow ? 0 : slot / 2;
-        const float x = e.x + column * (e.cellWidth + e.spacing), y = e.y + row * (e.cellHeight + e.spacing);
+        const float x = e.x + column * (e.cellWidth + e.spacingX), y = e.y + row * (e.cellHeight + e.spacingY);
         const ImVec2 a = At(p, x, y), b = At(p, x + e.cellWidth, y + e.cellHeight);
         list->AddRectFilled(a, b, IM_COL32(colour[0], colour[1], colour[2], 255), rounding);
         list->AddRect(a, b, IM_COL32(0, 0, 0, 110), rounding, 1.0f * p.scale, ImDrawFlags_None);
