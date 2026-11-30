@@ -364,8 +364,7 @@ Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 62 12
 Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 # The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
 Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
-    @{ Text = '2'; X = 75; Y = 29; Size = 10 }, @{ Text = '2'; X = 75; Y = 121; Size = 10 }, @{ Text = '2'; X = 29; Y = 75; Size = 10 }, @{ Text = '2'; X = 121; Y = 75; Size = 10 },
-    @{ Text = '1'; X = 82; Y = 56; Size = 9 }, @{ Text = '1'; X = 82; Y = 94; Size = 9 }, @{ Text = '1'; X = 56; Y = 68; Size = 9 }, @{ Text = '1'; X = 94; Y = 68; Size = 9 })
+    @{ Text = '1'; X = 84; Y = 66; Size = 9 }, @{ Text = '3'; X = 95; Y = 55; Size = 9 }, @{ Text = '5'; X = 105; Y = 45; Size = 9 })
 Draw-Atlas (Join-Path $pro 'g_digits.png') 10 15 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
 Draw-Atlas (Join-Path $pro 'tyre_digits.png') 9 15 'Segoe UI' (Color 255 255 255) 0.8 10
 # The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
@@ -549,8 +548,9 @@ spacing_x=56
 spacing_y=12
 radius=6
 layout=grid
-cold=60
-hot=95
+cold=50
+warm=80
+hot=99
 
 [element.tyre_labels]
 type=image
@@ -568,7 +568,8 @@ requires=g
 type=gdot
 centre=75,351
 radius=38
-max_g=2
+max_g=5
+rings=1,3
 dot=6
 smooth=60
 colour=FFFFFF

@@ -579,14 +579,17 @@ void DrawScale(ImDrawList* list, const Placement& p, const SkinElement& e, int i
     DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redNumbers)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
 }
 
-// The four tyres as coloured squares: blue below the skin's cold limit, green up to the hot one, red above (the owner's 60 and 95 degrees).
+// The four tyres as coloured squares: blue below the skin's cold limit, green up to the hot one, red above (the owner's 60 and 95 degrees); with `warm`
+// given, yellow from warm up to hot and red from hot on (the owner, 2026-12-01: 50, 80 and 99).
 // The reading holds rear left, rear right, front left, front right; the squares go front left, front right, rear left, rear right, in a row or two by two.
 void DrawTyres(ImDrawList* list, const Placement& p, const SkinElement& e, const Reading& reading) {
     static const int kOrder[4] = {2, 3, 0, 1};
     const float rounding = e.radius > 0.0f ? e.radius * p.scale : 4.0f * p.scale;
     for (int slot = 0; slot < 4; ++slot) {
         const float degrees = reading.tyreC[kOrder[slot]];
-        const uint8_t* colour = degrees < e.coldC ? e.coldColour : (degrees <= e.hotC ? e.okColour : e.hotColour);
+        const uint8_t* colour;
+        if (e.warmC > -999.0f) colour = degrees < e.coldC ? e.coldColour : (degrees < e.warmC ? e.okColour : (degrees < e.hotC ? e.warmColour : e.hotColour));
+        else colour = degrees < e.coldC ? e.coldColour : (degrees <= e.hotC ? e.okColour : e.hotColour);
         const int column = e.tyresRow ? slot : slot % 2, row = e.tyresRow ? 0 : slot / 2;
         const float x = e.x + column * (e.cellWidth + e.spacingX), y = e.y + row * (e.cellHeight + e.spacingY);
         const ImVec2 a = At(p, x, y), b = At(p, x + e.cellWidth, y + e.cellHeight);
@@ -617,7 +620,11 @@ void DrawGDot(ImDrawList* list, const Placement& p, const SkinElement& e, size_t
     const ImU32 ring = IM_COL32(e.ringColour[0], e.ringColour[1], e.ringColour[2], 255);
     const ImU32 faint = IM_COL32(e.ringColour[0], e.ringColour[1], e.ringColour[2], 110);
     list->AddCircle(centre, radius, ring, 48, 1.5f * p.scale);
-    list->AddCircle(centre, radius * 0.5f, faint, 36, 1.0f * p.scale);
+    if (e.ringCount < 0) {
+        list->AddCircle(centre, radius * 0.5f, faint, 36, 1.0f * p.scale);
+    } else {
+        for (int n = 0; n < e.ringCount; ++n) list->AddCircle(centre, radius * e.ringsG[n] / e.maxG, faint, 36, 1.0f * p.scale);
+    }
     list->AddLine(ImVec2(centre.x - radius, centre.y), ImVec2(centre.x + radius, centre.y), faint, 1.0f * p.scale);
     list->AddLine(ImVec2(centre.x, centre.y - radius), ImVec2(centre.x, centre.y + radius), faint, 1.0f * p.scale);
     const ImVec2 dot(centre.x + x * radius, centre.y + y * radius);

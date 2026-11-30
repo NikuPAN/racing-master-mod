@@ -429,6 +429,12 @@ void TestSkinParse() {
         const meters::SkinElement* s = styled.ok ? &styled.def.elements[0] : nullptr;
         Check(s && !s->tyresRow && s->coldC == 50.0f && s->hotC == 100.0f && s->coldColour[0] == 0x10 && s->okColour[2] == 0x60 && s->hotColour[0] == 0xAA && s->radius == 6.0f,
               "skin parse: a tyre layout, limits, colours and corner radius are read", "%s", Dump(styled).c_str());
+        const Parsed warm = Parse(tyres + "cold=50\nwarm=80\nhot=99\nwarm_colour=F0C83C\n");
+        const meters::SkinElement* w = warm.ok ? &warm.def.elements[0] : nullptr;
+        Check(w && w->coldC == 50.0f && w->warmC == 80.0f && w->hotC == 99.0f && w->warmColour[0] == 0xF0 && e->warmC < -999.0f,
+              "skin parse: a yellow band (warm=80) between green and red is read; without it there is none", "%s", Dump(warm).c_str());
+        const Parsed warmWrong = Parse(tyres + "cold=50\nwarm=40\nhot=99\n");
+        Check(!warmWrong.ok && Says(warmWrong, "cold < warm < hot"), "skin parse: a warm limit outside cold and hot is refused with an example");
         const Parsed apart = Parse(tyres + "layout=grid\nspacing_x=56\nspacing_y=12\n");
         const meters::SkinElement* ap = apart.ok ? &apart.def.elements[0] : nullptr;
         Check(ap && ap->spacingX == 56.0f && ap->spacingY == 12.0f && e->spacingX == 8.0f && e->spacingY == 8.0f,
@@ -439,6 +445,13 @@ void TestSkinParse() {
         Check(!bareTyres.ok && Says(bareTyres, "the size of one square") && Says(bareTyres, "a place"), "skin parse: tyres missing their size and place get one message each");
 
         const std::string dot = "[skin]\nsize=600x400\n[element.g]\ntype=gdot\ncentre=500,200\nradius=60\n";
+        const Parsed ringsOk = Parse(dot + "max_g=5\nrings=1, 3\n");
+        const meters::SkinElement* ro = ringsOk.ok ? &ringsOk.def.elements[0] : nullptr;
+        Check(ro && ro->ringCount == 2 && ro->ringsG[0] == 1.0f && ro->ringsG[1] == 3.0f, "skin parse: a G dot's rings=1, 3 gives faint rings at 1 and 3 g", "%s", Dump(ringsOk).c_str());
+        const Parsed ringsBad = Parse(dot + "max_g=5\nrings=1,x\n");
+        const Parsed ringsHigh = Parse(dot + "max_g=5\nrings=1,6\n");
+        Check(!ringsBad.ok && Says(ringsBad, "rings=1,3") && !ringsHigh.ok && Says(ringsHigh, "each must be below max_g"),
+              "skin parse: rings that are not numbers, or not inside max_g, are refused with an example");
         const Parsed gd = Parse(dot);
         const meters::SkinElement* g = gd.ok ? &gd.def.elements[0] : nullptr;
         Check(g && g->type == meters::ElementType::GDot && g->radius == 60.0f && g->maxG == 2.0f && g->dotRadius == 6.0f && !g->flipX && !g->flipY && g->requireBits == 128u,

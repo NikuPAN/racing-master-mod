@@ -244,8 +244,8 @@ const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
                                  "auto_round", "auto_extra", "low_part", "low_part_above"};
-const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "hot", "cold_colour", "ok_colour", "hot_colour", "radius"};
-const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
+const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "warm", "hot", "cold_colour", "ok_colour", "warm_colour", "hot_colour", "radius"};
+const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "rings", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
                                   "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra", "low_part", "low_part_above"};
 
@@ -506,13 +506,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             } else {
                 e.requireBits = bits;
             }
-        } else if (k.key == "cold" || k.key == "hot") {
+        } else if (k.key == "cold" || k.key == "hot" || k.key == "warm") {
             float degrees = 0.0f;
-            if (TakeNumber(k, &degrees, k.key == "cold" ? "60" : "95", sink)) (k.key == "cold" ? e.coldC : e.hotC) = degrees;
-        } else if (k.key == "cold_colour" || k.key == "ok_colour" || k.key == "hot_colour" || k.key == "ring_colour") {
+            if (TakeNumber(k, &degrees, k.key == "cold" ? "60" : (k.key == "warm" ? "80" : "95"), sink)) (k.key == "cold" ? e.coldC : (k.key == "warm" ? e.warmC : e.hotC)) = degrees;
+        } else if (k.key == "cold_colour" || k.key == "ok_colour" || k.key == "warm_colour" || k.key == "hot_colour" || k.key == "ring_colour") {
             uint8_t r = 0, g = 0, b = 0, a = 255;
             if (ParseColour(k.value, &r, &g, &b, &a)) {
-                uint8_t* target = k.key == "cold_colour" ? e.coldColour : (k.key == "ok_colour" ? e.okColour : (k.key == "hot_colour" ? e.hotColour : e.ringColour));
+                uint8_t* target = k.key == "cold_colour" ? e.coldColour : (k.key == "ok_colour" ? e.okColour : (k.key == "warm_colour" ? e.warmColour : (k.key == "hot_colour" ? e.hotColour : e.ringColour)));
                 target[0] = r; target[1] = g; target[2] = b;
             } else {
                 sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=3C78DC (red, green, blue).",
@@ -527,6 +527,30 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (TakeNumber(k, &gap, "40", sink)) (k.key == "spacing_x" ? e.spacingX : e.spacingY) = gap;
         } else if (k.key == "max_g") {
             TakeNumber(k, &e.maxG, "2", sink);
+        } else if (k.key == "rings") {
+            // Up to four numbers, g values, separated by commas.
+            int count = 0;
+            bool bad = false;
+            const char* cursor = k.value.c_str();
+            while (*cursor != '\0' && !bad) {
+                char* end = nullptr;
+                const float g = std::strtof(cursor, &end);
+                if (end == cursor || count >= 4 || !(g > 0.0f)) {
+                    bad = true;
+                    break;
+                }
+                e.ringsG[count++] = g;
+                cursor = end;
+                while (*cursor == ' ' || *cursor == '\t') ++cursor;
+                if (*cursor == ',') ++cursor;
+                else if (*cursor != '\0') bad = true;
+                while (*cursor == ' ' || *cursor == '\t') ++cursor;
+            }
+            if (bad || count == 0) {
+                sink->Fatal(k.line, "\"rings=%s\" is not a list of g values. Write up to four numbers above 0 with commas between, for example rings=1,3.", Shown(k.value).c_str());
+            } else {
+                e.ringCount = count;
+            }
         } else if (k.key == "dot") {
             TakeNumber(k, &e.dotRadius, "6", sink);
         } else if (k.key == "flip_x" || k.key == "flip_y") {
@@ -696,6 +720,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 sink->Fatal(line, "[element.%s] has cold=%g and hot=%g. The cold limit must be below the hot one, in degrees Celsius, for example cold=60 "
                             "and hot=95.", id8, e.coldC, e.hotC);
             }
+            if (e.warmC > -999.0f && !(e.coldC < e.warmC && e.warmC < e.hotC)) {
+                sink->Fatal(line, "[element.%s] has cold=%g, warm=%g and hot=%g. The yellow band starts at warm, so cold < warm < hot, in degrees Celsius, for example cold=50, "
+                            "warm=80 and hot=99.", id8, e.coldC, e.warmC, e.hotC);
+            }
             if (e.spacing < 0.0f || e.spacing > 200.0f || e.spacingX > 400.0f || e.spacingY > 400.0f) {
                 sink->Fatal(line, "[element.%s] has spacing=%g, spacing_x=%g and spacing_y=%g. They are gaps between squares in pixels, from 0 to 200 (400 for "
                             "spacing_x and spacing_y).", id8, e.spacing, e.spacingX, e.spacingY);
@@ -712,6 +740,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             if (!(e.maxG >= 0.2f && e.maxG <= 20.0f)) {
                 sink->Fatal(line, "[element.%s] has max_g=%g. It is how many g reach the ring, from 0.2 to 20, for example max_g=2.", id8, e.maxG);
+            }
+            for (int ring = 0; ring < e.ringCount; ++ring) {
+                if (!(e.ringsG[ring] < e.maxG)) {
+                    sink->Fatal(line, "[element.%s] has a ring at %g g but max_g=%g. Rings sit inside the outer ring, so each must be below max_g, for example rings=1,3 with max_g=5.",
+                                id8, static_cast<double>(e.ringsG[ring]), static_cast<double>(e.maxG));
+                    break;
+                }
             }
             if (!(e.dotRadius >= 1.0f && e.dotRadius <= 100.0f)) {
                 sink->Fatal(line, "[element.%s] has dot=%g. The dot's radius must be from 1 to 100 pixels.", id8, e.dotRadius);

@@ -153,14 +153,19 @@ struct SkinElement {
     // `spacing_x` and `spacing_y` give the gaps between columns and rows separately (the owner, 2026-12-01: tall rectangles laid out like a car's four wheels,
     // a wide gap between left and right, a narrow one between front and rear); each falls back to `spacing` when not given (negative here).
     float spacingX = -1.0f, spacingY = -1.0f;
-    float coldC = 60.0f, hotC = 95.0f;
+    // `warm` (optional, the owner 2026-12-01: blue below 50, green 50 to 79, yellow 80 to 98, red from 99): a fourth band between green and red. Negative = none.
+    float coldC = 60.0f, hotC = 95.0f, warmC = -1000.0f;
     bool tyresRow = true;
-    uint8_t coldColour[3] = {60, 120, 220}, okColour[3] = {60, 180, 100}, hotColour[3] = {235, 70, 60};
+    uint8_t coldColour[3] = {60, 120, 220}, okColour[3] = {60, 180, 100}, hotColour[3] = {235, 70, 60}, warmColour[3] = {240, 200, 60};
 
     // G dot (`type=gdot`): a ring of `radius` pixels at `centre` and a dot of `dot` pixels that moves with the car's G-force, `max_g` g to the ring.
     // The dot shows the force the driver feels: out to the side in a corner, forward when braking. `flip_x` and `flip_y` turn it round; `smooth` is
     // the time constant of its movement in milliseconds, as for a needle. `colour` is the dot's, `ring_colour` the ring's.
+    // `rings=1,3` (the owner, 2026-12-01: a 5 g meter with rings at 1, 3 and 5 g): faint inner rings at those g values (up to 4, each above 0 and below max_g);
+    // none given (-1) = one ring at half of max_g, as before. A skin writes the numbers on its face picture itself.
     float maxG = 2.0f, dotRadius = 6.0f;
+    float ringsG[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int ringCount = -1;
     bool flipX = false, flipY = false;
     uint8_t ringColour[3] = {150, 154, 166};
 
