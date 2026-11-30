@@ -102,6 +102,21 @@ A tachometer that fits every car without a picture for each range. Three pieces,
 
 `skins/normal` uses all three. The rest of the format is unchanged; `rev_limit_range` still works for skins that want a picture per range.
 
+## The pro skin's elements (2026-12-01)
+
+For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `docs/agent-notes/meters-capture.md`):
+
+- **New sources**: `boost` (the turbo's boost as a share of the car's maximum, 0 to about 1; a dial with `min_value=0`, `max_value=1`), `power` (the engine's live power in kilowatts; give `max_value`, e.g. 800) and
+  `torque` (newton metres), for dials, bars and digits.
+- **`requires=boost`** (also `tyres`, `g`, `power`, several with commas) on any element: drawn only while the car gives that data. A car has a turbo when the game's own charge type is not 0, so a boost gauge
+  built from `requires=boost` elements is not drawn for a naturally aspirated or electric car (nor the Ford GT, whose settings hold a leftover 1.6 bar).
+- **`type=tyres`**: four squares coloured blue below `cold` degrees Celsius (default 60), green up to `hot` (95), red above; `cell=WxH`, `spacing`, `radius` (corners), `layout=row` (front left, front right, rear
+  left, rear right in a line) or `layout=grid` (front pair above, rear pair below), colours `cold_colour`, `ok_colour`, `hot_colour`. Labels are a picture of your own over it (the sample's `tyre_labels.png`).
+- **`type=gdot`**: a ring (`centre`, `radius`) with a cross and a dot (`dot` pixels, `colour`) that moves with the car's G-force, `max_g` g to the ring (default 2); it shows the force the driver feels
+  (out to the side in a corner, forward when braking, back when accelerating); `flip_x`, `flip_y`, `smooth`, `ring_colour`. The face behind it is an ordinary picture.
+- The sample `skins/pro` (480 x 400): the combined dial (gear in the upper half, speed in three digits in the lower half, a small power bar with its figure under it, no speedometer) with a column on its left:
+  a numbered boost gauge (0 to 100 percent of the car's maximum), the tyres as a two by two marked FL, FR, RL, RR, and the G meter on the same dark face. The demo drive makes up all of these numbers.
+
 ## What the loader checks, and says
 
 All messages name the line (`skin.ini line 9: "max_angle=abc" is not a number. Write for example

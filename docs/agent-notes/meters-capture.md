@@ -79,3 +79,10 @@ round) and three unit vectors that turn with the car at `+0xD9A0` (right), `+0xD
 `+0x453D4` (9.81). **Forward G** (axis `+0xD9C0`) follows the change of speed with a correlation of +0.63 to +0.67 at 4 samples a second, so the vectors are right; **lateral G** (axis `+0xD9A0`) is the game's own
 formula; **vertical G** (axis `+0xD9B0`) moves with bumps. Ranges seen: lateral -5 to +7 g, forward -6.8 to +3 g (walls and collisions included; a dot display should cap near 2 g). Open: the sign convention
 (which way is positive when turning right) needs a known turn, and suspension travel per wheel is not identified (the per-wheel structures hold loads and forces, which may be shown instead).
+
+**Built (2026-12-01): the data layer and the `pro` skin.** `src/meters/gamemem/pro_data.*` reads boost (`+0xF5AC` over the maximum, only when the charge type is not 0), the four tyre temperatures (mean of three kelvin
+readings each, rear left, rear right, front left, front right), G-force (acceleration `+0x4B0` against the axes `+0xD9A0/B0/C0` over 9.81, forward and lateral) and live power and torque, all relative to the engine speed's place in
+the state. The four fields that have the game's own getters (charge type, max boost, power, torque) must sit where the layout says, moved by the same distance as the engine speed, or the extras are switched off and the log
+says so (`gamecheck.exe` prints the same check for a game update). The owner's layout decisions: dial in the middle, extras around it; tyres blue under 60, green 60 to 95, red over 95; power bar under the speed with the figure
+under the bar; boost gauge numbered; tyres as a two by two FL, FR, RL, RR under the boost gauge; G meter on the dark face under them; no boost gauge for a naturally aspirated or electric car. Not yet confirmed on a real
+screen. The G dot's direction (and so `flip_x`, `flip_y`) waits for the owner's known left and right turns.

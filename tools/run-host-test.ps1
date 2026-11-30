@@ -810,7 +810,9 @@ try {
         @{ Skin = 'normal'; Limit = 9000;  Label = '53c'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-9000' },
         @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-13000' },
         @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-17000' },
-        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' })
+        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '17 elements, 14 pictures'; Shot = 'meters-pro-9000' },
+        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '17 elements, 14 pictures'; Shot = 'meters-pro-17000' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"

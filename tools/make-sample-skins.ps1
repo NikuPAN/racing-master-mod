@@ -68,7 +68,7 @@ function Get-LabelReach($Graphics, [string]$Text, $Font, [double]$dx, [double]$d
     return [Math]::Abs($dx) * $halfW + [Math]::Abs($dy) * $halfH
 }
 
-function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [string]$RedLayer = '', [switch]$NoMarks) {
+function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [string]$RedLayer = '', [switch]$NoMarks, [array]$Labels = @()) {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $r = $Size / 2.0
@@ -96,6 +96,7 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         # The speedometer's numbers are lighter and smaller than the tachometer's, so that its many numbers do not crowd the dial.
     }
 
+    $noNumbers = ($Kind -eq 'plain')   # a face of ticks only (the boost gauge); $Kind is shadowed by the tick kind inside the loop
     $bigFont = $null
     $bigNames = if ($Kind -eq 'speed') { @('Segoe UI Semibold') } else { @('Segoe UI Black', 'Segoe UI') }
     $bigSize = if ($Kind -eq 'speed') { 0.056 } else { 0.072 }
@@ -127,7 +128,7 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         $pen.StartCap = 'Flat'; $pen.EndCap = 'Flat'
         if ($RedLayer -ne 'numbers') { $g.DrawLine($pen, [single]($r + $dx * ($outer - $len)), [single]($r + $dy * ($outer - $len)), [single]($r + $dx * $outer), [single]($r + $dy * $outer)) }
         $pen.Dispose()
-        if (($kind -eq 'major' -or $kind -eq 'small') -and $RedLayer -ne 'ticks') {
+        if (($kind -eq 'major' -or $kind -eq 'small') -and $RedLayer -ne 'ticks' -and -not $noNumbers) {
             $font = if ($kind -eq 'major') { $bigFont } else { $smallFont }
             $text = [string][int][Math]::Round($v)
             $gap = if ($kind -eq 'major') { $Size * 0.012 } else { $Size * 0.008 }   # numbers close to their ticks
@@ -156,6 +157,13 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
     if ($Unit -and -not $RedLayer) {
         $unitFont = New-Object System.Drawing.Font('Segoe UI', [single]($Size * $UnitSize), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
         $g.DrawString($Unit, $unitFont, (New-Object System.Drawing.SolidBrush((Color 238 240 246))), [single]$r, [single]($Size * $UnitY), $format)
+    }
+    # Further labels: @{ Text = 'kW'; X = 250; Y = 262; Size = 12 } (pixels from the picture's top-left; the text is centred on X, Y).
+    if (-not $RedLayer) {
+        foreach ($label in $Labels) {
+            $labelFont = New-Object System.Drawing.Font('Segoe UI', [single]$label.Size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+            $g.DrawString($label.Text, $labelFont, (New-Object System.Drawing.SolidBrush((Color 200 204 214))), [single]$label.X, [single]$label.Y, $format)
+        }
     }
     Save-Canvas $c $Path
 }
@@ -334,4 +342,219 @@ at=381,253
 '@
 Set-Content -Path (Join-Path $normal 'skin.ini') -Value $ini -Encoding utf8
 
-Write-Host "Sample skin written to $out"
+# ---- pro: one combined dial, with a boost gauge, the tyres' temperatures, a G meter and the engine's power around it ------------------------------------
+# The owner's decisions of 2026-11-30 and 2026-12-01: the tachometer is the only dial, with the gear in its upper half and the speed in three digits in its lower half
+# (no speedometer), and a small power bar under the speed with its figure in kilowatts under the bar. A column on its left, top to bottom: a small round boost gauge with
+# numbered ticks (only on a car with a turbo, the game's own charge type), the four tyres as a two by two of rounded rectangles marked FL, FR, RL and RR (blue under 60 degrees,
+# green to 95, red above), and the G meter on the same dark face as the dials. 480 x 400 pixels.
+$pro = Join-Path $out 'pro'
+Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -Labels @(
+    @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 188; Y = 270; Size = 11 })
+Draw-Atlas (Join-Path $pro 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
+Draw-SportNeedle (Join-Path $pro 'rpm_needle.png') 14 180 34
+Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
+Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60) 0.85
+Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
+Draw-Atlas (Join-Path $pro 'digits_power.png') 9 14 'Segoe UI' (Color 200 204 214) 0.8 10
+# The boost gauge: ticks numbered 0, 25, 50, 75 and 100 (percent of the car's own maximum boost, which differs from car to car), a needle and a hub.
+Draw-SportFace (Join-Path $pro 'boost_face.png') 150 100 25 0 10 5 'BOOST %' 0.08 0.80 $null -1 'rpm'
+Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 62 12
+Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
+# The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
+Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.11 0.86 $null -1 'plain' '' -NoMarks
+# The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
+function Draw-TyreLabels([string]$Path) {
+    $c = New-Canvas 144 76
+    $g = $c.Graphics
+    $font = New-Object System.Drawing.Font('Segoe UI', [single]15, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $format = New-Object System.Drawing.StringFormat
+    $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
+    $names = 'FL', 'FR', 'RL', 'RR'
+    for ($k = 0; $k -lt 4; $k++) {
+        $x = ($k % 2) * 76 + 34
+        $y = [Math]::Floor($k / 2) * 42 + 17
+        $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 0 0 0 150))), [single]($x + 1), [single]($y + 1), $format)
+        $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 255 255 255))), [single]$x, [single]$y, $format)
+    }
+    Save-Canvas $c $Path
+}
+Draw-TyreLabels (Join-Path $pro 'tyre_labels.png')
+# The power bar: a dark frame and an orange fill the mod draws part of.
+function Draw-PowerBar([string]$Path, [bool]$Fill) {
+    $c = New-Canvas 110 8
+    $g = $c.Graphics
+    $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $shape.AddArc(0, 0, 8, 8, 90, 180); $shape.AddArc(102, 0, 8, 8, 270, 180); $shape.CloseFigure()
+    if ($Fill) {
+        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, 110, 8)), (Color 255 200 70), (Color 255 90 40), 0.0)
+        $g.FillPath($brush, $shape)
+    } else {
+        $g.FillPath((New-Object System.Drawing.SolidBrush((Color 22 24 30))), $shape)
+        $g.DrawPath((New-Object System.Drawing.Pen((Color 70 74 84), 1.5)), $shape)
+    }
+    Save-Canvas $c $Path
+}
+Draw-PowerBar (Join-Path $pro 'power_frame.png') $false
+Draw-PowerBar (Join-Path $pro 'power_fill.png') $true
+$ini = @'
+[skin]
+name=Pro
+author=Racing Master Mod
+description=One combined dial: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar, and on its left a column of a numbered boost gauge (only on a car with a turbo), the four tyres' temperatures and a G meter. Made for the owner's 2026-12-01 design.
+size=480x400
+
+[element.dial_base]
+type=image
+picture=dial_base.png
+at=160,40
+
+[element.rpm_scale]
+type=scale
+source=rpm
+unit=rpm
+atlas=scale_digits.png
+cell=15x28
+at=160,40
+size=320
+centre=320,200
+min_angle=-135
+max_angle=135
+zone_step=500
+colour=EB463C
+low_part=0.28,0.14
+low_part_above=16000
+
+[element.rpm_zone]
+type=zone
+source=rpm
+unit=rpm
+centre=320,200
+radius=152
+thickness=5
+max_value=auto
+min_angle=-135
+max_angle=135
+colour=EB463C
+zone_step=500
+low_part=0.28,0.14
+low_part_above=16000
+
+[element.gear]
+type=digits
+source=gear
+atlas=digits_gear.png
+cell=34x48
+at=303,130
+
+[element.speed_number]
+type=digits
+source=speed
+atlas=digits_speed.png
+cell=28x42
+at=278,230
+digits=3
+align=centre
+
+[element.power_frame]
+type=image
+picture=power_frame.png
+at=265,292
+requires=power
+
+[element.power_bar]
+type=bar
+source=power
+picture=power_fill.png
+at=265,292
+max_value=800
+requires=power
+
+[element.power_number]
+type=digits
+source=power
+atlas=digits_power.png
+cell=9x14
+at=307,302
+digits=3
+align=centre
+requires=power
+
+[element.rpm_dial]
+type=dial
+source=rpm
+unit=rpm
+needle=rpm_needle.png
+pivot=7,146
+centre=320,200
+max_value=auto
+min_angle=-135
+max_angle=135
+smooth=40
+low_part=0.28,0.14
+low_part_above=16000
+
+[element.rpm_hub]
+type=image
+picture=rpm_hub.png
+at=297,177
+
+[element.boost_face]
+type=image
+picture=boost_face.png
+at=0,0
+requires=boost
+
+[element.boost_dial]
+type=dial
+source=boost
+needle=boost_needle.png
+pivot=4,50
+centre=75,75
+min_value=0
+max_value=1
+min_angle=-135
+max_angle=135
+smooth=60
+requires=boost
+
+[element.boost_hub]
+type=image
+picture=boost_hub.png
+at=64,64
+requires=boost
+
+[element.tyres]
+type=tyres
+at=3,160
+cell=68x34
+spacing=8
+radius=7
+layout=grid
+cold=60
+hot=95
+
+[element.tyre_labels]
+type=image
+picture=tyre_labels.png
+at=3,160
+requires=tyres
+
+[element.g_face]
+type=image
+picture=g_face.png
+at=0,250
+requires=g
+
+[element.g_dot]
+type=gdot
+centre=75,325
+radius=50
+max_g=2
+dot=6
+smooth=60
+colour=FFFFFF
+ring_colour=96A0B4
+'@
+Set-Content -Path (Join-Path $pro 'skin.ini') -Value $ini -Encoding utf8
+
+Write-Host "Sample skins written to $out"
