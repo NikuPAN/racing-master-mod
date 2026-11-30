@@ -57,3 +57,10 @@ Each waits for the capture to confirm the numbers; the owner tests the `normal` 
   `+0xFE0` of the structure's neighbour (0 to 619, rises with speed), `+0xFE4` (a rate that differs front and rear). Suspension travel is not identified.
 - Whole-state dumps also hold the race clock (a float counting up from 4.16) at `+0xF430` and `+0x10720`.
 - Class A drive: an electric car (engine rpm 0, rev limit 17000, motor up to 18546 rpm); the gauge was drawn to 24000 (the motor's own limit).
+
+**Boost, as it will be read (owner's decision, 2026-11-30: follow what the capture shows).** A car has a turbo when `GetEngineChargeMaxBoost` (state `+0xF2F8`) is above 0; the electric cars and the naturally
+aspirated Veneno read 0.00, so no boost gauge for them. The live boost is a chain of three floats that reach that maximum in stages: `+0xF588` (equal to `+0xF590`, jumps to full almost at once, the
+target), `+0xF598` (fills in about a second), `+0xF5AC` (the slowest, the closest to a real spool-up; `+0xF580` is `min(1, +0xF5AC)` and `+0xF584` about 1.12 times it). The gauge is to read `+0xF5AC`
+divided by the maximum. Every turbo car seen (max 0.9, 2.0, 2.3; the RX-7 among them) has all three, with no second turbo anywhere in the recorded windows. Cars that spool more slowly exist in the game
+but not on the owner's throwaway account, so they are untested: the chain should simply fill more slowly there. The one exception seen (class A, limit 7000, max boost 1.6, live boost 0 all drive)
+is still unexplained. Hidden for a car with no turbo.
