@@ -178,5 +178,21 @@ int main(int argc, char** argv) {
             printf("%-24s name in file: %d time(s); not decoded (optional)\n", extras[i], extraHits[i]);
         }
     }
+    // The pro skin's extras: the four getters whose places the fixed layout is checked against (src/meters/gamemem/pro_data.h).
+    printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeType", g.stringHits[13], g.chargeType.ok ? "int in the state" : "not decoded");
+    printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeMaxBoost", g.stringHits[14], g.maxBoost.ok ? "float in the state" : "not decoded");
+    printf("%-24s name in file: %d time(s); %s\n", "GetEnginePower", g.stringHits[15], g.power.ok ? "float in the state" : "not decoded");
+    printf("%-24s name in file: %d time(s); %s\n", "GetEngineTorque", g.stringHits[16], g.torque.ok ? "float in the state" : "not decoded");
+    if (g.rpm.ok && g.chargeType.ok && g.maxBoost.ok && g.power.ok && g.torque.ok) {
+        const int32_t shift = g.rpm.fieldDisp - 0xF618;
+        const meters::gamemem::ProLayout layout = meters::gamemem::ProLayoutFor(shift);
+        const bool match = meters::gamemem::ProAnchorsMatch(layout, g.chargeType.fieldDisp, g.maxBoost.fieldDisp, g.power.fieldDisp, g.torque.fieldDisp);
+        printf("extras (boost, tyres, G-force, power): %s (layout moved by %d bytes from the studied build: charge type %X, max boost %X, power %X, torque %X)\n",
+               match ? "the four getters sit where the layout says, the extras will be read" : "THE GETTERS HAVE MOVED relative to the engine speed: the extras will be switched off",
+               static_cast<int>(shift), static_cast<unsigned>(g.chargeType.fieldDisp), static_cast<unsigned>(g.maxBoost.fieldDisp),
+               static_cast<unsigned>(g.power.fieldDisp), static_cast<unsigned>(g.torque.fieldDisp));
+    } else {
+        printf("extras (boost, tyres, G-force, power): some of the four getters were not decoded: the extras will be switched off\n");
+    }
     return recognised == 5 ? 0 : 1;
 }

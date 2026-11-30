@@ -274,7 +274,8 @@ $meterLogicSources = @(
     'src\meters\gamemem\memread.cpp',
     'src\meters\gamemem\ue_reader.cpp',
     'src\meters\gamemem\car_source.cpp',
-    'src\meters\gamemem\flight_recorder.cpp'
+    'src\meters\gamemem\flight_recorder.cpp',
+    'src\meters\gamemem\pro_data.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)
@@ -501,6 +502,7 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest_telemetry.cpp',
     'tools\testhost\meters\meterstest_demo.cpp',
     'tools\testhost\meters\meterstest_rpm_scale.cpp',
+    'tools\testhost\meters\meterstest_pro.cpp',
     'tools\testhost\meters\meterstest_png.cpp',
     'tools\testhost\meters\meterstest_skin.cpp',
     'tools\testhost\meters\meterstest_skin_load.cpp',

@@ -16,6 +16,7 @@
 // game's frame thread. Sample is cheap and runs on the same thread.
 
 #include "car_decode.h"
+#include "pro_data.h"
 #include "memread.h"
 #include "ue_reader.h"
 
@@ -47,6 +48,7 @@ struct CarSample {
     float elecMax = -1.0f;
     bool hasFinished = false;   // the game's "race finished" flag could be read
     bool finished = false;
+    ProData pro;                // the pro skin's numbers (boost, tyres, G-force, power), when the extras are on for this build
 };
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
@@ -72,8 +74,10 @@ struct Getters {
     FloatField elecRpm, elecMax;        // GetElectricalEngineRotationRate, GetElectricalEngineMaxRotationRate (optional)
     PointerField playerVehicle;         // GetPlayerVehicle: where the manager object keeps the local player's vehicle
     ByteField finished;                 // GetIsFinished: the race-finished flag's offset in its object
-    uintptr_t thunks[13] = {};      // the exec thunk that decoded, by name (0 = none)
-    int stringHits[13] = {};        // how many times the function's name is in the image
+    IntField chargeType;                // GetEngineChargeType (the pro skin's extras; optional)
+    FloatField maxBoost, power, torque, maxTorque;   // GetEngineChargeMaxBoost, GetEnginePower, GetEngineTorque, GetEngineMaxmumTorque (optional)
+    uintptr_t thunks[18] = {};      // the exec thunk that decoded, by name (0 = none)
+    int stringHits[18] = {};        // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -130,6 +134,10 @@ private:
     IntField topGear_, carClass_Field_;
     FloatField maxSpeed_, estTopSpeed_;
     FloatField elecRpm_, elecMax_;
+    IntField chargeType_;
+    FloatField maxBoost_, power_, torque_, maxTorque_;
+    bool proOn_ = false;                // the extras' places were checked against the game's own getters and may be read
+    ProLayout proLayout_;
     PointerField playerVehicle_;
     ByteField finished_;
     uintptr_t finishClass_ = 0;         // the class that owns GetIsFinished
@@ -143,7 +151,7 @@ private:
     uintptr_t racerPointer_ = 0;
     uint64_t lastRacerCheckMs_ = 0;
     bool loggedAmbiguous_ = false;
-    uintptr_t thunks_[13] = {};      // the exec thunks that decoded, by name (kNames order)
+    uintptr_t thunks_[18] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;

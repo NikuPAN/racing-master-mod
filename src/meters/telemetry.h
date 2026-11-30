@@ -21,6 +21,10 @@ enum ReadingBits : uint32_t {
     kHasGear = 4,
     kHasRevLimit = 8,   // the car's own rev limit, read from the game (revLimitRpm)
     kHasTopSpeed = 16,  // the car's own top speed, read from the game (topSpeedKph)
+    kHasBoost = 32,     // the car has a turbo and its boost was read (boost)
+    kHasTyres = 64,     // the four tyre temperatures were read (tyreC)
+    kHasG = 128,        // G-force was read (gLateral, gForward)
+    kHasPower = 256,    // the engine's live power and torque were read (powerKw, torqueNm)
 };
 
 // Gear values beyond reverse (-1), neutral (0) and the forward gears (1 and up). A car with a single forward gear
@@ -36,6 +40,13 @@ struct Reading {
     int32_t gear = 0;          // kHasGear: 0 neutral, -1 reverse, 1 and up forward
     float revLimitRpm = 0.0f;  // kHasRevLimit: the car's rev limit in rpm, as the game has it
     float topSpeedKph = 0.0f;  // kHasTopSpeed: the car's top speed in km/h, as the game has it
+    // The pro skin's numbers (src/meters/gamemem/pro_data.h):
+    float boost = 0.0f;        // kHasBoost: the turbo's boost as a share of the car's maximum, 0 to about 1
+    float tyreC[4] = {};       // kHasTyres: degrees Celsius: rear left, rear right, front left, front right
+    float gLateral = 0.0f;     // kHasG: g, positive toward the car's right
+    float gForward = 0.0f;     // kHasG: g, positive forward
+    float powerKw = 0.0f;      // kHasPower: the engine's live power in kilowatts
+    float torqueNm = 0.0f;     // kHasPower: the engine's live torque in newton metres
     uint32_t valid = 0;
     uint64_t tickMs = 0;       // GetTickCount64 when it was measured
 };
@@ -90,7 +101,7 @@ public:
     }
 
 private:
-    static constexpr int kWords = 8;
+    static constexpr int kWords = 17;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -101,6 +112,12 @@ private:
         w[5] = static_cast<uint32_t>(r.tickMs >> 32);
         std::memcpy(&w[6], &r.revLimitRpm, 4);
         std::memcpy(&w[7], &r.topSpeedKph, 4);
+        std::memcpy(&w[8], &r.boost, 4);
+        for (int i = 0; i < 4; ++i) std::memcpy(&w[9 + i], &r.tyreC[i], 4);
+        std::memcpy(&w[13], &r.gLateral, 4);
+        std::memcpy(&w[14], &r.gForward, 4);
+        std::memcpy(&w[15], &r.powerKw, 4);
+        std::memcpy(&w[16], &r.torqueNm, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -110,6 +127,12 @@ private:
         r->tickMs = (static_cast<uint64_t>(w[5]) << 32) | w[4];
         std::memcpy(&r->revLimitRpm, &w[6], 4);
         std::memcpy(&r->topSpeedKph, &w[7], 4);
+        std::memcpy(&r->boost, &w[8], 4);
+        for (int i = 0; i < 4; ++i) std::memcpy(&r->tyreC[i], &w[9 + i], 4);
+        std::memcpy(&r->gLateral, &w[13], 4);
+        std::memcpy(&r->gForward, &w[14], 4);
+        std::memcpy(&r->powerKw, &w[15], 4);
+        std::memcpy(&r->torqueNm, &w[16], 4);
     }
 
     std::atomic<uint32_t> seq_{0};

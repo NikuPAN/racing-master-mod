@@ -18,12 +18,14 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 13;
+constexpr int kNameCount = 18;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
                                          "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
-                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle", "GetIsFinished"};
+                                         "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle", "GetIsFinished",
+                                         "GetEngineChargeType", "GetEngineChargeMaxBoost", "GetEnginePower", "GetEngineTorque", "GetEngineMaxmumTorque"};
 enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
-       kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11, kFinished = 12 };
+       kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11, kFinished = 12, kChargeType = 13, kMaxBoost = 14, kPower = 15, kTorque = 16,
+       kMaxTorque = 17 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -49,6 +51,8 @@ struct GetterScan {
     FloatField elecRpm, elecMax;
     PointerField playerVehicle;
     ByteField finished;
+    IntField chargeType;
+    FloatField maxBoost, power, torque, maxTorque;
     uintptr_t thunks[kNameCount];
 };
 
@@ -97,6 +101,11 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kElecRpm: scan->elecRpm = DecodeFloatGetter(scan->reader, getter); ok = scan->elecRpm.ok; break;
         case kElecMax: scan->elecMax = DecodeFloatGetter(scan->reader, getter); ok = scan->elecMax.ok; break;
         case kPlayerVehicle: scan->playerVehicle = DecodePointerGetter(scan->reader, getter); ok = scan->playerVehicle.ok; break;
+        case kChargeType: scan->chargeType = DecodeIntGetter(scan->reader, getter); ok = scan->chargeType.ok; break;
+        case kMaxBoost: scan->maxBoost = DecodeFloatGetter(scan->reader, getter); ok = scan->maxBoost.ok; break;
+        case kPower: scan->power = DecodeFloatGetter(scan->reader, getter); ok = scan->power.ok; break;
+        case kTorque: scan->torque = DecodeFloatGetter(scan->reader, getter); ok = scan->torque.ok; break;
+        case kMaxTorque: scan->maxTorque = DecodeFloatGetter(scan->reader, getter); ok = scan->maxTorque.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -190,6 +199,11 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->elecMax = scan.elecMax;
     out->playerVehicle = scan.playerVehicle;
     out->finished = scan.finished;
+    out->chargeType = scan.chargeType;
+    out->maxBoost = scan.maxBoost;
+    out->power = scan.power;
+    out->torque = scan.torque;
+    out->maxTorque = scan.maxTorque;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -217,6 +231,34 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     elecMax_ = found.elecMax;
     playerVehicle_ = found.playerVehicle;
     finished_ = found.finished;
+    chargeType_ = found.chargeType;
+    maxBoost_ = found.maxBoost;
+    power_ = found.power;
+    torque_ = found.torque;
+    maxTorque_ = found.maxTorque;
+    // The pro skin's extras (boost, tyres, G-force, power): their places relative to the engine speed are known for one build. They are used only
+    // when the four getters the game has for some of them sit where that layout says, moved by the same distance as the engine speed (a game update that
+    // moves the whole block is followed; anything else switches the extras off).
+    proOn_ = false;
+    if (rpm_.ok && chargeType_.ok && maxBoost_.ok && power_.ok && torque_.ok && maxTorque_.ok) {
+        const int32_t shift = rpm_.fieldDisp - 0xF618;
+        proLayout_ = ProLayoutFor(shift);
+        proOn_ = ProAnchorsMatch(proLayout_, chargeType_.fieldDisp, maxBoost_.fieldDisp, power_.fieldDisp, torque_.fieldDisp) &&
+                 chargeType_.coreDisp == rpm_.coreDisp && maxBoost_.coreDisp == rpm_.coreDisp && power_.coreDisp == rpm_.coreDisp &&
+                 torque_.coreDisp == rpm_.coreDisp;
+        if (proOn_) {
+            Log("meters: the game's memory: the extras (boost, tyre temperatures, G-force, engine power) are read from the car's state, %s",
+                shift == 0 ? "at the places found in the build they were studied in" : "at the places of that build moved by the same distance as the engine speed");
+        } else {
+            Log("meters: the game's memory: the extras (boost, tyre temperatures, G-force, engine power) are switched off: the game's own getters for the "
+                "engine's charge, power and torque are not where the studied build has them (charge type at 0x%X, max boost 0x%X, power 0x%X, torque 0x%X)",
+                static_cast<unsigned>(chargeType_.fieldDisp), static_cast<unsigned>(maxBoost_.fieldDisp), static_cast<unsigned>(power_.fieldDisp),
+                static_cast<unsigned>(torque_.fieldDisp));
+        }
+    } else {
+        Log("meters: the game's memory: the extras (boost, tyre temperatures, G-force, engine power) are switched off: some of the game's getters for them "
+            "were not found in this build");
+    }
     // The motor's limit is read through the actor's pointer to the state (0xC0), not the car object's: the state is the same one
     // the other getters reach through the object's own pointer, so it is read the same way (field offsets are in the state).
     // The actor's pointer is kept: the game's own "player vehicle" may be an actor, not a car object.
@@ -815,6 +857,18 @@ void CarFinder::LogStateDump(uintptr_t core) const {
     }
 }
 
+namespace {
+
+struct StateCtx {
+    uintptr_t core;
+};
+
+bool ReadStateAt(void* context, int32_t offset, void* out, size_t size) {
+    return offset >= 0 && ReadMemory(static_cast<StateCtx*>(context)->core + static_cast<uintptr_t>(offset), out, size);
+}
+
+}  // namespace
+
 bool CarFinder::Sample(CarSample* out) {
     if (car_ == 0) return false;
     const uint64_t now = NowMs();
@@ -888,6 +942,10 @@ bool CarFinder::Sample(CarSample* out) {
         s.hasFinished = true;
         s.finished = finished;
     }
+    if (proOn_) {
+        StateCtx ctx = {core};
+        ReadProData(&ReadStateAt, &ctx, proLayout_, &s.pro);
+    }
     if (!good) {
         if (++badSamples_ >= 60) car_ = 0;   // half a second of nothing readable: look for the car again
         return false;
@@ -932,6 +990,27 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
         else if (gear >= 1 && sample.gearboxFlag == 1) gear = kGearVariable;   // a variable gearbox shows V, as the game's own display does
         r.gear = gear;
         r.valid |= kHasGear;
+    }
+    // The pro skin's numbers. The boost exists only for a car whose own charge type is not 0 (every car with a working turbo, none of the others).
+    const ProData& pro = sample.pro;
+    if (pro.hasCharge && pro.chargeType != 0 && pro.maxBoost > 0.05f) {
+        const float share = pro.boostLive / pro.maxBoost;
+        r.boost = share < 0.0f ? 0.0f : (share > 1.2f ? 1.2f : share);
+        r.valid |= kHasBoost;
+    }
+    if (pro.hasTyres) {
+        for (int i = 0; i < 4; ++i) r.tyreC[i] = pro.tyreC[i];
+        r.valid |= kHasTyres;
+    }
+    if (pro.hasG) {
+        r.gLateral = pro.gLateral;
+        r.gForward = pro.gForward;
+        r.valid |= kHasG;
+    }
+    if (pro.hasPower) {
+        r.powerKw = pro.powerW / 1000.0f;
+        r.torqueNm = pro.torqueNm;
+        r.valid |= kHasPower;
     }
     // The car's class tells the speedometer's scale: the speedometers the owner chose for the classes: Extreme (A) 360 km/h, Performance (B) 300, Sport (C) 260 (the owner's classes,
     // matched against the log 2026-11-29). Other letters (Off-road has not been matched yet) leave it to the guess from the speed reached.

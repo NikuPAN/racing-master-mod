@@ -1,0 +1,160 @@
+// The pro skin's numbers: boost, tyre temperatures, G-force and engine power (src\meters\gamemem\pro_data.h), and how they travel in a Reading.
+#include "meterstest.h"
+
+#include "meters/gamemem/car_source.h"
+#include "meters/gamemem/pro_data.h"
+#include "meters/telemetry.h"
+
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+namespace mtr {
+
+namespace {
+
+using meters::gamemem::ProData;
+using meters::gamemem::ProLayout;
+
+// A made-up car state block with the numbers placed where the studied game build has them (or moved by `shift`).
+struct State {
+    std::vector<uint8_t> bytes;
+    ProLayout layout;
+    explicit State(int32_t shift = 0) : bytes(0x48000 + 0x1000, 0), layout(meters::gamemem::ProLayoutFor(shift)) {}
+    template <class T>
+    void Put(int32_t offset, T value) { std::memcpy(&bytes[static_cast<size_t>(offset)], &value, sizeof(T)); }
+    void PutVec(int32_t offset, float x, float y, float z) { Put<float>(offset, x); Put<float>(offset + 4, y); Put<float>(offset + 8, z); }
+
+    // A turbo car at full boost with warm tyres, cornering to the right and accelerating.
+    void Fill() {
+        Put<int32_t>(layout.chargeType, 1);
+        Put<float>(layout.maxBoost, 2.0f);
+        Put<float>(layout.boostLive, 1.0f);
+        Put<float>(layout.power, 450000.0f);
+        Put<float>(layout.torque, 807.0f);
+        Put<float>(layout.maxTorque, 529.0f);
+        for (int w = 0; w < 4; ++w) {
+            const float kelvin = 273.15f + 60.0f + 10.0f * static_cast<float>(w);
+            for (int k = 0; k < 3; ++k) Put<float>(layout.wheelBase + w * layout.wheelStride + 4 * k, kelvin + 0.2f * static_cast<float>(k));
+        }
+        PutVec(layout.accel, 5.0f, 14.715f, 2.0f);        // m/s2
+        PutVec(layout.axisRight, 0.0f, 1.0f, 0.0f);
+        PutVec(layout.axisUp, 0.0f, 0.0f, 1.0f);
+        PutVec(layout.axisForward, 1.0f, 0.0f, 0.0f);
+        Put<float>(layout.gDivisor, 9.81f);
+        Put<uint8_t>(layout.gFlag, 0);
+    }
+};
+
+bool Read(void* context, int32_t offset, void* out, size_t size) {
+    const State* s = static_cast<const State*>(context);
+    if (offset < 0 || static_cast<size_t>(offset) + size > s->bytes.size()) return false;
+    std::memcpy(out, &s->bytes[static_cast<size_t>(offset)], size);
+    return true;
+}
+
+bool Near(float a, float b, float tolerance) { return std::fabs(a - b) <= tolerance; }
+
+}  // namespace
+
+void TestPro() {
+    using meters::gamemem::ReadProData;
+
+    // Everything present: a turbo car with warm tyres in a right-hand corner under acceleration.
+    State state;
+    state.Fill();
+    ProData d;
+    const bool any = ReadProData(&Read, &state, state.layout, &d);
+    Check(any && d.hasCharge && d.chargeType == 1 && Near(d.maxBoost, 2.0f, 0.001f) && Near(d.boostLive, 1.0f, 0.001f),
+          "pro: the turbo's charge type, maximum and live boost are read");
+    Check(d.hasPower && Near(d.powerW, 450000.0f, 1.0f) && Near(d.torqueNm, 807.0f, 0.01f) && Near(d.maxTorqueNm, 529.0f, 0.01f),
+          "pro: the engine's live power and torque are read");
+    Check(d.hasTyres && Near(d.tyreC[0], 60.2f, 0.01f) && Near(d.tyreC[1], 70.2f, 0.01f) && Near(d.tyreC[2], 80.2f, 0.01f) && Near(d.tyreC[3], 90.2f, 0.01f),
+          "pro: the four tyres are read in degrees Celsius (the mean of three kelvin readings each), rear left first", "%g %g %g %g", d.tyreC[0], d.tyreC[1], d.tyreC[2], d.tyreC[3]);
+    Check(d.hasG && Near(d.gLateral, 1.5f, 0.001f) && Near(d.gForward, 5.0f / 9.81f, 0.001f) && Near(d.gVertical, 2.0f / 9.81f, 0.001f),
+          "pro: G-force is the acceleration against the car's own axes over 9.81 (1.5 g to the right here)", "%g %g %g", d.gLateral, d.gForward, d.gVertical);
+
+    // A car with no turbo: type 0. The gauge's data is still read, and the reading leaves boost out.
+    {
+        State plain;
+        plain.Fill();
+        plain.Put<int32_t>(plain.layout.chargeType, 0);
+        plain.Put<float>(plain.layout.maxBoost, 1.6f);   // the Ford GT: leftover settings
+        plain.Put<float>(plain.layout.boostLive, 0.0f);
+        ProData p;
+        ReadProData(&Read, &plain, plain.layout, &p);
+        meters::gamemem::CarSample s;
+        s.pro = p;
+        const meters::Reading r = meters::gamemem::ReadingFromSample(s, 0, 1);
+        Check(p.hasCharge && p.chargeType == 0 && !(r.valid & meters::kHasBoost),
+              "pro: a car whose charge type is 0 (the Ford GT with its leftover 1.6 bar) gets no boost, whatever its maximum says");
+    }
+
+    // Each group is left out on its own when its numbers are not sensible.
+    {
+        State bad;
+        bad.Fill();
+        bad.Put<float>(bad.layout.wheelBase + 2 * bad.layout.wheelStride, 100.0f);   // 100 K: not a tyre
+        bad.Put<uint8_t>(bad.layout.gFlag, 1);                                       // the game's own G switch is off
+        ProData p;
+        ReadProData(&Read, &bad, bad.layout, &p);
+        Check(!p.hasTyres && !p.hasG && p.hasCharge && p.hasPower, "pro: an implausible tyre temperature and the game's G flag leave out only their own groups");
+        State skew;
+        skew.Fill();
+        skew.PutVec(skew.layout.axisRight, 0.0f, 5.0f, 0.0f);   // not a unit vector
+        ProData q;
+        ReadProData(&Read, &skew, skew.layout, &q);
+        Check(!q.hasG && q.hasTyres, "pro: axes that are not unit vectors leave G-force out");
+        State empty;   // all zeros: kelvin 0 is no tyre, the divisor 0 is no G
+        ProData z;
+        const bool anyZero = ReadProData(&Read, &empty, empty.layout, &z);
+        Check(!z.hasTyres && !z.hasG && anyZero && z.hasCharge && z.chargeType == 0,
+              "pro: an all-zero block reads as a car with no turbo, no tyres and no G-force", "%d", anyZero ? 1 : 0);
+        ProData unreadable;
+        const bool none = ReadProData([](void*, int32_t, void*, size_t) { return false; }, nullptr, state.layout, &unreadable);
+        Check(!none && !unreadable.hasCharge && !unreadable.hasPower && !unreadable.hasTyres && !unreadable.hasG, "pro: nothing readable gives nothing");
+    }
+
+    // A game update that moves the whole block by the same distance is followed; the four getters decide whether the layout fits.
+    {
+        State moved(0x120);
+        moved.Fill();
+        ProData p;
+        ReadProData(&Read, &moved, moved.layout, &p);
+        Check(p.hasCharge && p.hasTyres && p.hasG && p.hasPower && Near(p.gLateral, 1.5f, 0.001f), "pro: the whole layout moved by 0x120 is read the same");
+        const ProLayout base = meters::gamemem::ProLayoutFor(0);
+        Check(meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D4, 0xF5D8) && !meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D8, 0xF5D8) &&
+                  meters::gamemem::ProAnchorsMatch(meters::gamemem::ProLayoutFor(0x120), 0xF400, 0xF418, 0xF6F4, 0xF6F8),
+              "pro: the extras are trusted only when the game's four getters sit where the layout puts them, moved by the same distance");
+    }
+
+    // The numbers become a Reading as the skin wants them, and survive the channel.
+    {
+        meters::gamemem::CarSample s;
+        s.hasSpeed = true;
+        s.speedKph = 100.0f;
+        s.pro = d;
+        const meters::Reading r = meters::gamemem::ReadingFromSample(s, 0, 5);
+        Check((r.valid & meters::kHasBoost) && Near(r.boost, 0.5f, 0.001f) && (r.valid & meters::kHasTyres) && Near(r.tyreC[3], 90.2f, 0.01f) &&
+                  (r.valid & meters::kHasG) && Near(r.gLateral, 1.5f, 0.001f) && (r.valid & meters::kHasPower) && Near(r.powerKw, 450.0f, 0.01f) &&
+                  Near(r.torqueNm, 807.0f, 0.01f),
+              "pro: the reading carries boost as a share of the maximum, the tyres, G-force and power in kilowatts");
+        meters::Channel channel;
+        channel.Publish(r);
+        meters::Reading back;
+        Check(channel.Read(&back) && Near(back.boost, r.boost, 1.0e-6f) && Near(back.tyreC[0], r.tyreC[0], 1.0e-6f) && Near(back.tyreC[3], r.tyreC[3], 1.0e-6f) &&
+                  Near(back.gLateral, r.gLateral, 1.0e-6f) && Near(back.gForward, r.gForward, 1.0e-6f) && Near(back.powerKw, r.powerKw, 1.0e-6f) &&
+                  Near(back.torqueNm, r.torqueNm, 1.0e-6f) && back.valid == r.valid && back.tickMs == r.tickMs,
+              "pro: the new numbers go through the lock-free channel unchanged");
+        meters::gamemem::CarSample over;
+        over.hasSpeed = true;
+        over.speedKph = 10.0f;
+        over.pro.hasCharge = true;
+        over.pro.chargeType = 1;
+        over.pro.maxBoost = 2.0f;
+        over.pro.boostLive = 9.0f;
+        Check(Near(meters::gamemem::ReadingFromSample(over, 0, 1).boost, 1.2f, 0.001f), "pro: a boost far past the maximum is capped at 120 percent");
+    }
+}
+
+}  // namespace mtr
