@@ -102,6 +102,8 @@ public:
     // 0 = not chosen among the vehicle components, 1 = the only car on the track, 2 = told by the game's race-progress object.
     int RacerRoute() const { return racerRoute_; }   // the car is the one the local PlayerController's pawn owns
     uintptr_t Car() const { return car_; }
+    // The car's state block (the place its getters read), for the flight recorder. False when it cannot be found.
+    bool StateAddress(uintptr_t* core) const { return car_ != 0 && StateOf(car_, core); }
     // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
     void LogRacers();
     bool HasRevLimitGetter() const { return limit_.ok; }
@@ -153,7 +155,8 @@ private:
 // Worker thread, once: starts the thread that finds the car and publishes it to `channel` (about 120 times a
 // second while a race is on). `typedRevLimit` (rpm, 0 = none) stands in for the car's limit only when the
 // game's own cannot be read. Returns false if the thread could not start.
-bool CarSourceStart(Channel* channel, unsigned typedRevLimit);
+// `capture` starts the flight recorder (flight_recorder.h): raw windows of the car's memory into a file while it is driven.
+bool CarSourceStart(Channel* channel, unsigned typedRevLimit, bool capture = false);
 
 // Is this car being driven? The garage holds a car that idles at about 800 rpm in neutral (gear 0) at 0 km/h, and the
 // screens after a race one at 0 rpm (owner's runs, 2026-11-29: the skin showed in the garage); on the starting grid

@@ -27,3 +27,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [meters-memory.md](meters-memory.md) — how the meters mod reads the player's car from the game's memory: the layout verified on the installed build, the log lines the first real run must show, what to do after a game update (gamecheck.exe)
 - [meters-window.md](meters-window.md) — the meter window: why the skin has a window of its own (Smooth Motion flicker), how it draws, the per-thread ImGui context, what is verified
 - [builds.md](builds.md) — the three builds (all, music, hud): what each holds, the macros and files that make the difference, how each is released and why the hud release is not marked Latest
+- [meters-capture.md](meters-capture.md) — what else the game's car holds (boost, tyre temperature, G-force, suspension) from its own getters, and the `[meters] capture=1` flight recorder that captures it

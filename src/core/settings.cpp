@@ -116,6 +116,10 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
                 "name, for example skin=night-drive. No skin is chosen.",
                 value, path8);
         }
+    } else if (_stricmp(key, "capture") == 0) {
+        if (!ParseSwitch(value, &meters->capture)) {
+            Log("settings: \"capture=%s\" under [meters] is not 0 or 1 (in %s); the flight recorder stays off", value, path8);
+        }
     } else if (_stricmp(key, "demo") == 0) {
         if (!ParseSwitch(value, &meters->demo)) {
             Log("settings: \"demo=%s\" under [meters] is not 0 or 1 (in %s); the demo drive stays off", value, path8);

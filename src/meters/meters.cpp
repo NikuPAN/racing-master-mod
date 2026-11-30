@@ -131,7 +131,7 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
         }
         meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
         if (!settings.demo) {
-            if (meters::gamemem::CarSourceStart(&GameChannel(), settings.revLimit)) {
+            if (meters::gamemem::CarSourceStart(&GameChannel(), settings.revLimit, settings.capture)) {
                 Log("meters: the skin follows the player's car, read from the game's memory (read only; nothing is written to the game)");
             } else {
                 Log("meters: the thread that reads the game's memory could not start, so the skin shows nothing. Under [meters] write "

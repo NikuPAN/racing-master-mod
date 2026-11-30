@@ -847,6 +847,20 @@ try {
     Record 'game memory: the player''s car is the vehicle the game''s race-progress object holds, and the first reading is logged' ($gameLog.Contains('the player''s car is the vehicle the game''s race-progress object holds') -and $gameLog.Contains('meters: found the player''s car (2 cars in memory)') -and $gameLog.Contains('meters: first reading from the game: '))
     Record 'game memory: nothing is reported wrong, and the skin is on screen' (-not $gameLog.Contains('meters: problem:') -and -not $gameLog.Contains('could not be read yet') -and -not $gameLog.Contains('frame code failed') -and $gameLog.Contains('meters: the skin "Pixel test" is on screen (100%, 8 elements)'))
 
+    # 55b. The flight recorder ([meters] capture=1): the same stand-in game, with the recorder on. The log says where the file is, the file starts with the
+    # magic and the block list, and holds records (the stand-in's car is too small for the real windows, so their flags are 0; a real game fills them).
+    $title = '55b. meters: the flight recorder writes the car''s raw memory to a file when capture=1'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100', 'capture=1')
+    $captureRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\capture'
+    $captureFile = Get-ChildItem $captureRoot -Filter 'capture-*.bin' -ErrorAction SilentlyContinue | Select-Object -First 1
+    Record 'capture: the log says the flight recorder is on and where its file is, read only' ($panelRun.Log.Contains('meters: capture is on: four times a second while a car is driven') -and $panelRun.Log.Contains('(read only; at most 48 MB)'))
+    $captureBytes = if ($captureFile) { [IO.File]::ReadAllBytes($captureFile.FullName) } else { @() }
+    $captureText = if ($captureBytes.Length -gt 12) { [Text.Encoding]::ASCII.GetString($captureBytes, 0, [Math]::Min($captureBytes.Length, 1200)) } else { '' }
+    Record 'capture: the file starts with RMMCAP01 and lists its blocks (state, car object and tyre array)' ($captureText.StartsWith('RMMCAP01') -and $captureText.Contains('block 1 kind S base 0xF200') -and $captureText.Contains('block 20 kind T base 0xD0'))
+    Record 'capture: the file holds more than one record (REC1)' ($captureBytes.Length -gt 3000 -and ([Text.Encoding]::ASCII.GetString($captureBytes)).Split(@('REC1'), [StringSplitOptions]::None).Count -ge 3)
+    Record 'capture: nothing is reported wrong' (-not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('frame code failed') -and -not $panelRun.Log.Contains('could not be written'))
+
     # 56. The meter window (display=window): the skin is drawn by a thread of its own into a transparent window above the game, with its own
     # Direct3D device and Dear ImGui context. The host never shows it; the window's picture is saved (on a grey, as a bitmap) and checked.
     # Nothing of the skin may go through the game's frames (the host's "nothing is drawn" check), and the picture must hold the dials.

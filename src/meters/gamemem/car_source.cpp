@@ -1,4 +1,5 @@
 #include "car_source.h"
+#include "flight_recorder.h"
 
 #include "../../core/log.h"
 
@@ -957,9 +958,10 @@ namespace {
 struct ThreadState {
     Channel* channel;
     unsigned typedRevLimit;
+    bool capture;
 };
 
-ThreadState g_state = {nullptr, 0};
+ThreadState g_state = {nullptr, 0, false};
 
 DWORD WINAPI CarThread(void*) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -988,6 +990,8 @@ DWORD WINAPI CarThread(void*) {
     int32_t lastRawGear = -99;
     int gearLines = 0;
     uint64_t lastLoss = 0;
+    uint64_t captureAt = 0;
+    const bool capturing = g_state.capture && RecorderOpen();
     for (;;) {
         const uint64_t now = NowMs();
         if (!finder->Discovered()) {
@@ -1096,6 +1100,11 @@ DWORD WINAPI CarThread(void*) {
             }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
+            if (capturing && now >= captureAt) {
+                captureAt = now + 250;   // four records a second
+                uintptr_t core = 0;
+                if (finder->StateAddress(&core)) RecorderWrite(now, finder->Car(), core, sample);
+            }
             if (!loggedFirst) {
                 loggedFirst = true;
                 Log("meters: first reading from the game: %.0f km/h, %.0f rpm, rev limit %.0f rpm%s, gear %d (the game's own number)",
@@ -1126,10 +1135,11 @@ DWORD WINAPI CarThread(void*) {
 
 }  // namespace
 
-bool CarSourceStart(Channel* channel, unsigned typedRevLimit) {
+bool CarSourceStart(Channel* channel, unsigned typedRevLimit, bool capture) {
     if (!channel) return false;
     g_state.channel = channel;
     g_state.typedRevLimit = typedRevLimit;
+    g_state.capture = capture;
     HANDLE thread = CreateThread(nullptr, 0, &CarThread, nullptr, 0, nullptr);
     if (!thread) return false;
     CloseHandle(thread);

@@ -63,6 +63,9 @@ struct MeterSettings {
     // The car's rev limit in rpm (1000 to 40000), 0 = not given. A fallback only: the mod reads the car's own
     // rev limit from the game's memory, and uses this number when that cannot be read (and for the demo drive).
     unsigned revLimit = 0;
+    // [meters] capture=1: the flight recorder (src/meters/gamemem/flight_recorder.h), a diagnostic that writes raw windows of the player's car memory
+    // to a file while a car is driven, to learn what else the game holds (boost, tyre temperatures, suspension, G-force). Off by default.
+    bool capture = false;
 };
 
 struct Settings {
