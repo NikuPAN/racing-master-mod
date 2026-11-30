@@ -47,3 +47,13 @@ Each waits for the capture to confirm the numbers; the owner tests the `normal` 
 - **Tyre array**: not at car `+0xD0`: that place holds pointers, so the code's `this` for `GetTyreStateInfos` is another object. The recorder now also reads the car object's outer object (its actor) and a tyre array at its `+0xD0`, more of the state, and the whole state block every 4 s, to find tyre temperatures as slow floats.
 - **Suspension, downforce, acceleration windows**: no obvious per-wheel suspension numbers yet; the car object's `+0xFE4` region moves but is unlabelled.
 - Reading cost in the real game: 0.001 ms a sample; the meter window 0.53 ms of work a frame, about 114 frames a second.
+
+**Second capture (2026-11-30, 21:43-21:58, 4 drives, 1833 records, 115 whole-state dumps, 48 MB):**
+- **Tyre temperatures found.** Not in the tyre array (neither the car object's nor its actor's `+0xD0` is an array). In the whole-state dumps, four groups of three floats start at about 298 K
+  (25 C) and rise to 330-361 K: **state `+0xF9B8`, `+0xFD78`, `+0x10138`, `+0x104F8`** (wheel structures `0x3C0` apart, three temperatures at +0, +4, +8: probably inner, middle and
+  outer of the contact patch; the game has `tyre_patch_temp_*` rates). One drive: wheels 0 and 1 reached 88 C (peak 101 and 108 C), wheels 2 and 3 57 C (peak 74 and 82 C): front pair and rear pair,
+  so the order is probably front left, front right, rear left, rear right (to confirm: a rear-drive drift should heat the rears). `tools/analyze-capture.py wheels` prints them.
+- The same wheel structures hold more per-wheel numbers, not yet named: floats up to 13000-16000 at `+0x1C` and `+0x20` (loads or forces in newtons), `+0x1B8`/`+0x1BC` (+-15000, forces),
+  `+0xFE0` of the structure's neighbour (0 to 619, rises with speed), `+0xFE4` (a rate that differs front and rear). Suspension travel is not identified.
+- Whole-state dumps also hold the race clock (a float counting up from 4.16) at `+0xF430` and `+0x10720`.
+- Class A drive: an electric car (engine rpm 0, rev limit 17000, motor up to 18546 rpm); the gauge was drawn to 24000 (the motor's own limit).

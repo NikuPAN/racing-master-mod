@@ -2,7 +2,7 @@
 """Reads a flight-recorder file (src/meters/gamemem/flight_recorder.h, [meters] capture=1) and prints what each block of the car's memory did.
 
 Usage:  python tools/analyze-capture.py <capture-*.bin> [section ...]
-Sections (default all): summary tyres boost lateral accel scan
+Sections (default all): summary tyres wheels boost lateral accel scan
 
 The recorder writes, four times a second while a car is driven, fixed windows of the car's memory; this tool turns them into numbers you can read:
 which floats move, how far, and how they move against the speed and the rpm the skin reads. Nothing here touches the game. Pure Python, no packages.
@@ -104,6 +104,26 @@ def tyres(records):
         print('  tyre %d float %2d (offset 0x%02X): min %10.3f  max %10.3f  mean %10.3f  first %10.3f  last %10.3f' % (
             i, j, j * 4, min(good), max(good), sum(good) / len(good), good[0], good[-1]))
 
+WHEEL_BASE, WHEEL_STRIDE = 0xF9B8, 0x3C0   # found in the second capture (2026-11-30): three temperatures (kelvin) per wheel, a wheel structure every 0x3C0
+
+
+def wheels(records):
+    """Tyre temperatures from the whole-state dumps: three floats in kelvin at state+0xF9B8 + wheel*0x3C0 (wheels 0 to 3)."""
+    full = [r for r in records if 40 in r['blocks'] and r['blocks'][40][0]]
+    print('whole-state dumps: %d' % len(full))
+    if not full:
+        return
+    for w in range(4):
+        off = WHEEL_BASE + w * WHEEL_STRIDE
+        series = [struct.unpack_from('<3f', r['blocks'][40][1], off) for r in full]
+        good = [s for s in series if all(sane(v) and 200 < v < 500 for v in s)]
+        if not good:
+            print('  wheel %d: no plausible temperatures at +0x%X' % (w, off))
+            continue
+        c = lambda v: v - 273.15
+        print('  wheel %d (+0x%05X): start %.1f/%.1f/%.1f C, end %.1f/%.1f/%.1f C, hottest %.1f C' % (
+            w, off, c(good[0][0]), c(good[0][1]), c(good[0][2]), c(good[-1][0]), c(good[-1][1]), c(good[-1][2]), c(max(max(s) for s in good))))
+
 
 def lateral(records):
     out = []
@@ -152,13 +172,15 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     header, blocks, records = read_capture(sys.argv[1])
-    want = sys.argv[2:] or ['summary', 'tyres', 'boost', 'lateral', 'accel', 'scan']
+    want = sys.argv[2:] or ['summary', 'tyres', 'wheels', 'boost', 'lateral', 'accel', 'scan']
     if not records:
         raise SystemExit('no records')
     if 'summary' in want:
         summary(header, blocks, records)
     if 'tyres' in want:
         tyres(records)
+    if 'wheels' in want:
+        wheels(records)
     if 'boost' in want:
         scan(records, 1, 'engine region of the state (+0xF200), boost and turbo are expected here', 20)
     if 'lateral' in want:
