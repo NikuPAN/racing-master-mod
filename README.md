@@ -153,7 +153,7 @@ mode=on
 
 ### 自己編譯
 
-需要 Visual Studio 2022 以上（含 C++）。`build\build.ps1` 會編出三個 `version.dll`：`out\all`（音樂面板加儀表）、`out\music`（只有音樂面板）、`out\hud`（只有儀表）。`tools\run-host-test.ps1` 不用開遊戲就能跑完整測試。
+需要 Visual Studio 2022 以上（含 C++）。`build\build.ps1` 會編出 `out\version.dll`。儀表的原始碼在 `meters/readout` 分支，那邊的 `build.ps1` 會編出三個 `version.dll`（音樂面板加儀表、只有音樂面板、只有儀表）。`tools\run-host-test.ps1` 不用開遊戲就能跑完整測試。
 
 ### 授權
 
@@ -310,7 +310,7 @@ mode=on
 
 ### Build it yourself
 
-You need Visual Studio 2022 or newer with C++. `build\build.ps1` builds three `version.dll` files: `out\all` (music panel and meters), `out\music` (music panel only) and `out\hud` (meters only). `tools\run-host-test.ps1` runs the full test suite without the game.
+You need Visual Studio 2022 or newer with C++. `build\build.ps1` builds `out\version.dll`. The meters' source is on the `meters/readout` branch, where `build.ps1` builds three `version.dll` files (music panel and meters, music panel only, meters only). `tools\run-host-test.ps1` runs the full test suite without the game.
 
 ### Licence
 
