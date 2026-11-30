@@ -238,11 +238,14 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 
 const char* const kImageKeys[] = {"type", "at", "picture"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
-                                 "min_value", "max_value", "min_angle", "max_angle", "smooth"};
+                                 "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "leading_zeros", "spacing", "align"};
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
-                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at"};
+                                 "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
+                                 "auto_round", "auto_extra"};
+const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
+                                  "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra"};
 
 template <size_t N>
 bool Contains(const char* const (&keys)[N], const std::string& key) {
@@ -260,6 +263,7 @@ bool KeyBelongsTo(ElementType type, const std::string& key) {
         case ElementType::Digits: return Contains(kDigitsKeys, key);
         case ElementType::Bar: return Contains(kBarKeys, key);
         case ElementType::Zone: return Contains(kZoneKeys, key);
+        case ElementType::Scale: return Contains(kScaleKeys, key);
     }
     return false;
 }
@@ -271,6 +275,7 @@ const char* TypeName(ElementType type) {
         case ElementType::Digits: return "digits";
         case ElementType::Bar: return "bar";
         case ElementType::Zone: return "zone";
+        case ElementType::Scale: return "scale";
     }
     return "?";
 }
@@ -342,8 +347,8 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
         if (k.key == "type") typeKey = &k;
     }
     if (!typeKey) {
-        sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits, type=bar or "
-                    "type=zone.", id.c_str());
+        sink->Fatal(section.line, "[element.%s] has no type. Add a line type=image, type=dial, type=digits, type=bar, "
+                    "type=zone or type=scale.", id.c_str());
         return;
     }
     SkinElement e;
@@ -354,14 +359,15 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
     else if (EqualsNoCase(typeKey->value, "digits")) e.type = ElementType::Digits;
     else if (EqualsNoCase(typeKey->value, "bar")) e.type = ElementType::Bar;
     else if (EqualsNoCase(typeKey->value, "zone")) e.type = ElementType::Zone;
+    else if (EqualsNoCase(typeKey->value, "scale")) e.type = ElementType::Scale;
     else {
-        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar or zone.",
+        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar, zone or scale.",
                     Shown(typeKey->value).c_str());
         return;
     }
 
     bool sourceSeen = false, minAngleSeen = false, maxAngleSeen = false, maxValueSeen = false, digitsSeen = false;
-    bool cellSeen = false, radiusSeen = false, thicknessSeen = false;
+    bool cellSeen = false, radiusSeen = false, thicknessSeen = false, sizeSeen = false;
     std::string unitText;   // read after the loop: what it may be depends on the source, which can come later
     int unitLine = 0;
     const bool before = sink->fatal;
@@ -455,7 +461,31 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
         } else if (k.key == "min_value") {
             TakeNumber(k, &e.minValue, "0", sink);
         } else if (k.key == "max_value") {
-            if (TakeNumber(k, &e.maxValue, "300", sink)) maxValueSeen = true;
+            if (EqualsNoCase(k.value, "auto")) {
+                e.autoRange = true;
+                maxValueSeen = true;
+            } else if (TakeNumber(k, &e.maxValue, "300", sink)) {
+                maxValueSeen = true;
+            }
+        } else if (k.key == "auto_round") {
+            TakeNumber(k, &e.autoRound, "1000", sink);
+        } else if (k.key == "auto_extra") {
+            TakeNumber(k, &e.autoExtra, "1000", sink);
+        } else if (k.key == "size") {
+            if (ParseInt(k.value, &e.size) && e.size >= 32 && e.size <= 1024) {
+                sizeSeen = true;
+            } else {
+                sink->Fatal(k.line, "\"size=%s\" is not the side of the scale's picture in pixels, from 32 to 1024. Write for example size=320.",
+                            Shown(k.value).c_str());
+            }
+        } else if (k.key == "tick_colour" || k.key == "number_colour") {
+            uint8_t r = 0, g = 0, b = 0, a = 255;
+            if (ParseColour(k.value, &r, &g, &b, &a)) {
+                if (k.key == "tick_colour") { e.tickR = r; e.tickG = g; e.tickB = b; } else { e.numberR = r; e.numberG = g; e.numberB = b; }
+            } else {
+                sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=F8F9FC (red, green, blue).",
+                            k.key.c_str(), Shown(k.value).c_str(), k.key.c_str());
+            }
         } else if (k.key == "min_angle") {
             if (TakeNumber(k, &e.minAngle, "-135", sink)) minAngleSeen = true;
         } else if (k.key == "max_angle") {
@@ -569,6 +599,31 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 need(maxValueSeen, "the rpm at the end of the bar, for example max_value=9000 (it is in rpm because of unit=rpm)");
             }
             break;
+        case ElementType::Scale:
+            need(sourceSeen && e.source == Source::Rpm, "source=rpm: a scale is the tachometer's ticks and numbers");
+            need(e.rpmUnits, "unit=rpm: its numbers are in rpm");
+            need(!e.picture.empty(), "an atlas of the digits 0 to 9, for example atlas=digits.png");
+            need(cellSeen, "the size of one digit in the atlas, for example cell=17x24");
+            need(e.hasAt, "a place, for example at=0,0");
+            need(sizeSeen, "the side of its picture in pixels, for example size=320");
+            need(minAngleSeen && maxAngleSeen, "both angles, the same as the dial it sits under, for example min_angle=-135 and "
+                 "max_angle=135");
+            if (minAngleSeen && maxAngleSeen && (e.minAngle == e.maxAngle || std::fabs(e.minAngle) > 720.0f ||
+                                                 std::fabs(e.maxAngle) > 720.0f)) {
+                sink->Fatal(line, "[element.%s] has min_angle=%g and max_angle=%g. They must differ and each be within "
+                            "720 degrees.", id8, e.minAngle, e.maxAngle);
+            }
+            if (radiusSeen && !(e.radius > 0.0f)) {
+                sink->Fatal(line, "[element.%s] has radius=%g. It is where the ticks end, in pixels from the centre, above 0, for example "
+                            "radius=147.", id8, e.radius);
+            }
+            if (e.zoneStep != 0.0f && (!(e.zoneStep >= 1.0f) || e.zoneStep > 10000.0f)) {
+                sink->Fatal(line, "[element.%s] has zone_step=%g. It is the step in rpm the red zone's start is rounded down to, from 1 to "
+                            "10000, for example zone_step=500.", id8, e.zoneStep);
+            }
+            e.autoRange = true;   // a scale always follows the car's rev limit
+            maxValueSeen = true;
+            break;
         case ElementType::Zone:
             need(sourceSeen && e.source == Source::Rpm, "source=rpm: a zone marks the end of the tachometer, at the rev limit");
             need(e.rpmUnits, "unit=rpm: it is placed in rpm, from below the rev limit up to it");
@@ -589,7 +644,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
                             "thicker than twice its radius.", id8, e.radius, e.thickness);
             }
-            if (e.zoneFrom >= 0.0f && e.zoneFrom >= e.maxValue) {
+            if (e.zoneFrom >= 0.0f && !e.autoRange && e.zoneFrom >= e.maxValue) {
                 sink->Fatal(line, "[element.%s] has zone_from=%g, which is not below the end of the scale (max_value=%g). The zone "
                             "runs from zone_from up to the end of the scale, for example zone_from=8000 on a 9000 scale.", id8,
                             e.zoneFrom, e.maxValue);
@@ -609,7 +664,16 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             break;
     }
-    if ((e.type == ElementType::Dial || e.type == ElementType::Bar || e.type == ElementType::Zone) &&
+    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits)) {
+        sink->Fatal(line, "[element.%s] has max_value=auto, which only works for the tachometer in rpm (source=rpm and unit=rpm): the end of "
+                    "the scale then follows the car's rev limit.", id8);
+    }
+    if (e.autoRange && (!(e.autoRound >= 1.0f) || e.autoRound > 10000.0f || e.autoExtra < 0.0f || e.autoExtra > 100000.0f)) {
+        sink->Fatal(line, "[element.%s] has auto_round=%g and auto_extra=%g. auto_round is the step in rpm the rev limit is rounded up to "
+                    "(1 to 10000, for example 1000) and auto_extra the rpm added to it (0 to 100000, for example 1000).", id8, e.autoRound,
+                    e.autoExtra);
+    }
+    if ((e.type == ElementType::Dial || e.type == ElementType::Bar || e.type == ElementType::Zone) && !e.autoRange &&
         !(e.minValue < e.maxValue)) {
         sink->Fatal(line, "[element.%s] has min_value=%g and max_value=%g. The minimum must be below the maximum.", id8,
                     e.minValue, e.maxValue);

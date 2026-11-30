@@ -362,6 +362,51 @@ void TestSkinParse() {
               "top speed range: both ends are included");
     }
 
+    // The scale (ticks and numbers made by the mod for the car's range) and max_value=auto.
+    {
+        const std::string scale = "[skin]\nsize=600x400\n[element.s]\ntype=scale\nsource=rpm\nunit=rpm\natlas=digits.png\ncell=17x24\n"
+                                  "at=234,15\nsize=320\nmin_angle=-135\nmax_angle=135\n";
+        const Parsed good = Parse(scale);
+        const meters::SkinElement* s = good.ok ? &good.def.elements[0] : nullptr;
+        Check(s && s->type == meters::ElementType::Scale && s->picture == "digits.png" && s->cellWidth == 17 && s->cellHeight == 24 && s->size == 320 &&
+                  s->x == 234.0f && s->autoRange && s->autoRound == 1000.0f && s->autoExtra == 1000.0f && s->radius == 0.0f,
+              "skin parse: a scale reads whole and always follows the rev limit (round to 1000, add 1000)", "%s", Dump(good).c_str());
+        const Parsed styled = Parse(scale + "radius=147\ntick_colour=102030\nnumber_colour=#405060\ncolour=AA0000\nzone_step=500\nauto_round=500\nauto_extra=500\ncentre=394,175\n");
+        const meters::SkinElement* d = styled.ok ? &styled.def.elements[0] : nullptr;
+        Check(d && d->radius == 147.0f && d->tickR == 0x10 && d->tickG == 0x20 && d->tickB == 0x30 && d->numberR == 0x40 && d->numberB == 0x60 &&
+                  d->colourR == 0xAA && d->zoneStep == 500.0f && d->autoRound == 500.0f && d->autoExtra == 500.0f && d->hasCentre && d->centreX == 394.0f,
+              "skin parse: a scale's radius, colours, red zone start, rounding and extra are read", "%s", Dump(styled).c_str());
+        const Parsed bare = Parse("[skin]\nsize=600x400\n[element.s]\ntype=scale\n");
+        Check(!bare.ok && Says(bare, "source=rpm: a scale is the tachometer's ticks and numbers") && Says(bare, "an atlas of the digits 0 to 9") &&
+                  Says(bare, "the size of one digit in the atlas") && Says(bare, "the side of its picture in pixels") && Says(bare, "both angles"),
+              "skin parse: a scale missing everything gets one message for each thing it needs", "%s", Dump(bare).c_str());
+        for (const char* bad : {"8", "2000", "abc", ""}) {
+            const Parsed p = Parse(scale + "size=" + bad + "\n");
+            char name[160];
+            snprintf(name, sizeof(name), "skin parse: the scale size \"%s\" is refused with an example", bad);
+            Check(!p.ok && Says(p, "is not the side of the scale's picture in pixels, from 32 to 1024. Write for example size=320"), name, "%s", Dump(p).c_str());
+        }
+        const Parsed badColour = Parse(scale + "tick_colour=white\n");
+        Check(!badColour.ok && Says(badColour, "\"tick_colour=white\" is not a colour"), "skin parse: a scale colour that is not hexadecimal is refused");
+        const Parsed badRadius = Parse(scale + "radius=-4\n");
+        Check(!badRadius.ok && Says(badRadius, "radius=-4"), "skin parse: a negative scale radius is refused");
+
+        // max_value=auto on a dial and a zone.
+        const std::string dial = "[skin]\nsize=600x400\n[element.d]\ntype=dial\nsource=rpm\nunit=rpm\nneedle=n.png\ncentre=100,100\nmin_angle=-135\nmax_angle=135\n";
+        const Parsed autoDial = Parse(dial + "max_value=auto\nauto_extra=2000\n");
+        Check(autoDial.ok && autoDial.def.elements[0].autoRange && autoDial.def.elements[0].autoExtra == 2000.0f && autoDial.def.elements[0].autoRound == 1000.0f,
+              "skin parse: a dial in rpm may say max_value=auto, with its own rounding and extra", "%s", Dump(autoDial).c_str());
+        const Parsed autoZone = Parse("[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=150,150\nradius=76\nthickness=6\n"
+                                      "max_value=auto\nmin_angle=-135\nmax_angle=135\nzone_from=20000\n");
+        Check(autoZone.ok && autoZone.def.elements[0].autoRange, "skin parse: a zone may say max_value=auto (and then zone_from is not checked against a fixed end)",
+              "%s", Dump(autoZone).c_str());
+        const Parsed autoSpeed = Parse("[skin]\nsize=600x400\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=100,100\nmin_angle=-135\nmax_angle=135\nmax_value=auto\n");
+        Check(!autoSpeed.ok && Says(autoSpeed, "max_value=auto, which only works for the tachometer in rpm"),
+              "skin parse: max_value=auto is refused on the speedometer");
+        const Parsed badRound = Parse(dial + "max_value=auto\nauto_round=0\n");
+        Check(!badRound.ok && Says(badRound, "auto_round=0"), "skin parse: an auto_round of 0 is refused with an example");
+    }
+
     // The zone: a coloured arc at the rev limit, on a dial's scale.
     {
         const std::string zone = "[skin]\nsize=300x300\n[element.z]\ntype=zone\nsource=rpm\nunit=rpm\ncentre=150,150\n"

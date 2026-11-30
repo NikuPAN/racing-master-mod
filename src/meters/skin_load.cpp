@@ -239,6 +239,25 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
                 height = static_cast<float>(e.cellHeight);
                 break;
             }
+            case ElementType::Scale: {
+                if (e.cellWidth <= 0 || art->width != e.cellWidth * 10) {
+                    Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not 10 digits (0 to 9) of cell=%dx%d.",
+                        e.id.c_str(), e.picture.c_str(), art->width, e.cellWidth, e.cellHeight);
+                    ok = false;
+                } else if (art->height < e.cellHeight) {
+                    Say(messages, true, "[element.%s]: the atlas %s is only %d pixels high, less than the cell height %d.",
+                        e.id.c_str(), e.picture.c_str(), art->height, e.cellHeight);
+                    ok = false;
+                }
+                if (!e.hasCentre) {
+                    e.centreX = e.x + e.size * 0.5f;
+                    e.centreY = e.y + e.size * 0.5f;
+                    e.hasCentre = true;
+                }
+                width = static_cast<float>(e.size);
+                height = static_cast<float>(e.size);
+                break;
+            }
             case ElementType::Zone:
                 break;   // an arc; its picture, when it has one, is drawn inside the arc's sector and may be any size
         }

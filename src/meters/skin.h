@@ -46,7 +46,7 @@ constexpr size_t kMaxSkinIniBytes = 64 * 1024;
 constexpr size_t kMaxPictureFileBytes = 16u * 1024 * 1024;
 constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures together, as 8-bit RGBA
 
-enum class ElementType { Image, Dial, Digits, Bar, Zone };
+enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale };
 enum class Source { None, Speed, Rpm, Gear };
 enum class SpeedUnit { Kph, Mph };
 
@@ -116,6 +116,22 @@ struct SkinElement {
     // A zone may also name a `picture` (with `at`, the same place and size as the dial's face): it is drawn only inside the zone's
     // sector, so a picture of the face's numbers and ticks in the zone's colour turns the ones beyond the zone's start red
     // (the owner, 2026-11-29). The picture is drawn after the zone's arc.
+
+    // `max_value=auto` (a dial or a zone in rpm): the end of the scale is not written but follows the car (the owner, 2026-11-30): its rev limit
+    // rounded up to a multiple of `auto_round` rpm (default 1000), plus `auto_extra` rpm (default 1000), so a car limited at 6500 gets a
+    // gauge to 8000 and one limited at 7500 a gauge to 9000. A scale element (below) with the same keys draws the ticks and numbers for
+    // that range. Hidden while the car's rev limit is not known.
+    bool autoRange = false;
+    float autoRound = 1000.0f, autoExtra = 1000.0f;
+
+    // Scale (`type=scale`): the dial's ticks and numbers for the range the car gets, drawn by the mod into a picture of `size` x `size` pixels
+    // at `at` (made once per range and reused; src/meters/rpm_scale.h). The numbers come from `atlas` (the digits 0 to 9 in one row of
+    // `cell` sized cells; only its transparency is used), `tick_colour` and `number_colour` colour the ticks and numbers, and `colour` the red
+    // zone, which starts at the multiple of `zone_step` rpm below the car's rev limit (the same rule as a zone element). `radius` is where
+    // the ticks end (default 0.46 of the size), `centre` the middle of the dial (default the middle of the picture).
+    int size = 0;
+    uint8_t tickR = 248, tickG = 249, tickB = 252;
+    uint8_t numberR = 246, numberG = 247, numberB = 250;
 
     // Any element: `rev_limit_range=MIN-MAX` (rpm). The element is drawn only while the car's own rev limit lies in
     // that range (both ends included), so one skin can carry a tachometer scale for each kind of car (0-9, 0-14,
