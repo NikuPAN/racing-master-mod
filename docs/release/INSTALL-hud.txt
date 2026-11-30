@@ -21,15 +21,15 @@
 5. 開遊戲、進比賽，右下角就會出現儀表。選車、車庫、領獎台和讀取畫面不會顯示。
 
 換外觀、位置和大小
-預設用 sport。要改的話，在 %LOCALAPPDATA%\RacingMasterMod 建一個 settings.ini：
+預設用 normal。要改的話，在 %LOCALAPPDATA%\RacingMasterMod 建一個 settings.ini：
 
     [meters]
-    skin=classic
+    skin=normal
     corner=bottom-right
     scale=100
     margin=24
 
-skin 是 skins 資料夾裡的資料夾名稱（classic 或 sport）。corner 可以是 top-left、
+skin 是 skins 資料夾裡的資料夾名稱（內附的是 normal）。corner 可以是 top-left、
 top-centre、top-right、bottom-left、bottom-centre、bottom-right。scale 是百分比
 （25 到 400），margin 是離螢幕邊緣的像素。
 
@@ -70,16 +70,16 @@ INSTALL
    They are hidden in car selection, the garage, the podium and loading screens.
 
 CHANGE THE LOOK, PLACE AND SIZE
-"sport" is used by default. To change it, create settings.ini in
+"normal" is used by default. To change it, create settings.ini in
 %LOCALAPPDATA%\RacingMasterMod:
 
     [meters]
-    skin=classic
+    skin=normal
     corner=bottom-right
     scale=100
     margin=24
 
-skin is the name of a folder inside "skins" (classic or sport). corner can be
+skin is the name of a folder inside "skins" (the one that comes with it is normal). corner can be
 top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right.
 scale is a percentage (25 to 400); margin is pixels from the screen edge.
 

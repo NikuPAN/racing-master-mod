@@ -16,7 +16,7 @@ namespace {
 
 volatile HWND g_gameWindow = nullptr;
 
-constexpr char kVersion[] = "0.1.0 (speedometer and tachometer skins only: no music player, no hook on the game's frames)";
+constexpr char kVersion[] = "0.2.0 (speedometer and tachometer skins only: no music player, no hook on the game's frames)";
 
 HMODULE g_self = nullptr;
 bool g_testHost = false;

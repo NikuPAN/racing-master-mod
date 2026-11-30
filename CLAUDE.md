@@ -477,7 +477,7 @@ names and the notes in `docs/agent-notes/local/` use those names.
   context (the current ImGui context is per thread since 2026-11-29, `imconfig_mod.h`; the panel sets its own at every frame), the picture rendered off screen,
   read back and handed to `UpdateLayeredWindow` (no swap chain is made). gdi32's five functions are looked up with `GetProcAddress` (the build allows
   kernel32 as the only static import). Hidden unless the game's window is in front and there is a reading.
-- `skins/` — the sample meter skins `classic` and `sport` (PNGs and `skin.ini`; each tachometer has four scales picked by `rev_limit_range`, see `meters-skins.md`), made by `tools/make-sample-skins.ps1` with System.Drawing:
+- `skins/` — the sample meter skin `normal` (since 2026-11-30 the only one; it replaced `classic` and `sport`; PNGs and `skin.ini`; each tachometer has four scales picked by `rev_limit_range`, see `meters-skins.md`), made by `tools/make-sample-skins.ps1` with System.Drawing:
   remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-53f load
   them at several rev limits and save screenshots (`out/screens/meters-*.png`) for the owner to look at.
 - `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media

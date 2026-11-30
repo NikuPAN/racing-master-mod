@@ -115,7 +115,7 @@ media_keys=1
 
 ### 儀表（時速表與轉速表）
 
-比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附兩款：`classic`（經典）和 `sport`（運動）。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
+比賽時在螢幕右下角顯示時速、轉速和檔位，外觀可以換。內附一款外觀 `normal`：左邊較小的時速表，右邊較大的轉速表。時速表的最高刻度跟著你的車級別走：Sport 260、Performance 300、Extreme 360 公里；轉速表的最高刻度跟著車的轉速上限：上限進位到千轉，再加一千轉。不在比賽裡（選車、車庫、領獎台、讀取畫面）就不會顯示。
 
 **它跟音樂面板最大的不同：儀表要讀遊戲的記憶體。** 為了知道你那台車的時速、轉速和檔位，它會從遊戲記憶體裡讀這幾個數字。只讀，不寫入、不改遊戲程式、不連網路，畫面是另外開一個透明視窗疊在遊戲上，不碰遊戲的畫面輸出。但這比音樂面板更貼近遊戲本身，沒有人知道反作弊怎麼看這件事，被封的風險可能更高。**請務必先用分身帳號。**
 
@@ -129,12 +129,12 @@ media_keys=1
 
 #### 換外觀、位置和大小
 
-預設用 `sport`。要改的話，在 `%LOCALAPPDATA%\RacingMasterMod` 裡建一個 `settings.ini`：
+預設用 `normal`。要改的話，在 `%LOCALAPPDATA%\RacingMasterMod` 裡建一個 `settings.ini`：
 
 ```ini
 [meters]
-; skins 資料夾裡的資料夾名稱：classic 或 sport
-skin=classic
+; skins 資料夾裡的資料夾名稱（內附的是 normal）
+skin=normal
 ; 位置：top-left、top-centre、top-right、bottom-left、bottom-centre、bottom-right
 corner=bottom-right
 ; 大小，單位是百分比（25 到 400）
@@ -272,7 +272,7 @@ media_keys=1
 
 ### Meters (speedometer and tachometer)
 
-During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. Two looks come with it: `classic` and `sport`. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h. It is hidden outside a race (car selection, garage, podium, loading screens).
+During a race this shows your speed, revs and gear at the bottom right of the screen, in a look you can change. One look comes with it, `normal`: a smaller speedometer on the left and a bigger tachometer on the right. The speedometer's top mark follows your car's class: Sport 260, Performance 300, Extreme 360 km/h; the tachometer's top mark follows the car's rev limit: the limit rounded up to 1000, plus 1000. It is hidden outside a race (car selection, garage, podium, loading screens).
 
 **The big difference from the music panel: the meters read the game's memory.** To know your car's speed, revs and gear, they read those numbers from the game's memory. Read only: nothing is written, no game code is changed, nothing goes online, and the picture is a separate transparent window laid over the game, so the game's own picture output is not touched. Still, this is closer to the game than the music panel is, nobody knows how the anti-cheat sees it, and the risk of a ban may be higher. **Use a spare account first.**
 
@@ -286,12 +286,12 @@ During a race this shows your speed, revs and gear at the bottom right of the sc
 
 #### Change the look, place and size
 
-`sport` is used by default. To change it, create `settings.ini` in `%LOCALAPPDATA%\RacingMasterMod`:
+`normal` is used by default. To change it, create `settings.ini` in `%LOCALAPPDATA%\RacingMasterMod`:
 
 ```ini
 [meters]
-; the name of a folder inside "skins": classic or sport
-skin=classic
+; the name of a folder inside "skins" (the one that comes with it is normal)
+skin=normal
 ; place: top-left, top-centre, top-right, bottom-left, bottom-centre, bottom-right
 corner=bottom-right
 ; size in percent (25 to 400)
