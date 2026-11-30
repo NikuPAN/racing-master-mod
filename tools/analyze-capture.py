@@ -108,7 +108,7 @@ WHEEL_BASE, WHEEL_STRIDE = 0xF9B8, 0x3C0   # found in the second capture (2026-1
 
 
 def wheels(records):
-    """Tyre temperatures from the whole-state dumps: three floats in kelvin at state+0xF9B8 + wheel*0x3C0 (wheels 0 to 3)."""
+    """Tyre temperatures from the whole-state dumps: three floats in kelvin at state+0xF9B8 + wheel*0x3C0 (wheels 0 to 3: rear left, rear right, front left, front right)."""
     full = [r for r in records if 40 in r['blocks'] and r['blocks'][40][0]]
     print('whole-state dumps: %d' % len(full))
     if not full:
