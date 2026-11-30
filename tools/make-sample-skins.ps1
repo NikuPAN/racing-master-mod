@@ -227,7 +227,7 @@ smooth=40
 
 
 # ---- normal: a small speedometer on the left (240 px) and a big tachometer on the right (320 px), thin metal rims, many ticks -------------------
-# The speedometer's middle is 50 px above the tachometer's and the two sit 6 px into each other's squares (the owner, 2026-11-30: 240 px, 10 px closer;
+# The speedometer's middle is 30 px above the tachometer's (it was 50 with a 200 px dial; 20 px lower for the 40 px larger one, the owner, 2026-11-30) and the two sit 6 px into each other's squares (240 px, 10 px closer;
 # the round dials just touch), so the pair fits the bottom right corner without covering the game's own meters. The speed is a plain white
 # number, tight, near the bottom of the dial (classic's number in sport's dense digits). The tachometer's ticks, numbers and red end are not
 # pictures: the mod draws them for the range the car gets (type=scale), so only the dial's rim, face and labels are made here.
@@ -253,7 +253,7 @@ description=Two thin-rimmed dials with many ticks: a smaller speedometer on the 
 size=554x340
 '@
 foreach ($s in $speedScales) {
-    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '0,5' 'speed_needle.png' '6,109' '120,125'
+    $ini += Get-SpeedElements $s "speed_face_$($s.Id).png" '0,25' 'speed_needle.png' '6,109' '120,145'
 }
 $ini += @'
 [element.speed_number]
@@ -261,14 +261,14 @@ type=digits
 source=speed
 atlas=digits_speed.png
 cell=20x39
-at=90,171
+at=90,191
 digits=3
 align=centre
 
 [element.speed_hub]
 type=image
 picture=speed_hub.png
-at=102,107
+at=102,127
 
 [element.rpm_base]
 type=image
