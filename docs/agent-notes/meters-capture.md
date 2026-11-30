@@ -73,3 +73,9 @@ the game's own flag: **show it when the charge type is not 0**. That settles the
 Live engine numbers are plain fields too: `GetEngineTorque` float `+0xF5D8` (Nm), `GetEnginePower` float `+0xF5D4` (W), `GetEngineMaxmumTorque` `+0xF608`, `GetEngineHorsepower` = `+0xF6A8` + `+0xF60C` + `+0xF6F0`
 (times a constant). The Ford GT's live torque went to 1403 against a listed maximum of 1073 and the RX-7's to 807 against 529, so live torque includes something beyond the listed curve (a power scale, or boost):
 it cannot be turned into a boost figure, and does not need to be, because the boost chain is read directly. Torque and power can be shown as they are.
+
+**G-force, checked against the third capture (2026-11-30).** The state holds the car's acceleration vector at `+0x4B0` (about 16 m/s2 in size; it is what `GetLateralG` reads, so my first note had the two vectors the wrong way
+round) and three unit vectors that turn with the car at `+0xD9A0` (right), `+0xD9B0` (up, the one that moves least) and `+0xD9C0` (forward), 16 bytes apart. G on an axis = dot(acceleration, axis) / the divisor at
+`+0x453D4` (9.81). **Forward G** (axis `+0xD9C0`) follows the change of speed with a correlation of +0.63 to +0.67 at 4 samples a second, so the vectors are right; **lateral G** (axis `+0xD9A0`) is the game's own
+formula; **vertical G** (axis `+0xD9B0`) moves with bumps. Ranges seen: lateral -5 to +7 g, forward -6.8 to +3 g (walls and collisions included; a dot display should cap near 2 g). Open: the sign convention
+(which way is positive when turning right) needs a known turn, and suspension travel per wheel is not identified (the per-wheel structures hold loads and forces, which may be shown instead).
