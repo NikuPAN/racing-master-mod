@@ -54,10 +54,10 @@ DWORD WINAPI ModThread(LPVOID) {
     Log("Racing Master Mod %s loaded into %s (process %lu)", kVersion, LogUtf8(exe, exe8, sizeof(exe8)),
         GetCurrentProcessId());
 
-    // The meters-only build exists for the meters: they are on, with the sample skin "sport", until the player's settings say otherwise.
+    // The meters-only build exists for the meters: they are on, with the sample skin "normal", until the player's settings say otherwise.
     Settings defaults;
     defaults.meters.enabled = true;
-    lstrcpyA(defaults.meters.skin, "sport");
+    lstrcpyA(defaults.meters.skin, "normal");
     const Settings settings = ReadSettings(g_self, &defaults);
     Log("settings: stage %u%s", settings.stage, g_testHost ? " (developer test host)" : "");
     if (settings.stage == 0) {

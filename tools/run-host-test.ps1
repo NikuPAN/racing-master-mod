@@ -94,7 +94,7 @@
 #                                  direction, bars, digits, place and size (100 % top left, 200 % bottom
 #                                  right); a skin with mistakes is refused and draws nothing; demo off
 #                                  draws nothing
-#  53-54. the sample skin            skins\classic loads without a note and draws, with a typed rev limit (53) and with the demo's pretend one (54);
+#  53-54. the sample skin            skins\normal loads without a note and draws, with a typed rev limit (53) and with the demo's pretend one (54);
 #                                  screenshots in out\screens
 #  55. the game's memory             a stand-in game (the shapes of Unreal's name and object tables, the car's getters) holds a car; the mod's reader finds it and
 #                                  the skin shows its numbers, checked pixel by pixel like run 49 (no demo, no typed rev limit)
@@ -801,18 +801,16 @@ try {
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
     Record 'meters: with the demo off the skin follows the game''s memory, the host has none, and the log says what was not found' ($panelRun.Log.Contains('meters: the skin follows the player''s car, read from the game''s memory (read only; nothing is written to the game)') -and $panelRun.Log.Contains('the name table was not found in the executable''s data') -and $panelRun.Log.Contains('the game''s memory could not be read yet; trying again every few seconds') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
     Record 'meters: a tachometer in rpm says it takes the car''s own rev limit, and what to write for a fallback' ($panelRun.Log.Contains('if that cannot be read it stays hidden. Under [meters] write rev_limit='))
-    # 53. The sample skins in the repository (skins\classic, skins\sport) load without a single note and draw; each screenshot (20 s
-    # into the demo drive) goes to out\screens with the panel's. The tachometer carries one dial per scale, shown by the car's rev
-    # limit, so the typed rev limit picks the scale: 9000 (0-9), 13000 (the AE86, 0-15) and 22000 (an electric car, 0-24).
+    # 53. The sample skin in the repository (skins\normal) loads without a single note and draws; each screenshot (20 s into the demo drive) goes
+    # to out\screens with the panel's. Its tachometer's ticks and numbers are made for the range the car gets (round the rev limit up to 1000, add 1000):
+    # 6500 gives a gauge to 8000, 7500 to 9000, exactly 9000 to 10000, 13000 to 14000, 17000 to 19000 (numbers every 2000) and 22000 to 23000.
     $sampleCases = @(
-        @{ Skin = 'classic'; Limit = 9000;  Label = '53';  Elements = '22 elements, 24 pictures'; Shot = 'meters-classic' },
-        @{ Skin = 'classic'; Limit = 13000; Label = '53b'; Elements = '22 elements, 24 pictures'; Shot = 'meters-classic-13000' },
-        @{ Skin = 'sport';   Limit = 9000;  Label = '53c'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport' },
-        @{ Skin = 'sport';   Limit = 11000; Label = '53d'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-11000' },
-        @{ Skin = 'sport';   Limit = 13000; Label = '53e'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-13000' },
-        @{ Skin = 'sport';   Limit = 22000; Label = '53f'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-22000' },
-        @{ Skin = 'classic'; Limit = 16000; Label = '53g'; Elements = '22 elements, 24 pictures'; Shot = 'meters-classic-16000' },
-        @{ Skin = 'sport';   Limit = 16000; Label = '53h'; Elements = '22 elements, 24 pictures'; Shot = 'meters-sport-16000' })
+        @{ Skin = 'normal'; Limit = 6500;  Label = '53';  Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-6500' },
+        @{ Skin = 'normal'; Limit = 7500;  Label = '53b'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-7500' },
+        @{ Skin = 'normal'; Limit = 9000;  Label = '53c'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-9000' },
+        @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-13000' },
+        @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-17000' },
+        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
@@ -829,11 +827,11 @@ try {
 
     # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the
     # screenshot shows what the tachometer looks like then.
-    $title = '54. meters: the sample skin classic with the demo drive''s pretend rev limit'
+    $title = '54. meters: the sample skin normal with the demo drive''s pretend rev limit'
     $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
-    Copy-Item (Join-Path $root "skins\classic") (Join-Path $skinRoot 'classic') -Recurse
-    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = 'meters-classic-pretend' } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'corner=top-left', 'margin=0')
+    Copy-Item (Join-Path $root "skins\normal") (Join-Path $skinRoot 'normal') -Recurse
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = 'meters-normal-pretend' } @('[meters]', 'mode=on', 'skin=normal', 'demo=1', 'corner=top-left', 'margin=0')
     Record 'meters: with no rev limit the demo drive pretends to be a car with 8500 rpm and says so' ($panelRun.Log.Contains('no rev limit is given, so the demo drive pretends to be a car with 8500 rpm') -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:'))
     # 55. The game's memory. The host builds a stand-in game (tools\testhost\meters\fake_game.h: the shapes of Unreal's name and
     # object tables and of the game's car getters, with other offsets) holding the car the demo drive has at 20 s. The mod's
@@ -852,13 +850,13 @@ try {
     # 56. The meter window (display=window): the skin is drawn by a thread of its own into a transparent window above the game, with its own
     # Direct3D device and Dear ImGui context. The host never shows it; the window's picture is saved (on a grey, as a bitmap) and checked.
     # Nothing of the skin may go through the game's frames (the host's "nothing is drawn" check), and the picture must hold the dials.
-    $title = '56. meters: the sample skin classic in a window of its own'
+    $title = '56. meters: the sample skin normal in a window of its own'
     $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
-    Copy-Item (Join-Path $root 'skins\classic') (Join-Path $skinRoot 'classic') -Recurse
-    $windowShot = Join-Path $work 'meters-window-classic.bmp'
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    $windowShot = Join-Path $work 'meters-window-normal.bmp'
     Remove-Item $windowShot -ErrorAction SilentlyContinue
-    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $windowShot } @('[meters]', 'mode=on', 'skin=classic', 'demo=1', 'display=window', 'rev_limit=9000')
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $windowShot } @('[meters]', 'mode=on', 'skin=normal', 'demo=1', 'display=window', 'rev_limit=9000')
     $windowLog = $panelRun.Log
     # What the thread costs, as the mod measured it in this run (printed for the person reading the output; not a pass or fail).
     foreach ($costLine in ($windowLog -split "`n" | Where-Object { $_ -match 'meters window cost|meters reading cost|looking for the car took' })) { Write-Host "    $costLine" }
@@ -866,11 +864,11 @@ try {
     $windowPixels = 0
     $windowWidth = 0
     if ($windowLog -match 'meters window: test picture (\d+)x(\d+) saved, (\d+) of its pixels are not clear') { $windowWidth = [int]$Matches[1]; $windowPixels = [long]$Matches[3] }
-    Record 'meter window: its picture has the skin''s size (510x310 at 100 percent) and holds both dials (more than 50,000 pixels that are not clear)' ($windowWidth -eq 510 -and $windowPixels -gt 50000)
+    Record 'meter window: its picture has the skin''s size (554x340 at 100 percent) and holds both dials (more than 50,000 pixels that are not clear)' ($windowWidth -eq 554 -and $windowPixels -gt 50000)
     if (Test-Path $windowShot) {
         Add-Type -AssemblyName System.Drawing
         $windowBitmap = [System.Drawing.Bitmap]::FromFile($windowShot)
-        $windowBitmap.Save((Join-Path $root 'out\screens\meters-window-classic.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $windowBitmap.Save((Join-Path $root 'out\screens\meters-window-normal.png'), [System.Drawing.Imaging.ImageFormat]::Png)
         $windowBitmap.Dispose()
     }
     Record 'meter window: nothing of the skin went through the game''s frames, and nothing was reported wrong' (-not $windowLog.Contains('meters window: a fault') -and -not $windowLog.Contains('meters window: the drawing failed') -and -not $windowLog.Contains('meters: problem:'))
@@ -881,18 +879,18 @@ try {
     $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
     $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
-    Copy-Item (Join-Path $root 'skins\classic') (Join-Path $skinRoot 'classic') -Recurse
-    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[panel]', 'mode=off', '', '[meters]', 'mode=on', 'skin=classic', 'demo=1', 'display=window', 'rev_limit=9000') 'utf8'
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[panel]', 'mode=off', '', '[meters]', 'mode=on', 'skin=normal', 'demo=1', 'display=window', 'rev_limit=9000') 'utf8'
     $noHookShot = Join-Path $work 'meters-window-nohook.bmp'
     Remove-Item $noHookShot -ErrorAction SilentlyContinue
     $run = Invoke-Run $title (Join-Path $work 'testhost.exe') @('quick', $work, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $noHookShot }) $logRoot $false
     $noHookLog = Read-Log $run.Log
     Record 'no hook: the host ends cleanly' ($run.Exit -eq 0)
     Record 'no hook: the log says nothing hooks the game''s present call, and no hook or creation watch was installed' ($noHookLog.Contains('no hook on the game''s present call is installed') -and -not $noHookLog.Contains('attached to the frame presentation functions') -and -not $noHookLog.Contains('swap chain'))
-    Record 'no hook: the meter window found the game window itself and drew the skin (more than 50,000 pixels that are not clear)' ($noHookLog -match 'meters window: test picture 510x310 saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+    Record 'no hook: the meter window found the game window itself and drew the skin (more than 50,000 pixels that are not clear)' ($noHookLog -match 'meters window: test picture 554x340 saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
 
     # 56c. The meters-only build (out\hud\version.dll): no music engine, no panel, no hook at all. Its defaults turn the meters on with the
-    # skin "sport", so the settings file holds only the demo drive. Host mode quick, a folder of its own with the hud DLL beside testhost.exe.
+    # skin "normal", so the settings file holds only the demo drive. Host mode quick, a folder of its own with the hud DLL beside testhost.exe.
     $title = '56c. the meters-only build (out\hud)'
     $hudDll = Join-Path $root 'out\hud\version.dll'
     $hudWork = Join-Path $work 'hud-build'
@@ -902,7 +900,7 @@ try {
     $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
     $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
-    Copy-Item (Join-Path $root 'skins\sport') (Join-Path $skinRoot 'sport') -Recurse
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
     Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'rev_limit=9000') 'utf8'
     $hudShot = Join-Path $work 'meters-window-hud-build.bmp'
     Remove-Item $hudShot -ErrorAction SilentlyContinue
@@ -911,7 +909,7 @@ try {
     Record 'hud build: the host ends cleanly' ($run.Exit -eq 0)
     Record 'hud build: version 0.1.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.1.0' -and $hudLog.Contains('Racing Master Mod 0.1.0 (') -and $hudLog.Contains(' loaded into '))
     Record 'hud build: no music, no panel, no hook of any kind, and the log says so' ($hudLog.Contains('no music, no panel and no hook on the game''s present call in this build') -and -not $hudLog.Contains('panel:') -and -not $hudLog.Contains('music:') -and -not $hudLog.Contains('hook:') -and -not $hudLog.Contains('swap chain'))
-    Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin sport and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Sport" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+    Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin normal and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Normal" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
 
 
     Write-Host ''
