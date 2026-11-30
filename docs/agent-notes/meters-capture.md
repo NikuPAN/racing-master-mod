@@ -64,3 +64,12 @@ target), `+0xF598` (fills in about a second), `+0xF5AC` (the slowest, the closes
 divided by the maximum. Every turbo car seen (max 0.9, 2.0, 2.3; the RX-7 among them) has all three, with no second turbo anywhere in the recorded windows. Cars that spool more slowly exist in the game
 but not on the owner's throwaway account, so they are untested: the chain should simply fill more slowly there. The one exception seen (class A, limit 7000, max boost 1.6, live boost 0 all drive)
 is still unexplained. Hidden for a car with no turbo.
+
+**The engine-charge block and live torque (2026-11-30, third capture; offline decode of the game's own getters, then checked against 11 drives).** The state holds the whole engine-charge
+model as plain fields: `GetEngineChargeType` int `+0xF2E0`, `AlsTimer` `+0xF2E4`, `BlowOffThreshold` `+0xF2E8`, `Gamma` `+0xF2EC`, `LagDown` `+0xF2F0`, `LagUp` `+0xF2F4`, `MaxBoost` `+0xF2F8`, its rpm `+0xF2FC`,
+`RpmCoe` `+0xF300`. **Type 1 on every car whose boost moved** (max 0.9, 2.0, 2.3, 2.0; the RX-7 among them) and **type 0 on the electric cars, the Veneno and the Ford GT** (class A, limit 7000, max boost
+1.6 at 3250 rpm left over in its parameters, live boost 0 the whole drive, twice, in two sessions). So the game does not boost the Ford GT whatever the real car does, and the rule for a boost gauge is
+the game's own flag: **show it when the charge type is not 0**. That settles the one unexplained car.
+Live engine numbers are plain fields too: `GetEngineTorque` float `+0xF5D8` (Nm), `GetEnginePower` float `+0xF5D4` (W), `GetEngineMaxmumTorque` `+0xF608`, `GetEngineHorsepower` = `+0xF6A8` + `+0xF60C` + `+0xF6F0`
+(times a constant). The Ford GT's live torque went to 1403 against a listed maximum of 1073 and the RX-7's to 807 against 529, so live torque includes something beyond the listed curve (a power scale, or boost):
+it cannot be turned into a boost figure, and does not need to be, because the boost chain is read directly. Torque and power can be shown as they are.
