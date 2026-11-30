@@ -687,6 +687,7 @@ int CarFinder::FindByRacers() {
             loggedAmbiguous_ = true;
             Log("meters: %d cars are on the track and none can be told as yours yet; the skin stays hidden until one can", n);
         }
+        LogRacers(true);
         return 2;
     }
     loggedAmbiguous_ = false;
@@ -709,13 +710,26 @@ int CarFinder::FindByRacers() {
 
 // Every car's state and what the game's race-progress object holds, and how that relates to the cars: the evidence the choice rests on.
 // Written at the first reading and 15 s into a race (a few lines each).
-void CarFinder::LogRacers() {
+void CarFinder::LogRacers(bool ambiguous) {
     static int reports = 0;
-    if (reports >= 12) return;
+    static int ambiguousReports = 0;
+    static uint64_t lastAmbiguousMs = 0;
+    if (ambiguous) {
+        const uint64_t now = NowMs();
+        if (ambiguousReports >= 12 || now - lastAmbiguousMs < 6000) return;
+        lastAmbiguousMs = now;
+    } else if (reports >= 12) {
+        return;
+    }
     uintptr_t racers[24];
     const int n = CollectRacers(racers, 24);
     if (n <= 0) return;
-    ++reports;
+    if (ambiguous) {
+        ++ambiguousReports;
+        Log("meters: still looking for the player's car (look %d of 12): the cars and what the game's race-progress object holds now:", ambiguousReports);
+    } else {
+        ++reports;
+    }
     for (int i = 0; i < n; ++i) {
         uint64_t pointer = 0;
         ReadMemory(racers[i] + actorStateDisp_, &pointer, 8);

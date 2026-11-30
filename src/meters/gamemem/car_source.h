@@ -109,7 +109,9 @@ public:
     // The car's state block (the place its getters read), for the flight recorder. False when it cannot be found.
     bool StateAddress(uintptr_t* core) const { return car_ != 0 && StateOf(car_, core); }
     // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
-    void LogRacers();
+    // `ambiguous`: called while cars exist but none can be told as the player's: a few lines every 6 seconds (up to 12 in all) say what the record holds, so a
+    // retried race that stays hidden can be understood from the log.
+    void LogRacers(bool ambiguous = false);
     bool HasRevLimitGetter() const { return limit_.ok; }
 
 private:
