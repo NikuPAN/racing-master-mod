@@ -1,6 +1,7 @@
 #include "skin_draw.h"
 
 #include "demo_source.h"
+#include "rpm_scale.h"
 #include "../core/log.h"
 
 #include <windows.h>
@@ -43,6 +44,29 @@ bool g_uploadFailedLogged = false;
 bool g_firstDrawLogged = false;
 ULONGLONG g_demoStart = 0;
 
+// The tachometer scales the mod made for the ranges cars have asked for (type=scale): three pictures each (the ordinary scale and the red ticks and
+// numbers), kept so that a range is made once. A few are kept; the least recently used one is dropped for a new range. Frame thread only.
+constexpr int kMaxScaleCache = 8;
+struct MadeScale {
+    bool used = false;
+    bool failed = false;                         // the range could not be made: not tried again every frame
+    int element = -1;
+    int maxRpm = 0;
+    unsigned long long lastUse = 0;
+    ID3D11ShaderResourceView* white = nullptr;
+    ID3D11ShaderResourceView* redTicks = nullptr;
+    ID3D11ShaderResourceView* redNumbers = nullptr;
+};
+MadeScale g_scales[kMaxScaleCache];
+unsigned long long g_scaleClock = 0;
+
+void ReleaseScale(MadeScale* s) {
+    if (s->white) s->white->Release();
+    if (s->redTicks) s->redTicks->Release();
+    if (s->redNumbers) s->redNumbers->Release();
+    *s = MadeScale();
+}
+
 void ReleaseViews() {
     for (int i = 0; i < kMaxPictures; ++i) {
         if (g_views[i]) {
@@ -50,6 +74,7 @@ void ReleaseViews() {
             g_views[i] = nullptr;
         }
     }
+    for (MadeScale& s : g_scales) ReleaseScale(&s);
     g_viewsReady = false;
 }
 
@@ -211,12 +236,12 @@ void DrawImage(ImDrawList* list, const Placement& p, const SkinElement& e) {
     list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y), At(p, e.x + picture.width, e.y + picture.height));
 }
 
-void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
+void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
     if (e.pictureIndex >= 0) {
         DrawImage(list, p, e);
     }
     const Picture& needle = g_skin->pictures[static_cast<size_t>(e.needleIndex)];
-    const float t = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+    const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
     const float angle = (e.minAngle + (e.maxAngle - e.minAngle) * t) * kPi / 180.0f;   // clockwise from up
     const float c = std::cos(angle), s = std::sin(angle);
     const ImVec2 centre = At(p, e.centreX, e.centreY);
@@ -294,34 +319,77 @@ void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float v
     }
 }
 
+// The sector, in radians as ImGui's arcs count them (up is -90 degrees), in which a picture of marks in a colour shows for a zone from `from` to
+// `to` on a scale of `minValue` to `maxValue`. With `snap` (the step between the picture's marks) the sector starts half a step before the first mark at
+// or above the zone's start, so no number is cut in two, and runs half a step past the end (the last number sits on the scale's end angle).
+void SectorOf(float minValue, float maxValue, float minAngle, float maxAngle, float from, float to, float snap, float* a0, float* a1) {
+    auto angleRaw = [&](float value) {
+        const float t = (value - minValue) / (maxValue - minValue);
+        return (minAngle + (maxAngle - minAngle) * t - 90.0f) * kPi / 180.0f;
+    };
+    float pictureFrom = from;
+    if (snap > 0.0f) {
+        pictureFrom = std::max(std::ceil(from / snap - 0.001f) * snap - snap * 0.5f, minValue);
+    }
+    *a0 = angleRaw(std::min(std::max(pictureFrom, minValue), maxValue));
+    *a1 = angleRaw(snap > 0.0f ? to + snap * 0.5f : to);
+}
+
+// A picture shown only inside a sector of a dial: a fan of triangles from the dial's centre, textured with the picture placed at (originX, originY)
+// on the skin. The fan is longer than the picture; outside it the texture is clear.
+void DrawSector(ImDrawList* list, const Placement& p, ImTextureID texture, float pictureWidth, float pictureHeight, float originX, float originY,
+                float centreX, float centreY, float a0, float a1) {
+    const ImVec2 origin = At(p, originX, originY);
+    const float width = pictureWidth * p.scale, height = pictureHeight * p.scale;
+    const ImVec2 centre = At(p, centreX, centreY);
+    const float reach = std::sqrt(width * width + height * height);
+    const float lo = std::min(a0, a1), hi = std::max(a0, a1);
+    int segments = static_cast<int>(std::ceil((hi - lo) / (kPi / 36.0f)));
+    if (segments < 1) segments = 1;
+    const ImU32 white = IM_COL32(255, 255, 255, 255);
+    auto uv = [&](const ImVec2& pos) { return ImVec2((pos.x - origin.x) / width, (pos.y - origin.y) / height); };
+    list->PushTexture(texture);
+    list->PrimReserve(segments * 3, segments * 3);
+    for (int i = 0; i < segments; ++i) {
+        const float b0 = lo + (hi - lo) * static_cast<float>(i) / static_cast<float>(segments);
+        const float b1 = lo + (hi - lo) * static_cast<float>(i + 1) / static_cast<float>(segments);
+        const ImVec2 q0(centre.x + std::cos(b0) * reach, centre.y + std::sin(b0) * reach);
+        const ImVec2 q1(centre.x + std::cos(b1) * reach, centre.y + std::sin(b1) * reach);
+        const ImDrawIdx base = static_cast<ImDrawIdx>(list->_VtxCurrentIdx);
+        list->PrimWriteIdx(base);
+        list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1));
+        list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
+        list->PrimWriteVtx(centre, uv(centre), white);
+        list->PrimWriteVtx(q0, uv(q0), white);
+        list->PrimWriteVtx(q1, uv(q1), white);
+    }
+    list->PopTexture();
+}
+
 // The coloured end of a tachometer: an arc from `zoneWidth` rpm below the rev limit to the limit, on the scale of
 // the dial it sits over (same value range and angles). Stroked along the middle of its thickness.
-void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit) {
+void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit, float maxValue) {
     // zone_step: from the multiple of that step just below the car's rev limit to the end of the scale (never narrower than one
     // step). zone_from: a fixed band up to the end of the scale. Otherwise the last zoneWidth rpm below the rev limit.
     float from, to;
     if (e.zoneStep > 0.0f) {
         from = std::floor(limit / e.zoneStep) * e.zoneStep;
-        from = std::max(std::min(from, e.maxValue - e.zoneStep), e.minValue);
-        to = e.maxValue;
+        from = std::max(std::min(from, maxValue - e.zoneStep), e.minValue);
+        to = maxValue;
     } else if (e.zoneFrom >= 0.0f) {
         from = std::max(e.zoneFrom, e.minValue);
-        to = e.maxValue;
+        to = maxValue;
     } else {
         from = std::max(limit - e.zoneWidth, e.minValue);
-        to = std::min(limit, e.maxValue);
+        to = std::min(limit, maxValue);
     }
     if (!(to > from)) {
         return;
     }
     // Degrees clockwise from up, as the dial's; ImGui's arcs start from the right and grow clockwise on a screen
-    // whose y points down, so up is -90 degrees. angleRaw goes on past the scale's ends (for a picture's sector).
-    auto angleRaw = [&](float value) {
-        const float t = (value - e.minValue) / (e.maxValue - e.minValue);
-        return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
-    };
+    // whose y points down, so up is -90 degrees.
     auto angleOf = [&](float value) {
-        const float t = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+        const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
         return (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
     };
     const float a0 = angleOf(from), a1 = angleOf(to);
@@ -331,45 +399,94 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
         list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
     }
     if (e.pictureIndex >= 0) {
-        // The picture's sector starts half a step before the first mark at or above the zone's start, so no number is cut in two.
-        float pictureFrom = from;
-        if (e.zoneSnap > 0.0f) {
-            pictureFrom = std::max(std::ceil(from / e.zoneSnap - 0.001f) * e.zoneSnap - e.zoneSnap * 0.5f, e.minValue);
-        }
-        const float p0 = angleOf(pictureFrom);
-        // And half a step past the zone's end (past the scale's own end for a zone that runs to it): the last number sits on the
-        // scale's end angle, and would be cut in two there.
-        const float pictureTo = e.zoneSnap > 0.0f ? to + e.zoneSnap * 0.5f : to;
-        const float p1 = angleRaw(pictureTo);
-        // The picture (numbers and ticks in the zone's colour) shows only inside the zone's sector: a fan of triangles from the dial's
-        // centre, textured with the picture placed where the face is. The fan is longer than the picture; outside it the texture is clear.
+        float s0, s1;
+        SectorOf(e.minValue, maxValue, e.minAngle, e.maxAngle, from, to, e.zoneSnap, &s0, &s1);
         const Picture& art = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
-        const ImVec2 origin = At(p, e.x, e.y);
-        const float width = art.width * p.scale, height = art.height * p.scale;
-        const ImVec2 centre = At(p, e.centreX, e.centreY);
-        const float reach = std::sqrt(width * width + height * height);
-        const float lo = std::min(p0, p1), hi = std::max(p0, p1);
-        int segments = static_cast<int>(std::ceil((hi - lo) / (kPi / 36.0f)));
-        if (segments < 1) segments = 1;
-        const ImU32 white = IM_COL32(255, 255, 255, 255);
-        auto uv = [&](const ImVec2& pos) { return ImVec2((pos.x - origin.x) / width, (pos.y - origin.y) / height); };
-        list->PushTexture(TextureOf(e.pictureIndex));
-        list->PrimReserve(segments * 3, segments * 3);
-        for (int i = 0; i < segments; ++i) {
-            const float b0 = lo + (hi - lo) * static_cast<float>(i) / static_cast<float>(segments);
-            const float b1 = lo + (hi - lo) * static_cast<float>(i + 1) / static_cast<float>(segments);
-            const ImVec2 q0(centre.x + std::cos(b0) * reach, centre.y + std::sin(b0) * reach);
-            const ImVec2 q1(centre.x + std::cos(b1) * reach, centre.y + std::sin(b1) * reach);
-            const ImDrawIdx base = static_cast<ImDrawIdx>(list->_VtxCurrentIdx);
-            list->PrimWriteIdx(base);
-            list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1));
-            list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
-            list->PrimWriteVtx(centre, uv(centre), white);
-            list->PrimWriteVtx(q0, uv(q0), white);
-            list->PrimWriteVtx(q1, uv(q1), white);
-        }
-        list->PopTexture();
+        DrawSector(list, p, TextureOf(e.pictureIndex), static_cast<float>(art.width), static_cast<float>(art.height), e.x, e.y, e.centreX,
+                   e.centreY, s0, s1);
     }
+}
+
+// The scale (type=scale) for a gauge of `maxRpm`: made on first use, then kept (see g_scales). Null when it cannot be made.
+MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm) {
+    ++g_scaleClock;
+    MadeScale* free = nullptr;
+    MadeScale* oldest = &g_scales[0];
+    for (MadeScale& s : g_scales) {
+        if (s.used && s.element == index && s.maxRpm == maxRpm) {
+            s.lastUse = g_scaleClock;
+            return s.failed ? nullptr : &s;
+        }
+        if (!s.used && !free) free = &s;
+        if (s.lastUse < oldest->lastUse) oldest = &s;
+    }
+    MadeScale* slot = free ? free : oldest;
+    ReleaseScale(slot);
+    slot->used = true;
+    slot->element = index;
+    slot->maxRpm = maxRpm;
+    slot->lastUse = g_scaleClock;
+    slot->failed = true;   // until the three pictures are made
+    if (!g_device || e.pictureIndex < 0) return nullptr;
+
+    const Picture& digits = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+    GlyphAtlas atlas;
+    atlas.rgba = digits.rgba.data();
+    atlas.width = digits.width;
+    atlas.height = digits.height;
+    atlas.cellWidth = e.cellWidth;
+    atlas.cellHeight = e.cellHeight;
+    ScaleStyle style;
+    style.size = e.size;
+    style.centreX = e.centreX - e.x;
+    style.centreY = e.centreY - e.y;
+    style.radius = e.radius;
+    style.minAngle = e.minAngle;
+    style.maxAngle = e.maxAngle;
+    style.tickR = e.tickR; style.tickG = e.tickG; style.tickB = e.tickB;
+    style.numberR = e.numberR; style.numberG = e.numberG; style.numberB = e.numberB;
+    style.redR = e.colourR; style.redG = e.colourG; style.redB = e.colourB;
+    Picture layer;
+    layer.width = layer.height = e.size;
+    ID3D11ShaderResourceView** targets[3] = {&slot->white, &slot->redTicks, &slot->redNumbers};
+    const ScaleLayer layers[3] = {ScaleLayer::Normal, ScaleLayer::RedTicks, ScaleLayer::RedNumbers};
+    LARGE_INTEGER frequency, begin, finish;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&begin);
+    for (int i = 0; i < 3; ++i) {
+        if (!RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba) || !(*targets[i] = MakeView(g_device, layer))) {
+            for (int k = 0; k < 3; ++k) {
+                if (*targets[k]) { (*targets[k])->Release(); *targets[k] = nullptr; }
+            }
+            Log("meters: the tachometer scale for a gauge of %d rpm could not be made, so the numbers and ticks of that range are not drawn", maxRpm);
+            return nullptr;
+        }
+    }
+    QueryPerformanceCounter(&finish);
+    slot->failed = false;
+    Log("meters: the tachometer scale for a gauge of %d rpm was made in %.1f ms (once for this range)", maxRpm,
+        static_cast<double>(finish.QuadPart - begin.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart));
+    return slot;
+}
+
+// The scale's ticks and numbers for the car's gauge, and its red end inside the red zone's sector.
+void DrawScale(ImDrawList* list, const Placement& p, const SkinElement& e, int index, float limit) {
+    const float maxRpm = AutoRpmMax(limit, e.autoRound, e.autoExtra);
+    if (!(maxRpm >= 1000.0f)) return;
+    const MadeScale* made = ScaleFor(index, e, static_cast<int>(maxRpm));
+    if (!made) return;
+    const float side = static_cast<float>(e.size);
+    list->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->white)), At(p, e.x, e.y), At(p, e.x + side, e.y + side));
+    // The red end: from the multiple of the zone step just below the rev limit to the end of the gauge (never narrower than one step).
+    const float step = e.zoneStep > 0.0f ? e.zoneStep : 500.0f;
+    float from = std::floor(limit / step) * step;
+    from = std::max(std::min(from, maxRpm - step), 0.0f);
+    const ScaleSteps steps = StepsForRange(maxRpm);
+    float a0, a1;
+    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.minor), &a0, &a1);
+    DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redTicks)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
+    SectorOf(0.0f, maxRpm, e.minAngle, e.maxAngle, from, maxRpm, static_cast<float>(steps.label), &a0, &a1);
+    DrawSector(list, p, static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->redNumbers)), side, side, e.x, e.y, e.centreX, e.centreY, a0, a1);
 }
 
 Placement Place(float displayWidth, float displayHeight) {
@@ -475,13 +592,14 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 DrawImage(list, placement, e);
                 break;
             case ElementType::Dial:
+                if (e.autoRange && !(revLimit > 0.0f)) break;   // the gauge's range comes from the car's rev limit, not known yet
                 if (ValueOf(reading, e, &value)) {
                     if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
                         g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
                         g_smoothedValid[index] = true;
                         value = g_smoothed[index];
                     }
-                    DrawDial(list, placement, e, value);
+                    DrawDial(list, placement, e, value, e.autoRange ? AutoRpmMax(revLimit, e.autoRound, e.autoExtra) : e.maxValue);
                 }
                 break;
             case ElementType::Digits:
@@ -491,10 +609,13 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
                 break;
             case ElementType::Zone:
-                if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || EffectiveRevLimit(reading) > 0.0f) &&
-                    !(e.zoneStep > 0.0f && EffectiveRevLimit(reading) <= 0.0f)) {
-                    DrawZone(list, placement, e, EffectiveRevLimit(reading));
+                if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || revLimit > 0.0f) && !(e.zoneStep > 0.0f && revLimit <= 0.0f) &&
+                    !(e.autoRange && !(revLimit > 0.0f))) {
+                    DrawZone(list, placement, e, revLimit, e.autoRange ? AutoRpmMax(revLimit, e.autoRound, e.autoExtra) : e.maxValue);
                 }
+                break;
+            case ElementType::Scale:
+                if ((reading.valid & kHasRpm) && revLimit > 0.0f) DrawScale(list, placement, e, static_cast<int>(index), revLimit);
                 break;
         }
     }
