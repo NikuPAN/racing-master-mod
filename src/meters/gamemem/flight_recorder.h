@@ -10,7 +10,7 @@
 // of the car object (four 64-byte entries, with the tyre temperature among them) and the car object's own head and physics part.
 //
 // The file is self-describing (a header lists every block's id, place and size) and is read by tools/analyze-capture.py. It holds no player name,
-// no account and no file path; the car's numbers and raw memory only. At most 48 MB per run.
+// no account and no file path; the car's numbers and raw memory only. At most 96 MB per run.
 
 #include <cstdint>
 

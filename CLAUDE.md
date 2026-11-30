@@ -355,7 +355,7 @@ corner=bottom-right  ; the same six places as [panel] corner (default bottom-rig
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
 capture=0            ; 1 = the flight recorder (src/meters/gamemem/flight_recorder.h, docs/agent-notes/meters-capture.md): raw windows of the player's car memory,
-                     ; four times a second while driving, into %LOCALAPPDATA%\RacingMasterMod\capture\*.bin (read only, at most 48 MB). A diagnostic for the owner's runs only.
+                     ; four times a second while driving, into %LOCALAPPDATA%\RacingMasterMod\capture\*.bin (read only, at most 96 MB). A diagnostic for the owner's runs only.
 rev_limit=0          ; 1000 to 40000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
                      ; tachometer with unit=rpm then stays hidden and the log says what to write)
 ```

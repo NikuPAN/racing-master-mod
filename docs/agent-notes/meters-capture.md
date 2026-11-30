@@ -24,7 +24,7 @@ may move them (the recorder's block list is the one place to change).
 | Also named | `LateralSkidAmount`, `LongitudinalSkidAmount` (drift/skid), `m_tyreBurst`, `m_tyreDamage`, `SuspensionDamage`, `engineTemperatureIncreaseRate`, `EDET_RPMPERCENT` | not looked at | open |
 
 **The flight recorder** (`src/meters/gamemem/flight_recorder.*`, `[meters] capture=1`, off by default): four times a second while a car is driven it writes fixed windows of the
-player's car memory (read only, guarded; no write, no game code runs) into `%LOCALAPPDATA%\RacingMasterMod\capture\capture-<date>-<time>.bin`, at most 48 MB a run. The file lists
+player's car memory (read only, guarded; no write, no game code runs) into `%LOCALAPPDATA%\RacingMasterMod\capture\capture-<date>-<time>.bin`, at most 96 MB a run. The file lists
 its own blocks in its header: state `+0xF200` (0x600 bytes), `+0xD900` (0x140), `+0x480` (0x60), `+0x453C0` (0x20), `+0xE800` (0x200); car object `+0x0` (0x100) and `+0xF00`
 (0x200); and the tyre array (16-byte array header, then up to 8 x 64 bytes). Each record also has the time, speed, rpm, gear and rev limit as the skin reads them, so a number
 can be told apart by how it moves against those. Test: host run 55b (the stand-in car is too small for the real windows, so only the format and the file are checked).

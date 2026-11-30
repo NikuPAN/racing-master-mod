@@ -20,7 +20,7 @@ namespace {
 // One window of memory: `base` is the displacement from the state block (kind 'S') or the car object (kind 'C'), `size` bytes.
 struct Block {
     uint16_t id;
-    char kind;           // 'S' state block, 'C' car object, 'T' the car object's tyre array
+    char kind;           // 'S' state block, 'C' car object, 'T' the car object's tyre array, 'A' the car object's outer object (its actor), 'U' a tyre array on the actor
     uint32_t base;
     uint32_t size;
     const char* what;
@@ -36,9 +36,20 @@ const Block kBlocks[] = {
     {5, 'S', 0xE800, 0x200, "downforce region: GetDownforcePressurePointOnRoad +0xE904"},
     {6, 'C', 0x0, 0x100, "head of the car object (+0x38 is the state pointer)"},
     {7, 'C', 0xF00, 0x200, "physics part of the car object: GetPhysicsAcceleration reads +0xFE4..+0xFEC"},
-    {20, 'T', 0xD0, 16 + 8 * 64, "tyre array of the car object: FCarTyreStateInfo, 64 bytes each"},
+    {20, 'T', 0xD0, 16 + 8 * 64, "tyre array of the car object: FCarTyreStateInfo, 64 bytes each (the first capture found no array here: +0xD0 of the car object holds pointers)"},
+    {8, 'S', 0xF000, 0x200, "state, the region before the engine region"},
+    {9, 'S', 0xF800, 0x800, "state, after the gear: more of the engine and drivetrain"},
+    {10, 'S', 0x10800, 0x100, "state around the speed at +0x10888"},
+    {11, 'A', 0x0, 0x400, "head of the car object's outer object (its actor): the GetTyreStateInfos array is expected at +0xD0 of whichever object its code was called on"},
+    {21, 'U', 0xD0, 16 + 8 * 64, "tyre array read at +0xD0 of the actor (header, then up to 8 entries of 64 bytes)"},
 };
-constexpr uint64_t kMaxFileBytes = 48ull * 1024 * 1024;
+// Every 16th record (every 4 seconds) also holds the whole state block, page by page (an unreadable page is zeros), for finding slow numbers such as
+// tyre temperatures by how they move over a drive. Block id 40, kind F, 0x46000 bytes from the state's start; ok is 1 when any page was readable.
+constexpr uint16_t kFullStateId = 40;
+constexpr uint32_t kFullStateSize = 0x46000;
+constexpr unsigned kFullStateEvery = 16;
+unsigned g_recordCount = 0;
+constexpr uint64_t kMaxFileBytes = 96ull * 1024 * 1024;
 
 HANDLE g_file = INVALID_HANDLE_VALUE;
 uint64_t g_written = 0;
@@ -86,6 +97,7 @@ bool RecorderOpen() {
                  static_cast<unsigned>(b.size), b.what);
         text += line;
     }
+    text += "block 40 kind F base 0x0 size 0x46000: the whole state block, page by page, in every 16th record (unreadable pages are zeros)\n";
     const uint32_t length = static_cast<uint32_t>(text.size());
     WriteAll("RMMCAP01", 8);
     WriteAll(&length, 4);
@@ -93,7 +105,7 @@ bool RecorderOpen() {
     char path8[MAX_PATH * 3] = "";
     LogUtf8(path, path8, sizeof(path8));
     Log("meters: capture is on: four times a second while a car is driven the raw car memory the game's boost, tyre, suspension and G-force getters read "
-        "is written to %s (read only; at most 48 MB)", path8);
+        "is written to %s (read only; at most 96 MB)", path8);
     return true;
 }
 
@@ -101,7 +113,7 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
     if (g_file == INVALID_HANDLE_VALUE || g_full || !car || !core) return;
     if (g_written >= kMaxFileBytes) {
         g_full = true;
-        Log("meters: the capture file reached 48 MB, so nothing more is recorded this run");
+        Log("meters: the capture file reached 96 MB, so nothing more is recorded this run");
         return;
     }
     std::vector<uint8_t> body;
@@ -113,7 +125,10 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
     const uint64_t ms = nowMs;
     const float speed = s.hasSpeed ? s.speedKph : -1.0f, rpm = s.hasRpm ? s.rpm : -1.0f, limit = s.hasRevLimit ? s.revLimitRpm : -1.0f;
     const int32_t gear = s.hasGear ? s.rawGear : -99;
-    const uint32_t count = static_cast<uint32_t>(sizeof(kBlocks) / sizeof(kBlocks[0]));
+    const bool fullState = (g_recordCount++ % kFullStateEvery) == 0;
+    const uint32_t count = static_cast<uint32_t>(sizeof(kBlocks) / sizeof(kBlocks[0])) + (fullState ? 1u : 0u);
+    uint64_t actor = 0;
+    ReadMemory(car + 0x28, &actor, 8);   // the car object's OuterPrivate in this game's layout
     put(&ms, 8);
     put(&speed, 4);
     put(&rpm, 4);
@@ -127,11 +142,14 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
             ok = ReadMemory(core + b.base, data.data(), b.size);
         } else if (b.kind == 'C') {
             ok = ReadMemory(car + b.base, data.data(), b.size);
+        } else if (b.kind == 'A') {
+            ok = LooksLikePointer(actor) && ReadMemory(static_cast<uintptr_t>(actor) + b.base, data.data(), b.size);
         } else {
-            // The tyre array: the header, then as many entries as it says (at most 8).
+            // The tyre array (on the car object for 'T', on its actor for 'U'): the header, then as many entries as it says (at most 8).
             uint64_t pointer = 0;
             int32_t num = 0;
-            if (ReadMemory(car + b.base, data.data(), 16)) {
+            const uintptr_t holder = b.kind == 'U' ? static_cast<uintptr_t>(actor) : car;
+            if (holder != 0 && ReadMemory(holder + b.base, data.data(), 16)) {
                 std::memcpy(&pointer, data.data(), 8);
                 std::memcpy(&num, data.data() + 8, 4);
                 if (num > 0 && num <= 8 && LooksLikePointer(pointer)) ok = ReadMemory(pointer, data.data() + 16, static_cast<size_t>(num) * 64);
@@ -139,6 +157,19 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
         }
         const uint16_t id = b.id, flag = ok ? 1 : 0;
         const uint32_t size = b.size;
+        put(&id, 2);
+        put(&flag, 2);
+        put(&size, 4);
+        put(data.data(), data.size());
+    }
+    if (fullState) {
+        std::vector<uint8_t> data(kFullStateSize, 0);
+        bool any = false;
+        for (uint32_t page = 0; page < kFullStateSize; page += 0x1000) {
+            if (ReadMemory(core + page, data.data() + page, 0x1000)) any = true;
+        }
+        const uint16_t id = kFullStateId, flag = any ? 1 : 0;
+        const uint32_t size = kFullStateSize;
         put(&id, 2);
         put(&flag, 2);
         put(&size, 4);

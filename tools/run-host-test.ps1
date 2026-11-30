@@ -802,7 +802,7 @@ try {
     Record 'meters: with the demo off the skin follows the game''s memory, the host has none, and the log says what was not found' ($panelRun.Log.Contains('meters: the skin follows the player''s car, read from the game''s memory (read only; nothing is written to the game)') -and $panelRun.Log.Contains('the name table was not found in the executable''s data') -and $panelRun.Log.Contains('the game''s memory could not be read yet; trying again every few seconds') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
     Record 'meters: a tachometer in rpm says it takes the car''s own rev limit, and what to write for a fallback' ($panelRun.Log.Contains('if that cannot be read it stays hidden. Under [meters] write rev_limit='))
     # 53. The sample skin in the repository (skins\normal) loads without a single note and draws; each screenshot (20 s into the demo drive) goes
-    # to out\screens with the panel's. Its tachometer's ticks and numbers are made for the range the car gets (round the rev limit up to 1000, add 1000):
+    # to out\screens with the panel's. Its tachometer's ticks and numbers are made for the range the car gets (round the rev limit to the nearest 1000, add 1000; above 16000 the first stretch is squeezed):
     # 6500 gives a gauge to 8000, 7500 to 9000, exactly 9000 to 10000, 13000 to 14000, 17000 to 19000 (numbers every 2000) and 22000 to 23000.
     $sampleCases = @(
         @{ Skin = 'normal'; Limit = 6500;  Label = '53';  Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-6500' },
@@ -854,7 +854,7 @@ try {
     $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100', 'capture=1')
     $captureRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\capture'
     $captureFile = Get-ChildItem $captureRoot -Filter 'capture-*.bin' -ErrorAction SilentlyContinue | Select-Object -First 1
-    Record 'capture: the log says the flight recorder is on and where its file is, read only' ($panelRun.Log.Contains('meters: capture is on: four times a second while a car is driven') -and $panelRun.Log.Contains('(read only; at most 48 MB)'))
+    Record 'capture: the log says the flight recorder is on and where its file is, read only' ($panelRun.Log.Contains('meters: capture is on: four times a second while a car is driven') -and $panelRun.Log.Contains('(read only; at most 96 MB)'))
     $captureBytes = if ($captureFile) { [IO.File]::ReadAllBytes($captureFile.FullName) } else { @() }
     $captureText = if ($captureBytes.Length -gt 12) { [Text.Encoding]::ASCII.GetString($captureBytes, 0, [Math]::Min($captureBytes.Length, 1200)) } else { '' }
     Record 'capture: the file starts with RMMCAP01 and lists its blocks (state, car object and tyre array)' ($captureText.StartsWith('RMMCAP01') -and $captureText.Contains('block 1 kind S base 0xF200') -and $captureText.Contains('block 20 kind T base 0xD0'))
