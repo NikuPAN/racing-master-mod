@@ -54,6 +54,8 @@ struct State {
     bool shown = false;
     bool dead = false;
     bool announced = false;
+    unsigned long long topCheckAt = 0;   // when the skin's place in the window order was last looked at
+    int topLines = 0;
     LARGE_INTEGER lastFrame = {};
     LARGE_INTEGER frequency = {};
     unsigned frames = 0;
@@ -333,6 +335,28 @@ int RunFrame(State* s) {
         if (!s->announced) {
             s->announced = true;
             Log("meters window: the skin is on screen in a window of its own (%dx%d, at %d,%d)", width, height, x, y);
+        }
+    }
+    // The game can put its own window above the skin's after a scene change (a retried race: the owner, 2026-12-01, saw no skin for the whole second trial
+    // while the mod was drawing it at 114 frames a second). Once a second: if the game's window is above ours in the window order, put ours back on top.
+    const unsigned long long nowMs = GetTickCount64();
+    if (nowMs >= s->topCheckAt) {
+        s->topCheckAt = nowMs + 1000;
+        bool gameAbove = false;
+        int steps = 0;
+        for (HWND above = GetWindow(s->window, GW_HWNDPREV); above && steps < 4000; above = GetWindow(above, GW_HWNDPREV), ++steps) {
+            if (above == game) {
+                gameAbove = true;
+                break;
+            }
+        }
+        if (gameAbove) {
+            SetWindowPos(s->window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (s->topLines < 6) {
+                ++s->topLines;
+                Log("meters window: the game's window had come above the skin's (the game is %s); the skin was put back on top",
+                    (GetWindowLongW(game, GWL_EXSTYLE) & WS_EX_TOPMOST) ? "itself always on top" : "not always on top");
+            }
         }
     }
     return 1;
