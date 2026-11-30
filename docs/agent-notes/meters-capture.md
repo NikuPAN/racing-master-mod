@@ -40,3 +40,10 @@ throttle and rpm; a lateral G swings with the steering). The analysis script is 
 upper half and the speed as three digits in its lower half (no speed needle). Boost: a small separate gauge, drawn only for a car that has a turbo. Tyre temperatures: four small
 coloured squares in the car's tyre layout (blue cold, green right, red hot), no numbers. G-force: a dot in a circle (sideways in corners, forward and back under braking and acceleration).
 Each waits for the capture to confirm the numbers; the owner tests the `normal` skin first.
+
+**First capture (2026-11-30, hud 0.2.0, four drives: class A limit 7000, B 7300, C 9000 twice; 1759 records, 7.3 minutes):**
+- **Lateral G**: the game's formula applied to the blocks gives -4.1 to +4.5 g with a divisor of 9.81 and a mean near 0: plausible, not yet checked against a known corner.
+- **Boost**: `GetEngineChargeMaxBoost` read 1.6, 0.9, 2.0, 2.0 for the four cars (rpm of the peak 3250, 2300, 1000, 1000). In three of the four drives a group of floats in the state (`+0xF580`, `+0xF588`, `+0xF590`, `+0xF598`, `+0xF5AC`) goes from 0 to exactly that car's max boost and rises with rpm; `+0xF588` is the likeliest live boost (it is 2.00 almost whenever the car is on the throttle above the boost rpm). In the class A car's drive all of them stay 0 although its max boost reads 1.6: either that car has no turbo (the max-boost number is then not a "has a turbo" flag) or its boost lives elsewhere. Open.
+- **Tyre array**: not at car `+0xD0`: that place holds pointers, so the code's `this` for `GetTyreStateInfos` is another object. The recorder now also reads the car object's outer object (its actor) and a tyre array at its `+0xD0`, more of the state, and the whole state block every 4 s, to find tyre temperatures as slow floats.
+- **Suspension, downforce, acceleration windows**: no obvious per-wheel suspension numbers yet; the car object's `+0xFE4` region moves but is unlabelled.
+- Reading cost in the real game: 0.001 ms a sample; the meter window 0.53 ms of work a frame, about 114 frames a second.
