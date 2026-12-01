@@ -435,6 +435,8 @@ void TestSkinParse() {
               "skin parse: a yellow band (warm=80) between green and red is read; without it there is none", "%s", Dump(warm).c_str());
         const Parsed warmWrong = Parse(tyres + "cold=50\nwarm=40\nhot=99\n");
         Check(!warmWrong.ok && Says(warmWrong, "cold < warm < hot"), "skin parse: a warm limit outside cold and hot is refused with an example");
+        const Parsed alt = Parse("[skin]\nsize=600x400\n[element.f]\ntype=image\nat=0,0\npicture=a.png\npicture_psi=b.png\n");
+        Check(alt.ok && alt.def.elements[0].picture == "a.png" && alt.def.elements[0].pictureAlt == "b.png", "skin parse: an image may name a second picture for psi (picture_psi=)", "%s", Dump(alt).c_str());
         const Parsed apart = Parse(tyres + "layout=grid\nspacing_x=56\nspacing_y=12\n");
         const meters::SkinElement* ap = apart.ok ? &apart.def.elements[0] : nullptr;
         Check(ap && ap->spacingX == 56.0f && ap->spacingY == 12.0f && e->spacingX == 8.0f && e->spacingY == 8.0f,

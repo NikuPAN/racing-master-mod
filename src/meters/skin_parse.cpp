@@ -236,7 +236,7 @@ void InterpretSkin(const RawSection& section, SkinDef* def, bool* sizeSeen, Sink
 
 // ---- an [element.<id>] section ------------------------------------------------------------------------------
 
-const char* const kImageKeys[] = {"type", "at", "picture"};
+const char* const kImageKeys[] = {"type", "at", "picture", "picture_psi"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
                                  "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra", "low_part", "low_part_above"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "decimals", "leading_zeros", "spacing", "align"};
@@ -465,6 +465,8 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (TakePoint(k, &e.x, &e.y, sink)) e.hasAt = true;
         } else if (k.key == "picture") {
             TakePicture(k, &e.picture, sink);
+        } else if (k.key == "picture_psi") {
+            TakePicture(k, &e.pictureAlt, sink);
         } else if (k.key == "face") {
             TakePicture(k, &e.picture, sink);
         } else if (k.key == "atlas") {

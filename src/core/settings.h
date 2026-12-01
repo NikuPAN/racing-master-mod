@@ -66,6 +66,8 @@ struct MeterSettings {
     // [meters] capture=1: the flight recorder (src/meters/gamemem/flight_recorder.h), a diagnostic that writes raw windows of the player's car memory
     // to a file while a car is driven, to learn what else the game holds (boost, tyre temperatures, suspension, G-force). Off by default.
     bool capture = false;
+    // [meters] boost_unit=psi (the owner, 2026-12-01): the boost gauge is numbered in psi instead of bar, and a skin may give another face picture for it (picture_psi=).
+    bool boostPsi = false;
 };
 
 struct Settings {

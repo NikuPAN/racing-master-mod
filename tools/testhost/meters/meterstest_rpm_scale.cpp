@@ -213,6 +213,20 @@ void TestScale() {
               smallBoost.end, smallBoost.step, half.end, half.step, bigBoost.end, bigBoost.step, five.end, five.step);
         Check(meters::BoostMarksFor(0.0f).end == 0.0f && meters::BoostMarksFor(-1.0f).end == 0.0f && meters::BoostMarksFor(0.03f).end == 0.0f && meters::BoostMarksFor(99.0f).end <= 10.0f,
               "boost: a car with no maximum gets no gauge, and a silly maximum is capped at 10 bar");
+        // The same gauge in psi: the maximum in psi rounded up to the next 5, five equal parts, whole numbers.
+        {
+            const meters::BoostMarks p2 = meters::BoostMarksPsi(2.0f), p23 = meters::BoostMarksPsi(2.3f), p1 = meters::BoostMarksPsi(1.0f), p0 = meters::BoostMarksPsi(0.0f);
+            Check(std::fabs(p2.end - 30.0f) < 1e-3f && std::fabs(p2.step - 6.0f) < 1e-3f && std::fabs(p23.end - 35.0f) < 1e-3f && std::fabs(p23.step - 7.0f) < 1e-3f &&
+                      std::fabs(p1.end - 15.0f) < 1e-3f && std::fabs(p1.step - 3.0f) < 1e-3f && p0.end == 0.0f,
+                  "boost psi: a 2.0 bar car ends at 30 psi in steps of 6, 2.3 bar at 35 in 7s, 1.0 bar at 15 in 3s, none gives no gauge", "%g/%g %g/%g %g/%g", p2.end, p2.step, p23.end,
+                  p23.step, p1.end, p1.step);
+            const float endBar = meters::BoostEndBar(2.0f, true);
+            Check(std::fabs(meters::BoostEndBar(2.0f, false) - 2.0f) < 1e-4f && std::fabs(endBar * meters::kPsiPerBar - 30.0f) < 1e-3f && meters::BoostMarksPsi(endBar).end == 30.0f,
+                  "boost psi: the needle's range in bar is the gauge's end in psi over 14.5038, and that comes back to the same 30 psi", "%g", endBar);
+            char psi[16];
+            meters::FormatBoost(12.0f, psi, sizeof(psi), true);
+            Check(std::string(psi) == "12", "boost psi: labels are whole numbers", "%s", psi);
+        }
         char a[16], b[16], c[16], d[16];
         meters::FormatBoost(0.0f, a, sizeof(a));
         meters::FormatBoost(0.5f, b, sizeof(b));

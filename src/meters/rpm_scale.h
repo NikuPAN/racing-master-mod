@@ -46,8 +46,14 @@ struct BoostMarks {
     float step = 0.0f;
 };
 BoostMarks BoostMarksFor(float maxBoost);
+// The same in psi (the owner, 2026-12-01: an option to number the gauge in psi): the maximum in psi rounded up to the next 5, five equal parts (30 psi gives
+// 0 6 12 18 24 30), whole numbers. `end` and `step` are in psi. 1 bar is 14.5038 psi.
+constexpr float kPsiPerBar = 14.5038f;
+BoostMarks BoostMarksPsi(float maxBoost);
+// Where the gauge ends, in bar, whichever unit it is numbered in (the needle's range).
+float BoostEndBar(float maxBoost, bool psi);
 // The label of a boost value: "0" for nothing, else one decimal ("0.5", "1.0", "2.4"). Returns the length.
-int FormatBoost(float value, char* out, size_t size);
+int FormatBoost(float value, char* out, size_t size, bool psi = false);
 
 // The digits 0 to 9 in one row of equal cells (RGBA, straight alpha; only the alpha is used, the colour comes from the style).
 struct GlyphAtlas {
@@ -76,6 +82,6 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& glyphs
 
 // The ticks and numbers of a boost gauge for a car with this maximum boost (BoostMarksFor), in the same picture form as RenderScale, ticks and numbers in the
 // style's colours only (no red layers). The atlas holds the digits 0 to 9 and, as an 11th cell, the decimal point.
-bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& glyphs, std::vector<uint8_t>* rgba);
+bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& glyphs, std::vector<uint8_t>* rgba, bool psi = false);
 
 }  // namespace meters

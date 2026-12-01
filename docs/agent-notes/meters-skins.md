@@ -108,6 +108,7 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
 
 - **New sources**: `boost` (the turbo's boost as a share of the car's maximum, 0 to about 1; a dial with `min_value=0`, `max_value=1`), `power` (the engine's live power in kilowatts; give `max_value`, e.g. 800) and
   `torque` (newton metres), for dials, bars and digits.
+- **`picture_psi=`** on a `type=image` element: the picture shown instead of `picture` when `[meters] boost_unit=psi` (the pro skin's boost face carries a turbo icon and the word bar, or psi in this one). The scale's numbers and the needle's range switch to psi on their own: five equal parts, whole numbers, the end the maximum in psi rounded up to the next 5.
 - **`requires=boost`** (also `tyres`, `g`, `power`, several with commas) on any element: drawn only while the car gives that data. A car has a turbo when the game's own charge type is not 0, so a boost gauge
   built from `requires=boost` elements is not drawn for a naturally aspirated or electric car (nor the Ford GT, whose settings hold a leftover 1.6 bar).
 - **`type=tyres`**: four squares coloured blue below `cold` degrees Celsius (default 60), green up to `hot` (95), red above (optional `warm`, with `warm_colour`: a yellow band from `warm` up to `hot`, red from `hot` on; the pro skin uses cold=50, warm=80, hot=99, the owner 2026-12-01); `cell=WxH`, `spacing`, `radius` (corners), `layout=row` (front left, front right, rear

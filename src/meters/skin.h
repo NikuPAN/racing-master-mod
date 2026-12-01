@@ -70,6 +70,8 @@ struct SkinElement {
     // LoadedSkin::pictures once loaded (-1 = none).
     std::string picture;                  // image, bar; the dial's face; the digits' atlas
     int pictureIndex = -1;
+    std::string pictureAlt;               // image: `picture_psi=`, shown instead of `picture` when [meters] boost_unit=psi
+    int pictureAltIndex = -1;
     std::string needle;                   // dial
     int needleIndex = -1;
 

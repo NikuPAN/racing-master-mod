@@ -160,6 +160,14 @@ void ApplyMetersKey(const char* key, const char* value, const char* path8, Meter
                 "write for example rev_limit=9000. No rev limit is set, so a tachometer in rpm stays hidden.",
                 value, path8);
         }
+    } else if (_stricmp(key, "boost_unit") == 0) {
+        if (_stricmp(value, "bar") == 0) {
+            meters->boostPsi = false;
+        } else if (_stricmp(value, "psi") == 0) {
+            meters->boostPsi = true;
+        } else {
+            Log("settings: \"boost_unit=%s\" under [meters] is not bar or psi (in %s); using bar", value, path8);
+        }
     } else if (_stricmp(key, "margin") == 0) {
         unsigned pixels = 0;
         if (ParseNumber(value, &pixels) && pixels <= 500) {

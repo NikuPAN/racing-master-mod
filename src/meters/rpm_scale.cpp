@@ -235,7 +235,23 @@ BoostMarks BoostMarksFor(float maxBoost) {
     return m;
 }
 
-int FormatBoost(float value, char* out, size_t size) {
+BoostMarks BoostMarksPsi(float maxBoost) {
+    BoostMarks m;
+    if (!(maxBoost > 0.05f)) return m;
+    float end = std::ceil(maxBoost * kPsiPerBar / 5.0f - 1.0e-3f) * 5.0f;
+    if (end < 5.0f) end = 5.0f;
+    if (end > 150.0f) end = 150.0f;
+    m.end = end;
+    m.step = end / 5.0f;
+    return m;
+}
+
+float BoostEndBar(float maxBoost, bool psi) {
+    return psi ? BoostMarksPsi(maxBoost).end / kPsiPerBar : BoostMarksFor(maxBoost).end;
+}
+
+int FormatBoost(float value, char* out, size_t size, bool psi) {
+    if (psi) return snprintf(out, size, "%.0f", static_cast<double>(value));
     if (std::fabs(value) < 0.005f) return snprintf(out, size, "0");
     return snprintf(out, size, "%.1f", static_cast<double>(value));
 }
@@ -322,8 +338,8 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
     return true;
 }
 
-bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& atlas, std::vector<uint8_t>* rgba) {
-    const BoostMarks marks = BoostMarksFor(maxBoost);
+bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& atlas, std::vector<uint8_t>* rgba, bool psi) {
+    const BoostMarks marks = psi ? BoostMarksPsi(maxBoost) : BoostMarksFor(maxBoost);
     if (style.size < 32 || style.size > 2048 || !(marks.end > 0.0f) || style.minAngle == style.maxAngle) return false;
     if (!atlas.rgba || atlas.cellWidth < 1 || atlas.cellHeight < 1 || atlas.width < atlas.cellWidth * 11 || atlas.height < atlas.cellHeight) return false;
     Glyphs glyphs;
@@ -350,7 +366,7 @@ bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas&
         const float dx = std::sin(a), dy = -std::cos(a);
         DrawTick(&canvas, style.centreX, style.centreY, dx, dy, radius - kMajorLen * size, radius, kMajorWidth * size * 0.5f, tick);
         char text[16];
-        FormatBoost(value, text, sizeof(text));
+        FormatBoost(value, text, sizeof(text), psi);
         const float halfW = TextWidth(text, atlas, 1.0f) * 0.5f, halfH = static_cast<float>(glyphs.InkHeight()) * 0.5f;
         const float reach = std::fabs(dx) * halfW + std::fabs(dy) * halfH;
         const float r = radius - kMajorLen * size - kNumberGap * size - reach;
