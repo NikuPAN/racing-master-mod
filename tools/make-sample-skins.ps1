@@ -357,14 +357,68 @@ Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
 Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60) 0.85
 Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
 Draw-Atlas (Join-Path $pro 'digits_power.png') 14 22 'Segoe UI' (Color 214 218 228) 0.8 10
+# A turbo's picture (the compressor housing and its wheel, as on the owner's reference, 2026-12-01) over the boost face's lower middle, with the unit word under it.
+# Drawn as lines and polygons at the size it is used, so it stays crisp; `Word` is bar or psi.
+function Add-TurboIcon([string]$Path, [string]$Word) {
+    $src = [System.Drawing.Image]::FromFile($Path)
+    $bmp = New-Object System.Drawing.Bitmap($src.Width, $src.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.DrawImage($src, 0, 0, $src.Width, $src.Height)
+    $src.Dispose()
+    $g.SmoothingMode = 'AntiAlias'
+    $g.TextRenderingHint = 'AntiAliasGridFit'
+    $ink = Color 232 236 244
+    $s = [single](40.0 / 850.0)                       # the reference is about 850 units wide; here it is 40 pixels
+    $g.TranslateTransform([single]75, [single]101)    # its middle goes to the face's lower middle
+    $g.ScaleTransform($s, $s)
+    $g.TranslateTransform([single]-490, [single]-490)
+    $pen = New-Object System.Drawing.Pen($ink, [single]34)
+    $pen.LineJoin = 'Round'
+    # the upper pipe: in along the top, round the housing and out to the right
+    $g.DrawLine($pen, 66, 215, 490, 215)
+    $g.DrawArc($pen, 190, 215, 600, 600, -90, 95)
+    $g.DrawLine($pen, 770, 560, 913, 560)
+    # the lower pipe: in from the right along the bottom, round the housing and out to the left
+    $g.DrawLine($pen, 913, 765, 505, 765)
+    $g.DrawArc($pen, 205, 165, 600, 600, 90, 100)
+    $g.DrawLine($pen, 215, 415, 66, 415)
+    # the wheel: eight blades round a hub
+    $brush = New-Object System.Drawing.SolidBrush($ink)
+    for ($k = 0; $k -lt 8; $k++) {
+        $a = ($k * 45.0 + 8.0) * [Math]::PI / 180.0
+        $pts = New-Object 'System.Drawing.PointF[]' 4
+        $spec = @(@(60, -10), @(150, -17), @(150, 17), @(60, 10))
+        for ($j = 0; $j -lt 4; $j++) {
+            $ang = $a + $spec[$j][1] * [Math]::PI / 180.0
+            $pts[$j] = New-Object System.Drawing.PointF([single](495 + $spec[$j][0] * [Math]::Cos($ang)), [single](490 + $spec[$j][0] * [Math]::Sin($ang)))
+        }
+        $g.FillPolygon($brush, $pts)
+    }
+    $g.DrawEllipse((New-Object System.Drawing.Pen($ink, [single]18)), [single]453, [single]448, [single]84, [single]84)
+    $g.FillEllipse($brush, [single]472, [single]467, [single]46, [single]46)
+    $g.ResetTransform()
+    $font = New-Object System.Drawing.Font('Segoe UI', [single]10, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $format = New-Object System.Drawing.StringFormat
+    $format.Alignment = 'Center'
+    $g.DrawString($Word, $font, $brush, [single]75, [single]118, $format)
+    $g.Dispose()
+    $tmp = "$Path.tmp"
+    $bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+    Move-Item -Force $tmp $Path
+}
+
 # The boost gauge: its ticks and numbers are made by the mod from the car's own maximum boost (0 0.5 1.0 1.5 2.0 on a 2.0 car), a needle and a hub.
-Draw-SportFace (Join-Path $pro 'boost_face.png') 150 9 1 0 0.5 0.25 'BOOST bar' 0.07 0.68 $null -1 'plain' '' -NoMarks
+Draw-SportFace (Join-Path $pro 'boost_face.png') 150 9 1 0 0.5 0.25 '' 0.07 0.68 $null -1 'plain' '' -NoMarks
+Copy-Item (Join-Path $pro 'boost_face.png') (Join-Path $pro 'boost_face_psi.png') -Force
+Add-TurboIcon (Join-Path $pro 'boost_face.png') 'bar'
+Add-TurboIcon (Join-Path $pro 'boost_face_psi.png') 'psi'
 Draw-Atlas (Join-Path $pro 'boost_digits.png') 9 14 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
-Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 62 12
+Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 68 12
 Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 # The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
-Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 'G' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
-    @{ Text = '1'; X = 84; Y = 66; Size = 9 }, @{ Text = '3'; X = 95; Y = 55; Size = 9 }, @{ Text = '5'; X = 105; Y = 45; Size = 9 })
+Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 '' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
+    @{ Text = '1'; X = 87; Y = 63; Size = 9 }, @{ Text = '3'; X = 103; Y = 47; Size = 9 }, @{ Text = '5G'; X = 120; Y = 31; Size = 8 })
 Draw-Atlas (Join-Path $pro 'g_digits.png') 10 15 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
 Draw-Atlas (Join-Path $pro 'tyre_digits.png') 9 15 'Segoe UI' (Color 255 255 255) 0.8 10
 # The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
@@ -506,6 +560,7 @@ at=297,243
 [element.boost_face]
 type=image
 picture=boost_face.png
+picture_psi=boost_face_psi.png
 at=0,106
 requires=boost
 
@@ -525,7 +580,7 @@ requires=boost
 type=dial
 source=boost
 needle=boost_needle.png
-pivot=4,50
+pivot=4,56
 centre=75,181
 max_value=auto
 min_angle=-135
@@ -567,7 +622,7 @@ requires=g
 [element.g_dot]
 type=gdot
 centre=75,351
-radius=38
+radius=58
 max_g=5
 rings=1,3
 dot=6
@@ -619,7 +674,7 @@ type=digits
 source=glat
 atlas=g_digits.png
 cell=10x15
-at=33,398
+at=19,404
 digits=2
 decimals=1
 align=centre
@@ -630,7 +685,7 @@ type=digits
 source=gfwd
 atlas=g_digits.png
 cell=10x15
-at=93,398
+at=109,404
 digits=2
 decimals=1
 align=centre

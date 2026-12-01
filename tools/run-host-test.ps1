@@ -811,8 +811,9 @@ try {
         @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-13000' },
         @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-17000' },
         @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '24 elements, 17 pictures'; Shot = 'meters-pro-9000' },
-        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '24 elements, 17 pictures'; Shot = 'meters-pro-17000' })
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '24 elements, 18 pictures'; Shot = 'meters-pro-9000' },
+        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '24 elements, 18 pictures'; Shot = 'meters-pro-17000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '24 elements, 18 pictures'; Shot = 'meters-pro-psi'; Psi = $true })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
@@ -820,7 +821,7 @@ try {
         New-Item -ItemType Directory -Force $skinRoot | Out-Null
         Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
         $counts = $case.Elements
-        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot } @('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)")
+        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
         $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
         Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn ($($case.Limit) rpm)" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
         if (-not $panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -or $panelRun.Log.Contains('meters: problem:') -or $panelRun.Log.Contains('meters: note:')) { ($panelRun.Log -split "`n" | Where-Object { $_ -match 'meters:' }) | ForEach-Object { Write-Host "      $_" } }
