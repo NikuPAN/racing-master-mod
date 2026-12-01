@@ -6,7 +6,7 @@
 這個模組比音樂面板更貼近遊戲：它會從遊戲記憶體裡讀你那台車的時速、
 轉速和檔位（只讀，不寫入、不改遊戲程式、不連網路）。沒有人知道反作弊
 怎麼看這件事，風險可能更高。請先用分身帳號試。使用風險自負。
-它怎麼運作、為什麼我們沒辦法保證，GitHub 專案頁面的 README 有一節「儀表到底怎麼運作」，說得很清楚。
+它怎麼運作、為什麼我們沒辦法保證，GitHub 專案頁面的儀表說明（docs/meters.md）有一節「風險（實話）」，說得很清楚。
 
 安裝
 1. 把遊戲和啟動器完全關掉。
@@ -53,7 +53,7 @@ car's speed, revs and gear from the game's memory (read only: nothing is
 written, no game code is changed, nothing goes online). Nobody knows how the
 anti-cheat sees that, so the risk may be higher. Try it on a spare account
 first. You use it at your own risk.
-How it works, and why we cannot promise anything, is explained in the README on the GitHub page ("How the meters really work").
+How it works, and why we cannot promise anything, is explained in the meters guide on the GitHub page (docs/meters.md, "Risk (the plain truth)").
 
 INSTALL
 1. Close the game and its launcher completely.

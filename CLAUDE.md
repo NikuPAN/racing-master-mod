@@ -221,6 +221,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 - **The helper window stays an ordinary top-level window** (`dxgi_probe.cpp`). The review
   offered a message-only window (not enumerable); the owner has not chosen that, and the
   "no hiding" promise argues against it. The hook works identically either way.
+- **The README is split by mod (the owner, 2026-12-01):** `README.md` is a short landing page (what the two mods are, the account-risk warning, downloads, build, licence), `docs/music-player.md` and `docs/meters.md` are one page per mod, each Chinese first and English below. A new mod gets its own page and a row in the landing table. The Chinese was rewritten from the idea (the owner found the first text unnatural); do not translate it back from the English. The meters page describes the `pro` skin, which only exists in the hud release after the owner's next game test; do not push main with it before that release is agreed.
 - The README must keep the account-risk warning at the top, in both languages. Chinese is
   written by hand as Traditional Chinese for Taiwan/HK players, never machine-translated.
   Since 0.3.2 (the owner): Traditional Chinese first, short and plain, only what players need;
