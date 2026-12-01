@@ -222,38 +222,27 @@ float AngleForRpm(const ScaleMap& map, float rpm, float maxRpm, float minAngle, 
 BoostMarks BoostMarksFor(float maxBoost) {
     BoostMarks m;
     if (!(maxBoost > 0.05f)) return m;
-    float end = std::ceil(maxBoost / 0.5f - 1.0e-4f) * 0.5f;
-    if (end < 0.5f) end = 0.5f;
-    if (end > 10.0f) end = 10.0f;
-    float step;
-    if (end <= 0.5f) step = 0.1f;
-    else if (end <= 1.0f) step = 0.2f;
-    else if (end <= 2.5f) step = 0.5f;
-    else step = std::floor(end / 5.0f * 10.0f + 0.5f) / 10.0f;   // five equal parts
-    m.end = end;
-    m.step = step;
+    m.end = maxBoost > 10.0f ? 10.0f : maxBoost;
+    m.step = m.end / 4.0f;
     return m;
 }
 
 BoostMarks BoostMarksPsi(float maxBoost) {
-    BoostMarks m;
-    if (!(maxBoost > 0.05f)) return m;
-    float end = std::ceil(maxBoost * kPsiPerBar / 5.0f - 1.0e-3f) * 5.0f;
-    if (end < 5.0f) end = 5.0f;
-    if (end > 150.0f) end = 150.0f;
-    m.end = end;
-    m.step = end / 5.0f;
+    BoostMarks m = BoostMarksFor(maxBoost);
+    m.end *= kPsiPerBar;
+    m.step *= kPsiPerBar;
     return m;
 }
 
-float BoostEndBar(float maxBoost, bool psi) {
-    return psi ? BoostMarksPsi(maxBoost).end / kPsiPerBar : BoostMarksFor(maxBoost).end;
+float BoostEndBar(float maxBoost, bool /*psi*/) {
+    return BoostMarksFor(maxBoost).end;
 }
 
 int FormatBoost(float value, char* out, size_t size, bool psi) {
-    if (psi) return snprintf(out, size, "%.0f", static_cast<double>(value));
-    if (std::fabs(value) < 0.005f) return snprintf(out, size, "0");
-    return snprintf(out, size, "%.1f", static_cast<double>(value));
+    if (psi) return snprintf(out, size, "%.0f", std::floor(static_cast<double>(value) + 0.5));
+    const double tenths = std::floor(static_cast<double>(value) * 10.0 + 0.5 + 1.0e-6);   // half up: 0.75 gives 0.8, 2.25 gives 2.3
+    if (tenths == 0.0) return snprintf(out, size, "0");
+    return snprintf(out, size, "%.1f", tenths / 10.0);
 }
 
 ScaleSteps StepsForRange(float maxRpm) {

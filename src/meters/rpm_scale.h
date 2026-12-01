@@ -38,21 +38,20 @@ struct ScaleSteps {
 };
 ScaleSteps StepsForRange(float maxRpm);
 
-// The numbers of a boost gauge (the owner, 2026-12-01: real numbers from the car's own maximum boost, 5 or 6 of them). The dial ends at the maximum rounded up to
-// the next 0.5 bar and is marked: steps of 0.1 up to 0.5, of 0.2 up to 1.0, of 0.5 up to 2.5, and above that five equal parts (3.0 gives 0.6, 3.5 gives 0.7).
-// So 2.0 reads 0 0.5 1.0 1.5 2.0 and 3.0 reads 0 0.6 1.2 1.8 2.4 3.0. `end` is 0 when the car has no usable maximum.
+// The numbers of a boost gauge (the owner, 2026-12-02): always five, 0 and four equal steps up to the car's own maximum boost, each with one place after the
+// decimal point (a 2.0 bar car reads 0 0.5 1.0 1.5 2.0; a 3.0 car 0 0.8 1.5 2.3 3.0, the 0.75 and 2.25 rounded to the nearest tenth). The ticks sit at the exact
+// positions, only the printed numbers are rounded. `end` is the maximum itself (at most 10 bar) and `step` a quarter of it; `end` is 0 when the car has no usable maximum.
 struct BoostMarks {
     float end = 0.0f;
     float step = 0.0f;
 };
 BoostMarks BoostMarksFor(float maxBoost);
-// The same in psi (the owner, 2026-12-01: an option to number the gauge in psi): the maximum in psi rounded up to the next 5, five equal parts (30 psi gives
-// 0 6 12 18 24 30), whole numbers. `end` and `step` are in psi. 1 bar is 14.5038 psi.
+// The same in psi (an option, [meters] boost_unit=psi): `end` and `step` in psi, printed as whole numbers (a 2.0 bar car is 29 psi: 0 7 15 22 29). 1 bar is 14.5038 psi.
 constexpr float kPsiPerBar = 14.5038f;
 BoostMarks BoostMarksPsi(float maxBoost);
-// Where the gauge ends, in bar, whichever unit it is numbered in (the needle's range).
+// Where the gauge ends, in bar, whichever unit it is numbered in (the needle's range): the car's maximum.
 float BoostEndBar(float maxBoost, bool psi);
-// The label of a boost value: "0" for nothing, else one decimal ("0.5", "1.0", "2.4"). Returns the length.
+// The label of a boost value: "0" for nothing, else rounded to the nearest tenth with one decimal ("0.5", "1.0", "2.3"), or in psi to a whole number. Returns the length.
 int FormatBoost(float value, char* out, size_t size, bool psi = false);
 
 // The digits 0 to 9 in one row of equal cells (RGBA, straight alpha; only the alpha is used, the colour comes from the style).

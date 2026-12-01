@@ -199,40 +199,41 @@ void TestScale() {
         }
     }
 
-    // The boost gauge's numbers: the dial ends at the maximum rounded up to the next 0.5 and is marked in round steps (the owner's examples: 2.0 gives
-    // 0 0.5 1.0 1.5 2.0, and 3.0 gives 0 0.6 1.2 1.8 2.4 3.0).
+    // The boost gauge's numbers (the owner, 2026-12-02): five, 0 and four equal steps to the car's maximum, one place after the decimal point (2.0 gives
+    // 0 0.5 1.0 1.5 2.0; 3.0 gives 0 0.8 1.5 2.3 3.0 where 0.75 and 2.25 are rounded to the nearest tenth).
     {
-        const meters::BoostMarks two = meters::BoostMarksFor(2.0f), three = meters::BoostMarksFor(3.0f), odd = meters::BoostMarksFor(2.3f), smallBoost = meters::BoostMarksFor(0.9f),
-                                 half = meters::BoostMarksFor(0.4f), bigBoost = meters::BoostMarksFor(3.5f), five = meters::BoostMarksFor(4.9f);
-        Check(std::fabs(two.end - 2.0f) < 1e-4f && std::fabs(two.step - 0.5f) < 1e-4f && std::fabs(three.end - 3.0f) < 1e-4f && std::fabs(three.step - 0.6f) < 1e-4f,
-              "boost: a 2.0 car's dial ends at 2.0 in steps of 0.5, a 3.0 car's at 3.0 in steps of 0.6", "%g/%g %g/%g", two.end, two.step, three.end, three.step);
-        Check(std::fabs(odd.end - 2.5f) < 1e-4f && std::fabs(odd.step - 0.5f) < 1e-4f && std::fabs(smallBoost.end - 1.0f) < 1e-4f && std::fabs(smallBoost.step - 0.2f) < 1e-4f &&
-                  std::fabs(half.end - 0.5f) < 1e-4f && std::fabs(half.step - 0.1f) < 1e-4f && std::fabs(bigBoost.end - 3.5f) < 1e-4f && std::fabs(bigBoost.step - 0.7f) < 1e-4f &&
-                  std::fabs(five.end - 5.0f) < 1e-4f && std::fabs(five.step - 1.0f) < 1e-4f,
-              "boost: 2.3 ends at 2.5, 0.9 at 1.0 in steps of 0.2, 0.4 at 0.5 in steps of 0.1, 3.5 and 4.9 in five equal parts", "%g/%g %g/%g %g/%g %g/%g %g/%g", odd.end, odd.step,
-              smallBoost.end, smallBoost.step, half.end, half.step, bigBoost.end, bigBoost.step, five.end, five.step);
+        const meters::BoostMarks two = meters::BoostMarksFor(2.0f), three = meters::BoostMarksFor(3.0f), odd = meters::BoostMarksFor(2.3f), smallBoost = meters::BoostMarksFor(0.9f);
+        Check(std::fabs(two.end - 2.0f) < 1e-4f && std::fabs(two.step - 0.5f) < 1e-4f && std::fabs(three.end - 3.0f) < 1e-4f && std::fabs(three.step - 0.75f) < 1e-4f &&
+                  std::fabs(odd.end - 2.3f) < 1e-4f && std::fabs(odd.step - 0.575f) < 1e-4f && std::fabs(smallBoost.end - 0.9f) < 1e-4f && std::fabs(smallBoost.step - 0.225f) < 1e-4f,
+              "boost: the gauge ends at the car's own maximum and its step is a quarter of it (2.0 gives 0.5, 3.0 gives 0.75, 2.3 gives 0.575)", "%g/%g %g/%g %g/%g", two.end, two.step,
+              three.end, three.step, odd.end, odd.step);
         Check(meters::BoostMarksFor(0.0f).end == 0.0f && meters::BoostMarksFor(-1.0f).end == 0.0f && meters::BoostMarksFor(0.03f).end == 0.0f && meters::BoostMarksFor(99.0f).end <= 10.0f,
               "boost: a car with no maximum gets no gauge, and a silly maximum is capped at 10 bar");
-        // The same gauge in psi: the maximum in psi rounded up to the next 5, five equal parts, whole numbers.
+        // The same gauge in psi: the same range in psi, whole numbers.
         {
-            const meters::BoostMarks p2 = meters::BoostMarksPsi(2.0f), p23 = meters::BoostMarksPsi(2.3f), p1 = meters::BoostMarksPsi(1.0f), p0 = meters::BoostMarksPsi(0.0f);
-            Check(std::fabs(p2.end - 30.0f) < 1e-3f && std::fabs(p2.step - 6.0f) < 1e-3f && std::fabs(p23.end - 35.0f) < 1e-3f && std::fabs(p23.step - 7.0f) < 1e-3f &&
-                      std::fabs(p1.end - 15.0f) < 1e-3f && std::fabs(p1.step - 3.0f) < 1e-3f && p0.end == 0.0f,
-                  "boost psi: a 2.0 bar car ends at 30 psi in steps of 6, 2.3 bar at 35 in 7s, 1.0 bar at 15 in 3s, none gives no gauge", "%g/%g %g/%g %g/%g", p2.end, p2.step, p23.end,
-                  p23.step, p1.end, p1.step);
-            const float endBar = meters::BoostEndBar(2.0f, true);
-            Check(std::fabs(meters::BoostEndBar(2.0f, false) - 2.0f) < 1e-4f && std::fabs(endBar * meters::kPsiPerBar - 30.0f) < 1e-3f && meters::BoostMarksPsi(endBar).end == 30.0f,
-                  "boost psi: the needle's range in bar is the gauge's end in psi over 14.5038, and that comes back to the same 30 psi", "%g", endBar);
-            char psi[16];
-            meters::FormatBoost(12.0f, psi, sizeof(psi), true);
-            Check(std::string(psi) == "12", "boost psi: labels are whole numbers", "%s", psi);
+            const meters::BoostMarks p2 = meters::BoostMarksPsi(2.0f), p0 = meters::BoostMarksPsi(0.0f);
+            Check(std::fabs(p2.end - 29.0076f) < 1e-3f && std::fabs(p2.step - 7.2519f) < 1e-3f && p0.end == 0.0f,
+                  "boost psi: a 2.0 bar car ends at 29 psi in quarters of 7.25, none gives no gauge", "%g/%g", p2.end, p2.step);
+            Check(std::fabs(meters::BoostEndBar(2.0f, true) - 2.0f) < 1e-4f && std::fabs(meters::BoostEndBar(2.0f, false) - 2.0f) < 1e-4f,
+                  "boost psi: the needle's range in bar is the car's maximum whichever unit is shown");
+            char l0[16], l1[16], l2[16], l3[16], l4[16];
+            meters::FormatBoost(0.0f, l0, sizeof(l0), true);
+            meters::FormatBoost(p2.step, l1, sizeof(l1), true);
+            meters::FormatBoost(p2.step * 2.0f, l2, sizeof(l2), true);
+            meters::FormatBoost(p2.step * 3.0f, l3, sizeof(l3), true);
+            meters::FormatBoost(p2.end, l4, sizeof(l4), true);
+            Check(std::string(l0) == "0" && std::string(l1) == "7" && std::string(l2) == "15" && std::string(l3) == "22" && std::string(l4) == "29",
+                  "boost psi: a 2.0 bar car reads 0 7 15 22 29", "%s %s %s %s %s", l0, l1, l2, l3, l4);
         }
-        char a[16], b[16], c[16], d[16];
+        char a[16], b[16], c[16], d[16], e2[16], f[16];
         meters::FormatBoost(0.0f, a, sizeof(a));
         meters::FormatBoost(0.5f, b, sizeof(b));
         meters::FormatBoost(1.2f, c, sizeof(c));
         meters::FormatBoost(2.4000001f, d, sizeof(d));
-        Check(std::string(a) == "0" && std::string(b) == "0.5" && std::string(c) == "1.2" && std::string(d) == "2.4", "boost: labels are 0, then one decimal (0.5, 1.2, 2.4)", "%s %s %s %s", a, b, c, d);
+        meters::FormatBoost(0.75f, e2, sizeof(e2));
+        meters::FormatBoost(2.25f, f, sizeof(f));
+        Check(std::string(a) == "0" && std::string(b) == "0.5" && std::string(c) == "1.2" && std::string(d) == "2.4" && std::string(e2) == "0.8" && std::string(f) == "2.3",
+              "boost: labels are 0, then one decimal rounded half up (0.5, 1.2, 2.4, and 0.75 gives 0.8, 2.25 gives 2.3)", "%s %s %s %s %s %s", a, b, c, d, e2, f);
 
         // The gauge itself: an 11-cell atlas (10 digit blocks, the 11th cell a smallBoost block for the point).
         std::vector<uint8_t> pixels(static_cast<size_t>(10) * 11 * 14 * 4, 0);

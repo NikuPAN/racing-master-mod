@@ -533,7 +533,7 @@ MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, bool boost = fa
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&begin);
     for (int i = 0; i < layerCount; ++i) {
-        const bool rendered = boost ? RenderBoostScale(style, boostPsi ? static_cast<float>(maxRpm - 1000000) / kPsiPerBar : static_cast<float>(maxRpm) / 100.0f, atlas, &layer.rgba, boostPsi)
+        const bool rendered = boost ? RenderBoostScale(style, static_cast<float>(boostPsi ? maxRpm - 1000000 : maxRpm) / 100.0f, atlas, &layer.rgba, boostPsi)
                                     : RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba);
         if (!rendered || !(*targets[i] = MakeView(g_device, layer))) {
             for (int k = 0; k < 3; ++k) {
@@ -546,17 +546,17 @@ MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, bool boost = fa
     QueryPerformanceCounter(&finish);
     slot->failed = false;
     Log("meters: the %s scale for a gauge of %d%s was made in %.1f ms (once for this range)", boost ? "boost" : "tachometer", boostPsi ? maxRpm - 1000000 : maxRpm,
-        boost ? (boostPsi ? " psi" : " (hundredths of a bar)") : " rpm",
+        boost ? (boostPsi ? " (hundredths of a bar, numbered in psi)" : " (hundredths of a bar)") : " rpm",
         static_cast<double>(finish.QuadPart - begin.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart));
     return slot;
 }
 
-// A boost gauge's ticks and numbers, for the car's own maximum boost (rpm_scale.h: BoostMarksFor): 0 0.5 1.0 1.5 2.0 on a 2.0 car.
+// A boost gauge's ticks and numbers, for the car's own maximum boost (rpm_scale.h: BoostMarksFor): five numbers, 0 0.5 1.0 1.5 2.0 on a 2.0 car.
 void DrawBoostScale(ImDrawList* list, const Placement& p, const SkinElement& e, int index, const Reading& reading) {
     const bool psi = g_settings.boostPsi;
-    const BoostMarks marks = psi ? BoostMarksPsi(reading.maxBoost) : BoostMarksFor(reading.maxBoost);
+    const BoostMarks marks = BoostMarksFor(reading.maxBoost);
     if (!(marks.end > 0.0f)) return;
-    const MadeScale* made = ScaleFor(index, e, psi ? 1000000 + static_cast<int>(std::lround(marks.end)) : static_cast<int>(std::lround(marks.end * 100.0f)), true);
+    const MadeScale* made = ScaleFor(index, e, (psi ? 1000000 : 0) + static_cast<int>(std::lround(marks.end * 100.0f)), true);
     if (!made) return;
     const float side = static_cast<float>(e.size);
     list->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->white)), At(p, e.x, e.y), At(p, e.x + side, e.y + side));
