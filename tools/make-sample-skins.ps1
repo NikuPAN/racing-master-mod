@@ -357,6 +357,12 @@ Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
 Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60) 0.85
 Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
 Draw-Atlas (Join-Path $pro 'digits_power.png') 14 22 'Segoe UI' (Color 214 218 228) 0.8 10
+Draw-Atlas (Join-Path $pro 'digits_torque.png') 10 16 'Segoe UI' (Color 190 196 210) 0.8 10
+# The unit word for the torque, a small picture of its own.
+$nmCanvas = New-Canvas 24 16
+$nmFont = New-Object System.Drawing.Font('Segoe UI Semibold', [single]12, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$nmCanvas.Graphics.DrawString('Nm', $nmFont, (New-Object System.Drawing.SolidBrush((Color 190 196 210))), [single]0, [single]0)
+Save-Canvas $nmCanvas (Join-Path $pro 'torque_label.png')
 # A turbo's picture (the compressor housing and its wheel, as on the owner's reference, 2026-12-01) over the boost face's lower middle, with the unit word under it.
 # Drawn as lines and polygons at the size it is used, so it stays crisp; `Word` is bar or psi.
 function Add-TurboIcon([string]$Path, [string]$Word) {
@@ -536,6 +542,22 @@ cell=14x22
 at=277,368
 digits=4
 align=centre
+requires=power
+
+[element.torque_number]
+type=digits
+source=torque
+atlas=digits_torque.png
+cell=10x16
+at=287,394
+digits=4
+align=centre
+requires=power
+
+[element.torque_label]
+type=image
+picture=torque_label.png
+at=335,394
 requires=power
 
 [element.rpm_dial]
