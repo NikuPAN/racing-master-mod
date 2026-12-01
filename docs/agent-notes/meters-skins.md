@@ -115,8 +115,9 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
   left, rear right in a line) or `layout=grid` (front pair above, rear pair below), colours `cold_colour`, `ok_colour`, `hot_colour`. Labels are a picture of your own over it (the sample's `tyre_labels.png`).
 - **`type=gdot`**: a ring (`centre`, `radius`) with a cross and a dot (`dot` pixels, `colour`) that moves with the car's G-force, `max_g` g to the ring (default 2; the pro skin uses 5, the owner 2026-12-01: corners reach 4 to 5 g); `rings=1,3` draws faint inner rings at those g values instead of the single ring at half of max_g (the pro skin: rings at 1, 3 and the outer ring at 5 g, numbers on the face picture); it shows the force the driver feels
   (out to the side in a corner, forward when braking, back when accelerating); `flip_x`, `flip_y`, `smooth`, `ring_colour`. The face behind it is an ordinary picture.
-- The sample `skins/pro` (480 x 400): the combined dial (gear in the upper half, speed in three digits in the lower half, a small power bar with its figure under it, no speedometer) with a column on its left:
-  a numbered boost gauge (0 to 100 percent of the car's maximum), the tyres as a two by two marked FL, FR, RL, RR, and the G meter on the same dark face. The demo drive makes up all of these numbers.
+- The sample `skins/pro` (470 x 470): the combined dial (gear in the upper half, speed in three digits in the lower half, a small power bar with its figure under it, no speedometer) with a column on its left:
+  a numbered boost gauge (0 to 100 percent of the car's maximum), the tyres as a two by two marked FL, FR, RL, RR (squares 42 x 63 px, 50 % larger since 2026-12-01), and the G meter on the same dark face. The demo drive makes up all of these numbers.
+  The three dark faces and the power bar's frame are 40 % opaque (the owner, 2026-12-01; `$faceAlpha` in `tools/make-sample-skins.ps1`, written with `SourceCopy` over the metal rim so the rim, ticks, numbers and needles stay solid), so the game shows through. The boost and G gauges sit against the dial's edge (10 px closer than before).
 
 ## What the loader checks, and says
 

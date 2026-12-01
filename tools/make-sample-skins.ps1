@@ -69,7 +69,7 @@ function Get-LabelReach($Graphics, [string]$Text, $Font, [double]$dx, [double]$d
     return [Math]::Abs($dx) * $halfW + [Math]::Abs($dy) * $halfH
 }
 
-function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [string]$RedLayer = '', [switch]$NoMarks, [array]$Labels = @()) {
+function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major, [double]$SmallLabel, [double]$Mid, [double]$Minor, [string]$Unit, [double]$UnitSize, [double]$UnitY, $Panel, [double]$RedFrom = -1, [string]$Kind = 'rpm', [string]$RedLayer = '', [switch]$NoMarks, [array]$Labels = @(), [int]$FaceAlpha = 255) {
     $c = New-Canvas $Size $Size
     $g = $c.Graphics
     $r = $Size / 2.0
@@ -89,9 +89,12 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         $facePath = New-Object System.Drawing.Drawing2D.GraphicsPath
         $facePath.AddEllipse([single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
         $face = New-Object System.Drawing.Drawing2D.PathGradientBrush($facePath)
-        $face.CenterColor = Color 34 36 42
-        $face.SurroundColors = [System.Drawing.Color[]]@((Color 9 10 12))
+        $face.CenterColor = Color 34 36 42 $FaceAlpha
+        $face.SurroundColors = [System.Drawing.Color[]]@((Color 9 10 12 $FaceAlpha))
+        # SourceCopy: the face replaces the metal under it (with its alpha), so a see-through face shows the game, not the rim's metal.
+        if ($FaceAlpha -lt 255) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy }
         $g.FillPath($face, $facePath)
+        $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver
         $g.DrawEllipse((New-Object System.Drawing.Pen((Color 20 21 25), 2)), [single]$faceX, [single]$faceX, [single]$faceSize, [single]$faceSize)
 
         # The speedometer's numbers are lighter and smaller than the tachometer's, so that its many numbers do not crowd the dial.
@@ -349,7 +352,8 @@ Set-Content -Path (Join-Path $normal 'skin.ini') -Value $ini -Encoding utf8
 # numbered ticks (only on a car with a turbo, the game's own charge type), the four tyres as a two by two of rounded rectangles marked FL, FR, RL and RR (blue under 60 degrees,
 # green to 95, red above), and the G meter on the same dark face as the dials. 480 x 400 pixels.
 $pro = Join-Path $out 'pro'
-Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -Labels @(
+$faceAlpha = 102   # the black faces are 40 % opaque so the game shows through (the owner, 2026-12-01); the rim, ticks, numbers and needles stay solid
+Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -FaceAlpha $faceAlpha -Labels @(
     @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 184; Y = 273; Size = 14 })
 Draw-Atlas (Join-Path $pro 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
 Draw-SportNeedle (Join-Path $pro 'rpm_needle.png') 14 180 34
@@ -369,7 +373,9 @@ function Add-TurboIcon([string]$Path, [string]$Word) {
     $src = [System.Drawing.Image]::FromFile($Path)
     $bmp = New-Object System.Drawing.Bitmap($src.Width, $src.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy   # keep the face's alpha as it is
     $g.DrawImage($src, 0, 0, $src.Width, $src.Height)
+    $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver
     $src.Dispose()
     $g.SmoothingMode = 'AntiAlias'
     $g.TextRenderingHint = 'AntiAliasGridFit'
@@ -415,7 +421,7 @@ function Add-TurboIcon([string]$Path, [string]$Word) {
 }
 
 # The boost gauge: its ticks and numbers are made by the mod from the car's own maximum boost (0 0.5 1.0 1.5 2.0 on a 2.0 car), a needle and a hub.
-Draw-SportFace (Join-Path $pro 'boost_face.png') 150 9 1 0 0.5 0.25 '' 0.07 0.68 $null -1 'plain' '' -NoMarks
+Draw-SportFace (Join-Path $pro 'boost_face.png') 150 9 1 0 0.5 0.25 '' 0.07 0.68 $null -1 'plain' '' -NoMarks -FaceAlpha $faceAlpha
 Copy-Item (Join-Path $pro 'boost_face.png') (Join-Path $pro 'boost_face_psi.png') -Force
 Add-TurboIcon (Join-Path $pro 'boost_face.png') 'bar'
 Add-TurboIcon (Join-Path $pro 'boost_face_psi.png') 'psi'
@@ -423,21 +429,21 @@ Draw-Atlas (Join-Path $pro 'boost_digits.png') 9 14 'Segoe UI' (Color 235 238 24
 Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 78 12
 Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 # The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
-Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 '' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
+Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 '' 0.10 0.075 $null -1 'plain' '' -NoMarks -FaceAlpha $faceAlpha -Labels @(
     @{ Text = '1'; X = 87; Y = 63; Size = 9 }, @{ Text = '3'; X = 103; Y = 47; Size = 9 }, @{ Text = '5G'; X = 120; Y = 31; Size = 8 })
 Draw-Atlas (Join-Path $pro 'g_digits.png') 10 15 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
-Draw-Atlas (Join-Path $pro 'tyre_digits.png') 9 15 'Segoe UI' (Color 255 255 255) 0.8 10
+Draw-Atlas (Join-Path $pro 'tyre_digits.png') 14 23 'Segoe UI' (Color 255 255 255) 0.8 10
 # The tyre labels: FL, FR on the top row and RL, RR on the bottom, over the squares the mod colours.
 function Draw-TyreLabels([string]$Path) {
-    $c = New-Canvas 112 96
+    $c = New-Canvas 132 140
     $g = $c.Graphics
-    $font = New-Object System.Drawing.Font('Segoe UI', [single]13, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $font = New-Object System.Drawing.Font('Segoe UI', [single]20, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $format = New-Object System.Drawing.StringFormat
     $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
     $names = 'FL', 'FR', 'RL', 'RR'
     for ($k = 0; $k -lt 4; $k++) {
-        $x = ($k % 2) * 84 + 14
-        $y = [Math]::Floor($k / 2) * 54 + 12
+        $x = ($k % 2) * 90 + 21
+        $y = [Math]::Floor($k / 2) * 77 + 18
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 0 0 0 150))), [single]($x + 1), [single]($y + 1), $format)
         $g.DrawString($names[$k], $font, (New-Object System.Drawing.SolidBrush((Color 255 255 255))), [single]$x, [single]$y, $format)
     }
@@ -454,7 +460,7 @@ function Draw-PowerBar([string]$Path, [bool]$Fill) {
         $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, 110, 8)), (Color 255 200 70), (Color 255 90 40), 0.0)
         $g.FillPath($brush, $shape)
     } else {
-        $g.FillPath((New-Object System.Drawing.SolidBrush((Color 22 24 30))), $shape)
+        $g.FillPath((New-Object System.Drawing.SolidBrush((Color 22 24 30 102))), $shape)
         $g.DrawPath((New-Object System.Drawing.Pen((Color 70 74 84), 1.5)), $shape)
     }
     Save-Canvas $c $Path
@@ -466,12 +472,12 @@ $ini = @'
 name=Pro
 author=Racing Master Mod
 description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar; the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
-size=480x426
+size=470x470
 
 [element.dial_base]
 type=image
 picture=dial_base.png
-at=160,106
+at=150,150
 
 [element.rpm_scale]
 type=scale
@@ -479,9 +485,9 @@ source=rpm
 unit=rpm
 atlas=scale_digits.png
 cell=15x28
-at=160,106
+at=150,150
 size=320
-centre=320,266
+centre=310,310
 min_angle=-135
 max_angle=135
 zone_step=500
@@ -493,7 +499,7 @@ low_part_above=16000
 type=zone
 source=rpm
 unit=rpm
-centre=320,266
+centre=310,310
 radius=152
 thickness=5
 max_value=auto
@@ -509,28 +515,28 @@ type=digits
 source=gear
 atlas=digits_gear.png
 cell=34x48
-at=303,196
+at=293,240
 
 [element.speed_number]
 type=digits
 source=speed
 atlas=digits_speed.png
 cell=28x42
-at=278,296
+at=268,340
 digits=3
 align=centre
 
 [element.power_frame]
 type=image
 picture=power_frame.png
-at=265,358
+at=255,402
 requires=power
 
 [element.power_bar]
 type=bar
 source=power
 picture=power_fill.png
-at=265,358
+at=255,402
 max_value=1000
 requires=power
 
@@ -539,7 +545,7 @@ type=digits
 source=power
 atlas=digits_power.png
 cell=14x22
-at=277,368
+at=267,412
 digits=4
 align=centre
 requires=power
@@ -549,7 +555,7 @@ type=digits
 source=torque
 atlas=digits_torque.png
 cell=10x16
-at=287,394
+at=277,438
 digits=4
 align=centre
 requires=power
@@ -557,7 +563,7 @@ requires=power
 [element.torque_label]
 type=image
 picture=torque_label.png
-at=335,394
+at=325,438
 requires=power
 
 [element.rpm_dial]
@@ -566,7 +572,7 @@ source=rpm
 unit=rpm
 needle=rpm_needle.png
 pivot=7,146
-centre=320,266
+centre=310,310
 max_value=auto
 min_angle=-135
 max_angle=135
@@ -577,13 +583,13 @@ low_part_above=16000
 [element.rpm_hub]
 type=image
 picture=rpm_hub.png
-at=297,243
+at=287,287
 
 [element.boost_face]
 type=image
 picture=boost_face.png
 picture_psi=boost_face_psi.png
-at=0,106
+at=0,150
 requires=boost
 
 [element.boost_scale]
@@ -591,9 +597,9 @@ type=scale
 source=boost
 atlas=boost_digits.png
 cell=9x14
-at=0,106
+at=0,150
 size=150
-centre=75,181
+centre=75,225
 min_angle=-135
 max_angle=135
 requires=boost
@@ -603,7 +609,7 @@ type=dial
 source=boost
 needle=boost_needle.png
 pivot=4,66
-centre=75,181
+centre=75,225
 max_value=auto
 min_angle=-135
 max_angle=135
@@ -613,17 +619,17 @@ requires=boost
 [element.boost_hub]
 type=image
 picture=boost_hub.png
-at=64,170
+at=64,214
 requires=boost
 
 [element.tyres]
 type=tyres
-at=264,0
-cell=28x42
-spacing=12
-spacing_x=56
-spacing_y=12
-radius=6
+at=244,0
+cell=42x63
+spacing=14
+spacing_x=48
+spacing_y=14
+radius=9
 layout=grid
 cold=50
 warm=80
@@ -632,18 +638,18 @@ hot=99
 [element.tyre_labels]
 type=image
 picture=tyre_labels.png
-at=264,0
+at=244,0
 requires=tyres
 
 [element.g_face]
 type=image
 picture=g_face.png
-at=0,276
+at=0,320
 requires=g
 
 [element.g_dot]
 type=gdot
-centre=75,351
+centre=75,395
 radius=58
 max_g=5
 rings=1,3
@@ -655,8 +661,8 @@ ring_colour=96A0B4
 type=digits
 source=tyre_fl
 atlas=tyre_digits.png
-cell=9x15
-at=264,22
+cell=14x23
+at=244,33
 digits=3
 align=centre
 requires=tyres
@@ -665,8 +671,8 @@ requires=tyres
 type=digits
 source=tyre_fr
 atlas=tyre_digits.png
-cell=9x15
-at=348,22
+cell=14x23
+at=334,33
 digits=3
 align=centre
 requires=tyres
@@ -675,8 +681,8 @@ requires=tyres
 type=digits
 source=tyre_rl
 atlas=tyre_digits.png
-cell=9x15
-at=264,76
+cell=14x23
+at=244,110
 digits=3
 align=centre
 requires=tyres
@@ -685,8 +691,8 @@ requires=tyres
 type=digits
 source=tyre_rr
 atlas=tyre_digits.png
-cell=9x15
-at=348,76
+cell=14x23
+at=334,110
 digits=3
 align=centre
 requires=tyres
@@ -696,7 +702,7 @@ type=digits
 source=glat
 atlas=g_digits.png
 cell=10x15
-at=19,404
+at=19,448
 digits=2
 decimals=1
 align=centre
@@ -707,7 +713,7 @@ type=digits
 source=gfwd
 atlas=g_digits.png
 cell=10x15
-at=109,404
+at=109,448
 digits=2
 decimals=1
 align=centre
