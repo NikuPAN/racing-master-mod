@@ -414,7 +414,7 @@ Copy-Item (Join-Path $pro 'boost_face.png') (Join-Path $pro 'boost_face_psi.png'
 Add-TurboIcon (Join-Path $pro 'boost_face.png') 'bar'
 Add-TurboIcon (Join-Path $pro 'boost_face_psi.png') 'psi'
 Draw-Atlas (Join-Path $pro 'boost_digits.png') 9 14 'Segoe UI' (Color 235 238 245) 0.8 11 -Dot
-Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 68 12
+Draw-SportNeedle (Join-Path $pro 'boost_needle.png') 8 78 12
 Draw-SportHub (Join-Path $pro 'boost_hub.png') 22
 # The G meter's face: the same dark disc and rim, no ticks; the ring, the cross and the dot are drawn by the mod over it.
 Draw-SportFace (Join-Path $pro 'g_face.png') 150 9 1 0 0.5 0.25 '' 0.10 0.075 $null -1 'plain' '' -NoMarks -Labels @(
@@ -525,7 +525,7 @@ type=bar
 source=power
 picture=power_fill.png
 at=265,358
-max_value=800
+max_value=1000
 requires=power
 
 [element.power_number]
@@ -533,8 +533,8 @@ type=digits
 source=power
 atlas=digits_power.png
 cell=14x22
-at=284,368
-digits=3
+at=277,368
+digits=4
 align=centre
 requires=power
 
@@ -580,7 +580,7 @@ requires=boost
 type=dial
 source=boost
 needle=boost_needle.png
-pivot=4,56
+pivot=4,66
 centre=75,181
 max_value=auto
 min_angle=-135
