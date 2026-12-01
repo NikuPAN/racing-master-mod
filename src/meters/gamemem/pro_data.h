@@ -25,6 +25,8 @@ struct ProLayout {
     int32_t power = 0xF5D4;         // GetEnginePower: float, watts
     int32_t torque = 0xF5D8;        // GetEngineTorque: float, newton metres
     int32_t maxTorque = 0xF608;     // GetEngineMaxmumTorque: float, the listed maximum
+    int32_t motorPower = 0xF670;    // the electric motor's live power, watts (0 on every combustion car; found in the captures 2026-12-02: the engine's power reads 0 on an electric car)
+    int32_t motorTorque = 0xF674;   // the electric motor's live torque, newton metres (falls as speed rises, as an electric car's does)
     int32_t wheelBase = 0xF9B8;     // the first wheel's three tyre temperatures (float, kelvin); the next wheel is wheelStride further on
     int32_t wheelStride = 0x3C0;
     int32_t accel = 0x4B0;          // the car's acceleration vector, metres per second squared
@@ -48,8 +50,8 @@ struct ProData {
     float maxBoost = 0.0f;       // bar
     float boostLive = 0.0f;      // bar, 0 to maxBoost
     bool hasPower = false;       // powerW, torqueNm and maxTorqueNm were read
-    float powerW = 0.0f;
-    float torqueNm = 0.0f;
+    float powerW = 0.0f;         // the engine's plus the electric motor's (one of them is 0 on all cars seen so far)
+    float torqueNm = 0.0f;       // the engine's, or the motor's when the car has one running
     float maxTorqueNm = 0.0f;
     bool hasTyres = false;       // all four tyres have a plausible temperature
     float tyreC[4] = {};         // degrees Celsius, the mean of each tyre's three readings: rear left, rear right, front left, front right

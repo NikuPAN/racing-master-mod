@@ -29,6 +29,8 @@ ProLayout ProLayoutFor(int32_t shift) {
     l.power += shift;
     l.torque += shift;
     l.maxTorque += shift;
+    l.motorPower += shift;
+    l.motorTorque += shift;
     l.wheelBase += shift;
     l.accel += shift;
     l.axisRight += shift;
@@ -71,6 +73,13 @@ bool ReadProData(StateReadFn read, void* context, const ProLayout& layout, ProDa
             d.torqueNm = torque;
             d.maxTorqueNm = maxTorque;
             any = true;
+            // An electric car's engine reads 0 watts (and a constant 10 Nm); its motor's numbers are next to the electric speed. Both are read when sensible.
+            float motorPower = 0.0f, motorTorque = 0.0f;
+            if (read(context, layout.motorPower, &motorPower, 4) && read(context, layout.motorTorque, &motorTorque, 4) && Finite(motorPower) && Finite(motorTorque) &&
+                motorPower > 1.0f && motorPower < 1.0e7f && motorTorque > -1.0e5f && motorTorque < 1.0e5f) {
+                d.powerW = power + motorPower;
+                d.torqueNm = motorTorque;
+            }
         }
     }
 

@@ -76,6 +76,23 @@ void TestPro() {
 
     // A car with no turbo: type 0. The gauge's data is still read, and the reading leaves boost out.
     {
+        // An electric car: the engine's power reads 0 and the motor's carries the number, above 1000 kW too.
+        State electric;
+        electric.Fill();
+        electric.Put<float>(electric.layout.power, 0.0f);
+        electric.Put<float>(electric.layout.torque, 10.0f);
+        electric.Put<float>(electric.layout.motorPower, 1669134.0f);
+        electric.Put<float>(electric.layout.motorTorque, 569.0f);
+        ProData e;
+        ReadProData(&Read, &electric, electric.layout, &e);
+        Check(e.hasPower && Near(e.powerW, 1669134.0f, 1.0f) && Near(e.torqueNm, 569.0f, 0.01f),
+              "pro: an electric car's power and torque are the motor's (1669 kW here), since the engine's read 0", "%g %g", e.powerW, e.torqueNm);
+        meters::gamemem::CarSample es;
+        es.pro = e;
+        Check(Near(meters::gamemem::ReadingFromSample(es, 0, 1).powerKw, 1669.134f, 0.01f), "pro: the reading carries more than 999 kW");
+        ProData combustion;
+        ReadProData(&Read, &state, state.layout, &combustion);
+        Check(Near(combustion.powerW, 450000.0f, 1.0f) && Near(combustion.torqueNm, 807.0f, 0.01f), "pro: a combustion car (motor power 0) keeps the engine's power and torque");
         State plain;
         plain.Fill();
         plain.Put<int32_t>(plain.layout.chargeType, 0);
