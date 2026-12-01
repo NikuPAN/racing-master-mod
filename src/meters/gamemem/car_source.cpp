@@ -1176,7 +1176,9 @@ DWORD WINAPI CarThread(void*) {
             if (!driven.Update(CarLooksDriven(sample) && !raceOver && !paused, now)) {
                 if (!loggedIdle) {
                     loggedIdle = true;
-                    Log("meters: the car found is not being driven (neutral or a dead engine, and not moving: the garage or a screen after the race); the skin stays hidden until it is");
+                    Log("meters: the car found is not being driven (neutral or a dead engine, and not moving: the garage or a screen after the race); the skin stays hidden until it is "
+                        "(gear %d, engine %.0f rpm, motor limit %.0f rpm, speed %.1f km/h)", static_cast<int>(sample.rawGear), static_cast<double>(sample.rpm),
+                        static_cast<double>(sample.elecMax), static_cast<double>(sample.speedKph));
                 }
                 channel->Clear();
                 Sleep(50);

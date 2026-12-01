@@ -176,7 +176,10 @@ inline bool CarLooksDriven(const CarSample& sample) {
     const bool moving = sample.hasSpeed && (sample.speedKph >= 1.0f || sample.speedKph <= -1.0f);
     if (moving) return true;
     if (sample.hasGear && sample.rawGear == 0) return false;   // neutral and standing still
-    return sample.hasRpm && sample.rpm >= 100.0f;
+    if (sample.hasRpm && sample.rpm >= 100.0f) return true;
+    // An electric car's engine reads 0 rpm even on the starting grid, so the rpm cannot say it is being driven (the owner, 2026-12-02: its gauge appeared only
+    // once the race had started). Its motor has a limit (the optional electric-motor getter), no combustion car has one; with a gear engaged it counts.
+    return sample.hasGear && sample.rawGear != 0 && sample.elecMax >= 500.0f && sample.elecMax <= 40000.0f;
 }
 
 // Smooths CarLooksDriven in time: the garage car blinks into second gear for a fraction of a second, and a car

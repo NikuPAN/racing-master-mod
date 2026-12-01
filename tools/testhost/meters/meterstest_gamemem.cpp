@@ -229,6 +229,18 @@ void TestGameMemory() {
     Check(!CarLooksDriven(idle) && CarLooksDriven(grid) && CarLooksDriven(rolling) && !CarLooksDriven(CarSample()) && !CarLooksDriven(garage) &&
               CarLooksDriven(start),
           "reading: a car at 0 rpm and 0 km/h, and one idling in neutral (the garage), are not shown; an idling car in first gear on the grid and a car rolling backwards are");
+    // An electric car: 0 engine rpm even on the grid (the owner, 2026-12-02); its motor's limit and a gear engaged make it driven, neutral does not.
+    CarSample electricGrid = idle;
+    electricGrid.hasGear = true;
+    electricGrid.rawGear = 1;
+    electricGrid.elecMax = 18546.0f;
+    CarSample electricGarage = electricGrid;
+    electricGarage.rawGear = 0;
+    CarSample deadCombustion = idle;   // a combustion car with a dead engine in gear: no motor limit, still not shown
+    deadCombustion.hasGear = true;
+    deadCombustion.rawGear = 1;
+    Check(CarLooksDriven(electricGrid) && !CarLooksDriven(electricGarage) && !CarLooksDriven(deadCombustion),
+          "reading: an electric car standing on the grid in gear (0 engine rpm, a motor limit) is shown; in neutral, or a dead combustion engine in gear, it is not");
     DrivenFilter filter;
     bool a = filter.Update(true, 1000);
     bool b = filter.Update(true, 1300);
