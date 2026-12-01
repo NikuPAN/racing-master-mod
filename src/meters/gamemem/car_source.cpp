@@ -1065,6 +1065,7 @@ DWORD WINAPI CarThread(void*) {
     uint32_t discoverFailures = 0;
     bool loggedWaiting = false;
     bool loggedFirst = false;
+    bool loggedNegativeBoost = false;
     bool loggedIdle = false;
     bool finishArmed = false;
     bool lastFinished = false;
@@ -1191,6 +1192,11 @@ DWORD WINAPI CarThread(void*) {
                     Log("meters: gear is now %d in the game's numbers (forward gears of this car: %d, variable-gearbox flag %d)", static_cast<int>(sample.rawGear),
                         static_cast<int>(sample.topGear), static_cast<int>(sample.gearboxFlag));
                 }
+            }
+            if (!loggedNegativeBoost && sample.pro.hasCharge && sample.pro.chargeType != 0 && sample.pro.boostLive < -0.01f) {
+                loggedNegativeBoost = true;   // none was seen in any capture so far (the lowest was exactly 0): the owner wants to know of a car that shows one
+                Log("meters: this car reports a NEGATIVE boost: %.3f bar (maximum %.2f bar). The gauge shows 0 for it; tell the maker", static_cast<double>(sample.pro.boostLive),
+                    static_cast<double>(sample.pro.maxBoost));
             }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
