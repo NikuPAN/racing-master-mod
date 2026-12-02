@@ -139,6 +139,10 @@ void TestPro() {
         ProData p;
         ReadProData(&Read, &moved, moved.layout, &p);
         Check(p.hasCharge && p.hasTyres && p.hasG && p.hasPower && Near(p.gLateral, 1.5f, 0.001f), "pro: the whole layout moved by 0x120 is read the same");
+        // The update of 2026-12-02 moved the state from the engine on by 0x4050 bytes and left its head alone: the G-force's vectors stay, its divisor and flag move.
+        const ProLayout afterUpdate = meters::gamemem::ProLayoutFor(0x4050);
+        Check(afterUpdate.accel == 0x4B0 && afterUpdate.axisRight == 0xD9A0 && afterUpdate.gDivisor == 0x453D4 + 0x4050 && afterUpdate.gFlag == 0x453D0 + 0x4050 && afterUpdate.chargeType == 0xF2E0 + 0x4050,
+              "pro: with the state afterUpdate by 0x4050 the acceleration and the axes stay put while the divisor, the flag and the engine's fields move");
         const ProLayout base = meters::gamemem::ProLayoutFor(0);
         Check(meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D4, 0xF5D8) && !meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D8, 0xF5D8) &&
                   meters::gamemem::ProAnchorsMatch(meters::gamemem::ProLayoutFor(0x120), 0xF400, 0xF418, 0xF6F4, 0xF6F8),

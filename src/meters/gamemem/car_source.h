@@ -76,8 +76,9 @@ struct Getters {
     ByteField finished;                 // GetIsFinished: the race-finished flag's offset in its object
     IntField chargeType;                // GetEngineChargeType (the pro skin's extras; optional)
     FloatField maxBoost, power, torque, maxTorque;   // GetEngineChargeMaxBoost, GetEnginePower, GetEngineTorque, GetEngineMaxmumTorque (optional)
-    uintptr_t thunks[18] = {};      // the exec thunk that decoded, by name (0 = none)
-    int stringHits[18] = {};        // how many times the function's name is in the image
+    LateralGField lateralG;             // GetLateralG: where the G-force's inputs live (optional)
+    uintptr_t thunks[19] = {};      // the exec thunk that decoded, by name (0 = none)
+    int stringHits[19] = {};        // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -138,6 +139,7 @@ private:
     FloatField elecRpm_, elecMax_;
     IntField chargeType_;
     FloatField maxBoost_, power_, torque_, maxTorque_;
+    LateralGField lateralG_;
     bool proOn_ = false;                // the extras' places were checked against the game's own getters and may be read
     ProLayout proLayout_;
     PointerField playerVehicle_;
@@ -153,7 +155,7 @@ private:
     uintptr_t racerPointer_ = 0;
     uint64_t lastRacerCheckMs_ = 0;
     bool loggedAmbiguous_ = false;
-    uintptr_t thunks_[18] = {};      // the exec thunks that decoded, by name (kNames order)
+    uintptr_t thunks_[19] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;

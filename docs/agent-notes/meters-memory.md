@@ -108,6 +108,18 @@ The stand-in game (`tools/testhost/meters/fake_game.cpp`) has the table shapes a
 and the player's car. Host run 55 runs the mod's thread against it and checks the skin pixel by pixel as run 49 does, with no demo and no
 typed rev limit. A deliberately inverted `IsPlayer` test fails 6 of the cases (checked once).
 
+## The game update of 2026-12-02: one shift for every field is wrong
+
+The game was updated on 2026-12-02 (19:54). The engine speed went from 0xF618 to 0x13668 in the car's state (all fields from the engine on moved by 0x4050,
+which the pro skin's "layout moved by the same distance as the engine speed" rule followed), **but the acceleration vector (0x4B0) and the car's axes
+(0xD9A0...) did not move**, so the G meter, which had been shifted with the rest, read nothing and stayed hidden. Found by reading `GetLateralG` in the new
+executable (exec thunk, getter `mov rcx,[rcx+0x38]` ... `jmp body`, body `cmp byte [rcx+flag],0` / `movups xmm2,[rcx+axis]` / `movups xmm1,[rcx+accel]` ... `divss xmm0,[rcx+divisor]`)
+and confirmed on a capture of that build (axes unit length in all 1326 records, lateral G -6.7 to +5.7).
+Since then: `DecodeLateralGetter` (`car_decode.cpp`) reads those four places from the game's own code, `CarFinder` uses them (log line "the G-force is read from the
+places GetLateralG uses"), and without the decode `ProLayoutFor` keeps the acceleration and the axes unmoved and shifts only the divisor and the flag. The flight
+recorder's windows are still at the studied build's places and its full-state window stops at 0x46000, so **a capture of the updated build holds none of the
+G-force's divisor and flag** (`capture` shifting its blocks is still to do). After any game update run `out\gamecheck.exe` and compare its GetLateralG line.
+
 ## Risks the owner has accepted
 
 The ban risk of reading game memory is unknown (NEProtect watches this game; a read from inside the process is something it can see).

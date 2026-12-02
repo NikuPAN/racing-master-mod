@@ -32,10 +32,8 @@ ProLayout ProLayoutFor(int32_t shift) {
     l.motorPower += shift;
     l.motorTorque += shift;
     l.wheelBase += shift;
-    l.accel += shift;
-    l.axisRight += shift;
-    l.axisUp += shift;
-    l.axisForward += shift;
+    // The acceleration vector (0x4B0) and the axes (0xD9A0...) are not moved: the update of 2026-12-02 shifted everything from the engine on by 0x4050 and
+    // left the state's head alone (found by reading GetLateralG in the new executable, and confirmed on a capture of that build).
     l.gDivisor += shift;
     l.gFlag += shift;
     return l;

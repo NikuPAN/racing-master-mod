@@ -85,6 +85,22 @@ bool FollowExecThunk(const Reader& reader, uintptr_t thunk, uintptr_t* getter);
 FloatField DecodeFloatGetter(const Reader& reader, uintptr_t getter);
 IntField DecodeIntGetter(const Reader& reader, uintptr_t getter);
 PlayerChain DecodePlayerGetter(const Reader& reader, uintptr_t getter);
+// GetLateralG: where the G-force's inputs live in the car's state (read from the game's code, 2026-12-02, after the update that moved the state's tail but
+// not its head). The getter is `mov rcx,[rcx+0x38]` / `test rcx,rcx` / `jne +4` / `xorps xmm0,xmm0` / `ret` / `jmp body`; the body is
+//     cmp byte [rcx+flag],0          ; the game gives 0 when this byte is set
+//     movups xmm2,[rcx+axis]         ; the car's right axis (up and forward follow at +0x10 and +0x20)
+//     movups xmm1,[rcx+accel]        ; the acceleration vector, m/s2
+//     ...                            ; dot product
+//     divss xmm0,[rcx+divisor]       ; over 9.81
+struct LateralGField {
+    bool ok = false;
+    int32_t coreDisp = 0;   // the object's pointer to the car's state
+    int32_t flag = 0;
+    int32_t axis = 0;
+    int32_t accel = 0;
+    int32_t divisor = 0;
+};
+LateralGField DecodeLateralGetter(const Reader& reader, uintptr_t getter);
 // The exec thunk itself reads the byte: `movzx eax, byte [rcx+disp]` then `mov [r8], al`.
 ByteField DecodeInlineByteThunk(const Reader& reader, uintptr_t thunk);
 // `mov rax,[rcx+disp]` then `ret`.

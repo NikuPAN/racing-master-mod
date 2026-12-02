@@ -178,6 +178,12 @@ int main(int argc, char** argv) {
             printf("%-24s name in file: %d time(s); not decoded (optional)\n", extras[i], extraHits[i]);
         }
     }
+    if (g.lateralG.ok) {
+        printf("%-24s name in file: %d time(s); G-force: acceleration at +0x%X, axes from +0x%X, flag +0x%X, divisor +0x%X of the state\n", "GetLateralG", g.stringHits[18],
+               static_cast<unsigned>(g.lateralG.accel), static_cast<unsigned>(g.lateralG.axis), static_cast<unsigned>(g.lateralG.flag), static_cast<unsigned>(g.lateralG.divisor));
+    } else {
+        printf("%-24s name in file: %d time(s); not decoded (the G meter would use the studied build's places)\n", "GetLateralG", g.stringHits[18]);
+    }
     // The pro skin's extras: the four getters whose places the fixed layout is checked against (src/meters/gamemem/pro_data.h).
     printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeType", g.stringHits[13], g.chargeType.ok ? "int in the state" : "not decoded");
     printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeMaxBoost", g.stringHits[14], g.maxBoost.ok ? "float in the state" : "not decoded");

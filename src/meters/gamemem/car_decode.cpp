@@ -333,5 +333,51 @@ PlayerChain DecodePlayerGetter(const Reader& reader, uintptr_t getter) {
     return out;
 }
 
+LateralGField DecodeLateralGetter(const Reader& reader, uintptr_t getter) {
+    LateralGField out;
+    uint8_t buffer[kWindow];
+    Cursor c = {};
+    if (!Open(reader, getter, buffer, &c)) return out;
+    int32_t coreDisp = 0;
+    if (!MovR64FromMem(&c, kRcx, kRcx, &coreDisp)) return out;   // mov rcx, [rcx+0x38]
+    static const uint8_t testRcx[] = {0x48, 0x85, 0xC9};          // test rcx, rcx
+    static const uint8_t noState[] = {0x0F, 0x57, 0xC0, 0xC3};    // xorps xmm0,xmm0 / ret
+    int32_t skip = 0, rel = 0;
+    if (!c.Bytes(testRcx, sizeof(testRcx)) || !c.Byte(0x75) || !c.I8(&skip) || skip != 4 || !c.Bytes(noState, sizeof(noState)) || !c.Byte(0xE9) || !c.I32(&rel)) return out;
+    const uintptr_t body = c.Here() + static_cast<intptr_t>(rel);
+
+    // The body is longer than the window of the other getters (the dot product sits between the loads and the division).
+    uint8_t code[0x80];
+    Cursor b = {};
+    b.size = Fetch(reader, body, code, sizeof(code));
+    if (b.size == 0) return out;
+    b.bytes = code;
+    b.address = body;
+    int32_t flag = 0, axis = 0, accel = 0, divisor = 0;
+    static const uint8_t cmpByte[] = {0x80, 0xB9};        // cmp byte [rcx+disp32], imm8
+    static const uint8_t axisLoad[] = {0x0F, 0x10, 0x91};   // movups xmm2, [rcx+disp32]
+    static const uint8_t accelLoad[] = {0x0F, 0x10, 0x89};  // movups xmm1, [rcx+disp32]
+    if (!b.Bytes(cmpByte, sizeof(cmpByte)) || !b.I32(&flag) || !b.Byte(0x00)) return out;
+    if (!b.Bytes(axisLoad, sizeof(axisLoad)) || !b.I32(&axis)) return out;
+    if (!b.Bytes(accelLoad, sizeof(accelLoad)) || !b.I32(&accel)) return out;
+    static const uint8_t divide[] = {0xF3, 0x0F, 0x5E, 0x81};   // divss xmm0, [rcx+disp32]
+    bool found = false;
+    for (size_t j = b.i; j + 8 <= b.size && !found; ++j) {
+        if (std::memcmp(code + j, divide, sizeof(divide)) == 0) {
+            std::memcpy(&divisor, code + j + 4, 4);
+            found = true;
+        }
+    }
+    const int32_t limit = 0x1000000;
+    if (!found || flag < 0 || flag > limit || axis < 0 || axis > limit || accel < 0 || accel > limit || divisor < 0 || divisor > limit) return out;
+    out.ok = true;
+    out.coreDisp = coreDisp;
+    out.flag = flag;
+    out.axis = axis;
+    out.accel = accel;
+    out.divisor = divisor;
+    return out;
+}
+
 }  // namespace gamemem
 }  // namespace meters

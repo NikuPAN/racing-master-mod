@@ -18,14 +18,14 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 18;
+constexpr int kNameCount = 19;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
                                          "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
                                          "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle", "GetIsFinished",
-                                         "GetEngineChargeType", "GetEngineChargeMaxBoost", "GetEnginePower", "GetEngineTorque", "GetEngineMaxmumTorque"};
+                                         "GetEngineChargeType", "GetEngineChargeMaxBoost", "GetEnginePower", "GetEngineTorque", "GetEngineMaxmumTorque", "GetLateralG"};
 enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
        kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11, kFinished = 12, kChargeType = 13, kMaxBoost = 14, kPower = 15, kTorque = 16,
-       kMaxTorque = 17 };
+       kMaxTorque = 17, kLateralG = 18 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -53,6 +53,7 @@ struct GetterScan {
     ByteField finished;
     IntField chargeType;
     FloatField maxBoost, power, torque, maxTorque;
+    LateralGField lateralG;
     uintptr_t thunks[kNameCount];
 };
 
@@ -106,6 +107,7 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kPower: scan->power = DecodeFloatGetter(scan->reader, getter); ok = scan->power.ok; break;
         case kTorque: scan->torque = DecodeFloatGetter(scan->reader, getter); ok = scan->torque.ok; break;
         case kMaxTorque: scan->maxTorque = DecodeFloatGetter(scan->reader, getter); ok = scan->maxTorque.ok; break;
+        case kLateralG: scan->lateralG = DecodeLateralGetter(scan->reader, getter); ok = scan->lateralG.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -204,6 +206,7 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->power = scan.power;
     out->torque = scan.torque;
     out->maxTorque = scan.maxTorque;
+    out->lateralG = scan.lateralG;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -243,6 +246,22 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     if (rpm_.ok && chargeType_.ok && maxBoost_.ok && power_.ok && torque_.ok && maxTorque_.ok) {
         const int32_t shift = rpm_.fieldDisp - 0xF618;
         proLayout_ = ProLayoutFor(shift);
+        // The G-force's inputs are read from the game's own GetLateralG when its code has the shape the decoder knows: the game update of 2026-12-02 moved the
+        // state's tail (the divisor, the flag, everything after the engine) by 0x4050 bytes but left the acceleration vector and the axes where they were, so one
+        // shift for every field is wrong. Without the decode the layout keeps them where the studied build has them (what that update did).
+        if (lateralG_.ok && lateralG_.coreDisp == rpm_.coreDisp) {
+            proLayout_.accel = lateralG_.accel;
+            proLayout_.axisRight = lateralG_.axis;
+            proLayout_.axisUp = lateralG_.axis + 0x10;
+            proLayout_.axisForward = lateralG_.axis + 0x20;
+            proLayout_.gDivisor = lateralG_.divisor;
+            proLayout_.gFlag = lateralG_.flag;
+            Log("meters: the game's memory: the G-force is read from the places GetLateralG uses (acceleration at 0x%X, axes from 0x%X, flag 0x%X, divisor 0x%X)",
+                static_cast<unsigned>(lateralG_.accel), static_cast<unsigned>(lateralG_.axis), static_cast<unsigned>(lateralG_.flag), static_cast<unsigned>(lateralG_.divisor));
+        } else {
+            Log("meters: the game's memory: GetLateralG was not decoded; the G-force is read from the studied build's places (flag and divisor moved by 0x%X)",
+                static_cast<unsigned>(shift));
+        }
         proOn_ = ProAnchorsMatch(proLayout_, chargeType_.fieldDisp, maxBoost_.fieldDisp, power_.fieldDisp, torque_.fieldDisp) &&
                  chargeType_.coreDisp == rpm_.coreDisp && maxBoost_.coreDisp == rpm_.coreDisp && power_.coreDisp == rpm_.coreDisp &&
                  torque_.coreDisp == rpm_.coreDisp;
@@ -269,7 +288,9 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
             static_cast<unsigned>(playerVehicle_.disp));
     } else {
         Log("meters: the game's memory: GetPlayerVehicle was not recognised; the player's car is picked by the IsPlayer test");
-    }    for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
+    }
+    for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
+    lateralG_ = found.lateralG;
     Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s, "
         "electric motor speed %s, electric motor limit %s",
         topGear_.ok ? "decoded" : "not decoded", maxSpeed_.ok ? "decoded" : "not decoded",
@@ -1066,6 +1087,7 @@ DWORD WINAPI CarThread(void*) {
     bool loggedWaiting = false;
     bool loggedFirst = false;
     bool loggedNegativeBoost = false;
+    bool loggedNoG = false;
     bool loggedIdle = false;
     bool finishArmed = false;
     bool lastFinished = false;
@@ -1199,6 +1221,10 @@ DWORD WINAPI CarThread(void*) {
                 loggedNegativeBoost = true;   // none was seen in any capture so far (the lowest was exactly 0): the owner wants to know of a car that shows one
                 Log("meters: this car reports a NEGATIVE boost: %.3f bar (maximum %.2f bar). The gauge shows 0 for it; tell the maker", static_cast<double>(sample.pro.boostLive),
                     static_cast<double>(sample.pro.maxBoost));
+            }
+            if (!loggedNoG && (sample.pro.hasTyres || sample.pro.hasPower) && !sample.pro.hasG && sample.speedKph > 20.0f) {
+                loggedNoG = true;
+                Log("meters: the G-force cannot be read for this car (its acceleration, axes, flag or divisor are not where the game's GetLateralG says, or fail the sanity checks); the G meter stays hidden");
             }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
