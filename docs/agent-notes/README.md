@@ -28,3 +28,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [meters-window.md](meters-window.md) — the meter window: why the skin has a window of its own (Smooth Motion flicker), how it draws, the per-thread ImGui context, what is verified
 - [builds.md](builds.md) — the three builds (all, music, hud): what each holds, the macros and files that make the difference, how each is released and why the hud release is not marked Latest
 - [meters-capture.md](meters-capture.md) — what else the game's car holds (boost, tyre temperature, G-force, suspension) from its own getters, and the `[meters] capture=1` flight recorder that captures it
+- [chinese-wording.md](chinese-wording.md) — the Chinese terms and style the docs use, and the phrasings the owner found unnatural (2026-12-03)
