@@ -155,7 +155,11 @@ function Draw-SportFace([string]$Path, [int]$Size, [double]$Max, [double]$Major,
         $round.AddArc(($px + $pw - $d), ($py + $ph - $d), $d, $d, 0, 90)
         $round.AddArc($px, ($py + $ph - $d), $d, $d, 90, 90)
         $round.CloseFigure()
-        $g.FillPath((New-Object System.Drawing.SolidBrush($Panel.Fill)), $round)
+        # A see-through face gets a see-through square, written over it (SourceCopy) so it is as faint as the face, not darker than it.
+        $panelFill = if ($FaceAlpha -lt 255) { [System.Drawing.Color]::FromArgb($FaceAlpha, $Panel.Fill) } else { $Panel.Fill }
+        if ($FaceAlpha -lt 255) { $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy }
+        $g.FillPath((New-Object System.Drawing.SolidBrush($panelFill)), $round)
+        $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver
         $g.DrawPath((New-Object System.Drawing.Pen((Color 70 74 84), 2)), $round)
     }
     if ($Unit -and -not $RedLayer) {
@@ -244,11 +248,12 @@ smooth=40
 # number, tight, near the bottom of the dial (classic's number in sport's dense digits). The tachometer's ticks, numbers and red end are not
 # pictures: the mod draws them for the range the car gets (type=scale), so only the dial's rim, face and labels are made here.
 $normal = Join-Path $out 'normal'
+$faceAlpha = 153   # the black faces are 60 % opaque in both skins (the owner, 2026-12-02); the rim, ticks, numbers and needles stay solid
 foreach ($s in $speedScales) {
-    Draw-SportFace (Join-Path $normal "speed_face_$($s.Id).png") 240 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 $null -1 'speed'
+    Draw-SportFace (Join-Path $normal "speed_face_$($s.Id).png") 240 $s.Max $s.Major $s.Small $s.Mid $s.Minor 'km/h' 0.05 0.885 $null -1 'speed' '' -FaceAlpha $faceAlpha
 }
 # The tachometer's face without marks, and the digits its numbers are made from (the bold face of the old sport numbers, 23 px, in cells 15 wide).
-Draw-SportFace (Join-Path $normal 'rpm_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } -1 'rpm' '' -NoMarks
+Draw-SportFace (Join-Path $normal 'rpm_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.05 0.64 @{ Rect = @(138, 236, 44, 40); Fill = (Color 14 15 18) } -1 'rpm' '' -NoMarks -FaceAlpha $faceAlpha
 Draw-Atlas (Join-Path $normal 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
 Draw-SportNeedle (Join-Path $normal 'rpm_needle.png') 14 180 34
 Draw-SportNeedle (Join-Path $normal 'speed_needle.png') 12 135 26
@@ -352,9 +357,9 @@ Set-Content -Path (Join-Path $normal 'skin.ini') -Value $ini -Encoding utf8
 # numbered ticks (only on a car with a turbo, the game's own charge type), the four tyres as a two by two of rounded rectangles marked FL, FR, RL and RR (blue under 60 degrees,
 # green to 95, red above), and the G meter on the same dark face as the dials. 480 x 400 pixels.
 $pro = Join-Path $out 'pro'
-$faceAlpha = 153   # the black faces are 60 % opaque (40 % see-through; the owner, 2026-12-02: 40 % opaque was too faint); the rim, ticks, numbers and needles stay solid
+# $faceAlpha (153, 60 % opaque) is set above for the normal skin; 40 % opaque was too faint for the owner (2026-12-02).
 Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -FaceAlpha $faceAlpha -Labels @(
-    @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 184; Y = 273; Size = 14 })
+    @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 })
 Draw-Atlas (Join-Path $pro 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
 Draw-SportNeedle (Join-Path $pro 'rpm_needle.png') 14 180 34
 Draw-SportHub (Join-Path $pro 'rpm_hub.png') 46
@@ -362,6 +367,13 @@ Draw-Atlas (Join-Path $pro 'digits_gear.png') 34 48 'Segoe UI' (Color 250 190 60
 Draw-Atlas (Join-Path $pro 'digits_speed.png') 28 42 'Segoe UI' (Color 240 242 248) 0.865 10
 Draw-Atlas (Join-Path $pro 'digits_power.png') 14 22 'Segoe UI' (Color 214 218 228) 0.8 10
 Draw-Atlas (Join-Path $pro 'digits_torque.png') 10 16 'Segoe UI' (Color 190 196 210) 0.8 10
+# The unit word for the power: a picture of its own, so it goes with the power when the player hides that group (the owner, 2026-12-02).
+$kwCanvas = New-Canvas 32 20
+$kwFont = New-Object System.Drawing.Font('Segoe UI', [single]14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+$kwFormat = New-Object System.Drawing.StringFormat
+$kwFormat.Alignment = 'Center'; $kwFormat.LineAlignment = 'Center'
+$kwCanvas.Graphics.DrawString('kW', $kwFont, (New-Object System.Drawing.SolidBrush((Color 200 204 214))), [single]16, [single]10, $kwFormat)
+Save-Canvas $kwCanvas (Join-Path $pro 'kw_label.png')
 # The unit word for the torque, a small picture of its own.
 $nmCanvas = New-Canvas 24 16
 $nmFont = New-Object System.Drawing.Font('Segoe UI Semibold', [single]12, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
@@ -537,7 +549,7 @@ type=bar
 source=power
 picture=power_fill.png
 at=255,402
-max_value=1000
+max_value=auto
 requires=power
 
 [element.power_number]
@@ -548,6 +560,12 @@ cell=14x22
 at=267,412
 digits=4
 align=centre
+requires=power
+
+[element.kw_label]
+type=image
+picture=kw_label.png
+at=318,413
 requires=power
 
 [element.torque_number]

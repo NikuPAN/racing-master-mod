@@ -2,6 +2,42 @@
 
 Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
+## 0.3.0 (2026-12-02)
+
+A second skin with more data, hotkeys, and a fix for the game update of 2 December.
+
+- **A new skin, `pro`.** One combined tachometer with the gear and speed inside it and a power bar under them, with the power (kW) and the torque (Nm) below the bar. Above it the four tyre temperatures (blue under 50 degrees, green 50 to 79, yellow 80 to 98, red from 99). On its left a boost gauge (only on a car with a turbo) and a G meter. Use it with `skin=pro` under `[meters]` in `settings.ini`; `normal` stays the default.
+- **The boost gauge** shows five numbers: 0 and four equal steps up to the car's own maximum boost, with a turbo picture and the unit under it. `boost_unit=psi` switches the numbers and the unit to psi.
+- **The G meter** is a full circle that goes to 5 G, with rings at 1, 3 and 5 G and the sideways and forward G as numbers.
+- **The power bar fills to the car's own claimed maximum power** (the engine plus any electric motors), so every car reaches a full bar at its own maximum. The 999 kW limit is gone: power shows up to four digits.
+- **Electric cars:** power and torque come from the motor (they showed 0 before), and the gauge appears on the starting grid, not only once the race has started.
+- **Hotkeys** (hold Ctrl+Shift with the game in front): `S` switches to the next skin without a restart, `G`, `B`, `T` and `P` hide or show the G meter, the boost gauge, the tyres, and the power and torque. Nothing is saved; `hotkeys=off` under `[meters]` switches them off. They work by asking Windows whether the keys are held (no keyboard hook; the game still gets every key).
+- **The dark faces of both skins are 60% opaque**, so you can see the game through them. The numbers, ticks and needles stay solid. This also changes `normal`.
+- **Follows the game update of 2026-12-02.** The update moved where the car's data sits, and the G meter read nothing; the meters now take the G-force's places from the game's own code, so a later update that moves them is followed.
+- A fix for the skin staying hidden after retrying a race (the skin's window is put back on top when the game's window has come above it). **Not yet confirmed in the real game.**
+
+Update by replacing both `version.dll` and the whole `skins` folder (see INSTALL.txt). A `settings.ini` that says `skin=sport` or `skin=classic` must say `normal` or `pro`.
+
+Still not verified or not working: recordings do not contain the meters (turn on NVIDIA's Desktop capture or record the whole screen); the electric cars' power and torque and the starting-grid gauge were fixed from the captured data and have not been seen in the real game; exclusive full screen has not been tried.
+
+## 0.3.0 (2026-12-02) 繁體中文
+
+多了一款資訊更多的外觀、快捷鍵，也配合 12 月 2 日的遊戲更新。
+
+- **新外觀 `pro`。**一個合併的轉速表，檔位和時速在錶盤裡，下面是功率條，功率條下面是功率（千瓦）和扭力（牛頓米）。錶盤上方是四個輪胎的溫度（低於 50 度藍色，50 到 79 度綠色，80 到 98 度黃色，99 度以上紅色）。左邊是渦輪增壓表（有渦輪的車才有）和 G 力表。在 `settings.ini` 的 `[meters]` 裡寫 `skin=pro` 就能用；預設還是 `normal`。
+- **渦輪增壓表**固定五個數字：0，加上把這台車的最大增壓分成四等份的四個數字，下面有渦輪圖案和單位。寫 `boost_unit=psi` 數字和單位都改成 psi。
+- **G 力表**是一個整圓，最大到 5 G，圈上標著 1、3、5 G，左右和前後的 G 值用數字顯示。
+- **功率條填滿的比例是目前功率除以這台車標示的最大功率**（引擎加上電動馬達），所以每台車都在自己的最大值那裡滿格。999 千瓦的上限拿掉了，功率最多可以顯示四位數。
+- **電動車：**功率和扭力改成讀馬達的數字（以前一直是 0），起跑線上就會顯示，不用等比賽開始。
+- **快捷鍵**（遊戲在最前面時，按住 Ctrl+Shift 再按字母）：`S` 換下一個外觀，不用重開遊戲；`G`、`B`、`T`、`P` 顯示或隱藏 G 力表、渦輪增壓表、輪胎、功率和扭力。設定不會被記住；在 `[meters]` 裡寫 `hotkeys=off` 就關掉。做法是問 Windows 這幾個鍵有沒有被按住（沒有鍵盤鉤子，按鍵照樣送給遊戲）。
+- **兩款外觀的黑色底都改成 60% 不透明**，可以透過它看到後面的遊戲畫面。數字、刻度和指針不透明。`normal` 也跟著變了。
+- **配合 2026 年 12 月 2 日的遊戲更新。**更新把車的資料搬了位置，G 力表因此讀不到；現在 G 力的位置是從遊戲自己的程式碼找出來的，以後再搬也找得到。
+- 修正重試比賽後儀表一直不出現的問題（遊戲視窗跑到儀表視窗上面時，把儀表視窗放回最上層）。**還沒在真正的遊戲裡確認。**
+
+更新方式是把 `version.dll` 和整個 `skins` 資料夾都換掉（見 INSTALL.txt）。如果 `settings.ini` 寫的是 `skin=sport` 或 `skin=classic`，要改成 `normal` 或 `pro`。
+
+還沒確認或做不到的事：錄影錄不到儀表（請開啟 NVIDIA 的桌面擷取，或錄整個螢幕）；電動車的功率、扭力和起跑線上的顯示，是依擷取到的資料修正的，還沒在真正的遊戲裡看過；還沒試過獨佔全螢幕。
+
 ## 0.2.0 (2026-11-30)
 
 One skin instead of two, and a tachometer that fits every car.

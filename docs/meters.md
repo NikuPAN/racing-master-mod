@@ -20,11 +20,11 @@
 
 **pro**：只有一個合併的轉速表，放在最右邊，其他的資料圍在它旁邊。
 
-- **錶盤**：上半是檔位，下半是時速。時速下面有一條功率條，功率條下面是功率（千瓦）和扭力（牛頓米），扭力只有數字。
+- **錶盤**：上半是檔位，下半是時速。時速下面有一條功率條，功率條下面是功率（千瓦）和扭力（牛頓米），扭力只有數字。功率條填滿的比例是目前功率除以這台車標示的最大功率，所以每台車都會在自己的最大值那裡滿格。
 - **輪胎**：錶盤上方四個方塊，標著 FL、FR、RL、RR（左前、右前、左後、右後），裡面是輪胎溫度。藍色是低於 50 度，綠色 50 到 79 度，黃色 80 到 98 度，紅色 99 度以上。
 - **渦輪增壓表**：在錶盤左邊，只有裝了渦輪的車才會出現。固定五個數字：0，加上把這台車的最大增壓分成四等份的四個數字。單位預設是 bar，想改成 psi，看下面的設定。
 - **G 力表**：在渦輪增壓表下面，一個圓圈加一個光點，光點會跟著車身承受的力移動。圈上標著 1、3、5 G，下方兩個數字是左右和前後的 G 值。
-- 錶盤、渦輪增壓表和 G 力表的黑色底是 60% 不透明，隱約看得到後面的遊戲畫面。數字、刻度和指針不透明。
+- 錶盤、渦輪增壓表和 G 力表的黑色底是 60% 不透明，隱約看得到後面的遊戲畫面（`normal` 外觀的錶盤也一樣）。數字、刻度和指針不透明。
 
 ### 快捷鍵
 
@@ -136,11 +136,11 @@ The warnings on the [front page](../README.md) apply too: the game does not allo
 
 **pro**: one combined tachometer at the far right, with everything else around it.
 
-- **The dial**: the gear in the upper half, the speed in the lower half. Under the speed is a power bar, and under that the power (kW) and the torque (Nm, as a number only).
+- **The dial**: the gear in the upper half, the speed in the lower half. Under the speed is a power bar, and under that the power (kW) and the torque (Nm, as a number only). The bar fills by the current power over the car's own claimed maximum power, so every car reaches a full bar at its own maximum.
 - **Tyres**: four squares above the dial marked FL, FR, RL and RR (front left, front right, rear left, rear right), each showing the tyre's temperature. Blue is under 50 degrees, green 50 to 79, yellow 80 to 98, red 99 and up.
 - **Boost gauge**: left of the dial, shown only on a car with a turbo. It always has five numbers: 0, then the car's maximum boost in four equal steps. The unit is bar unless you change it to psi in the settings below.
 - **G meter**: under the boost gauge, a circle with a dot that moves with the force on the car. Rings mark 1, 3 and 5 G, and the two numbers below are sideways and forward G.
-- The black faces of the dial, the boost gauge and the G meter are 60% opaque, so the game shows through a little. Numbers, ticks and needles are solid.
+- The black faces of the dial, the boost gauge and the G meter are 60% opaque, so the game shows through a little (the dials of the `normal` look too). Numbers, ticks and needles are solid.
 
 ### Hotkeys
 
