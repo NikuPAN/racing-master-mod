@@ -813,7 +813,8 @@ try {
         @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' },
         @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '26 elements, 20 pictures'; Shot = 'meters-pro-9000' },
         @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '26 elements, 20 pictures'; Shot = 'meters-pro-17000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '26 elements, 20 pictures'; Shot = 'meters-pro-psi'; Psi = $true })
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '26 elements, 20 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '26 elements, 20 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
@@ -821,11 +822,14 @@ try {
         New-Item -ItemType Directory -Force $skinRoot | Out-Null
         Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
         $counts = $case.Elements
-        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
+        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot; RACING_MASTER_MOD_TEST_METERS_HIDDEN = [string]$case.Hidden } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
         $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
         Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn ($($case.Limit) rpm)" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
         if (-not $panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -or $panelRun.Log.Contains('meters: problem:') -or $panelRun.Log.Contains('meters: note:')) { ($panelRun.Log -split "`n" | Where-Object { $_ -match 'meters:' }) | ForEach-Object { Write-Host "      $_" } }
         Record "meters: the sample skin $sample uses the typed rev limit for its rpm numbers ($($case.Limit) rpm)" ($panelRun.Log.Contains("rev limit you gave, $($case.Limit) rpm"))
+        if ($case.Hidden) {
+            Record 'meters: the hotkeys'' groups can be hidden (G meter, boost gauge, tyres, power): each says so in the log' ($panelRun.Log.Contains('hotkey: the G meter hidden') -and $panelRun.Log.Contains('hotkey: the boost gauge hidden') -and $panelRun.Log.Contains('hotkey: the tyres hidden') -and $panelRun.Log.Contains('hotkey: the power and torque hidden'))
+        }
     }
 
     # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the

@@ -38,6 +38,7 @@ bool g_windowMode = false;                     // the skin has a window of its o
 // ---- frame thread only ----------------------------------------------------------------------------------
 
 LoadedSkin* g_skin = nullptr;                              // the skin on screen
+uint32_t g_hiddenGroups = 0;                              // what the hotkeys hid (DrawSetHiddenGroups)
 ID3D11ShaderResourceView* g_views[kMaxPictures] = {};      // one per picture of g_skin, null when not made
 ID3D11Device* g_device = nullptr;                          // the panel's device, not AddRef'd here
 bool g_viewsReady = false;                                 // every picture of g_skin has its view
@@ -680,6 +681,14 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
     g_fixedDemoSeconds = fixedDemoSeconds;
 }
 
+uint32_t DrawHiddenGroups() {
+    return g_hiddenGroups;
+}
+
+void DrawSetHiddenGroups(uint32_t bits) {
+    g_hiddenGroups = bits;
+}
+
 void DrawSetSkin(LoadedSkin* skin) {
     LoadedSkin* waiting = g_mailbox.exchange(skin, std::memory_order_release);
     delete waiting;   // one the frame thread never took
@@ -735,6 +744,9 @@ void DrawFrame(float displayWidth, float displayHeight) {
         }
         if ((reading.valid & e.requireBits) != e.requireBits) {
             continue;   // the car gives none of what this element needs (requires=boost on a car with no turbo)
+        }
+        if ((e.requireBits & g_hiddenGroups) != 0) {
+            continue;   // the player hid this group with a hotkey
         }
         float value = 0.0f;
         switch (e.type) {

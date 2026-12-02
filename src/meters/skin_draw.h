@@ -28,6 +28,11 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
 // is replaced). A skin not yet taken by the frame thread is deleted by this call.
 void DrawSetSkin(LoadedSkin* skin);
 
+// The groups of the skin the player hid with the hotkeys: the reading's valid bits (kHasG, kHasBoost, kHasTyres, kHasPower). An element that requires
+// one of them is not drawn. Called on the thread that draws (the meter window's), so a plain variable.
+uint32_t DrawHiddenGroups();
+void DrawSetHiddenGroups(uint32_t bits);
+
 // Window mode (src/meters/window): the skin is drawn at the top-left of a window of its own, by that window's thread with its own Dear ImGui
 // context, instead of through the panel's frame. Worker, before the thread starts.
 void DrawSetWindowMode(bool on);

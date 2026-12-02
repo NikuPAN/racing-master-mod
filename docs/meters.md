@@ -26,6 +26,20 @@
 - **G 力表**：在渦輪增壓表下面，一個圓圈加一個光點，光點會跟著車身承受的力移動。圈上標著 1、3、5 G，下方兩個數字是左右和前後的 G 值。
 - 錶盤、渦輪增壓表和 G 力表的黑色底是 60% 不透明，隱約看得到後面的遊戲畫面。數字、刻度和指針不透明。
 
+### 快捷鍵
+
+遊戲在最前面的時候，按住 **Ctrl+Shift** 再按一個字母：
+
+| 按鍵 | 功能 |
+|---|---|
+| Ctrl+Shift+S | 換下一個外觀（`skins` 資料夾裡有幾個就輪流換，不用重開遊戲） |
+| Ctrl+Shift+G | 顯示或隱藏 G 力表 |
+| Ctrl+Shift+B | 顯示或隱藏渦輪增壓表 |
+| Ctrl+Shift+T | 顯示或隱藏輪胎溫度 |
+| Ctrl+Shift+P | 顯示或隱藏功率和扭力 |
+
+隱藏的只是畫面上的那一組，遊戲和別的資料都不受影響。重開遊戲後，外觀和顯示都回到 `settings.ini` 裡的設定。如果這些按鍵跟你其他的程式衝突，在 `[meters]` 裡寫 `hotkeys=off` 就關掉了。
+
 ### 安裝
 
 1. 到 **Releases** 找標題是「Speedometer and tachometer」的那一版，下載 `racing-master-hud.zip`，解壓縮。
@@ -56,6 +70,8 @@ scale=100
 margin=24
 ; 渦輪增壓表的單位：bar 或 psi（pro 外觀）
 boost_unit=bar
+; 快捷鍵（Ctrl+Shift+S、G、B、T、P）：on 或 off
+hotkeys=on
 ```
 
 如果有哪台車的轉速上限讀不到，轉速表會不顯示。這時可以用 `rev_limit=9000` 這樣的一行（1000 到 40000）自己告訴它，`mod.log` 會說明有沒有這個情況。
@@ -90,9 +106,10 @@ boost_unit=bar
 1. **怎麼載入。**儀表是一個叫 `version.dll` 的檔案，放在 `g112-Win64-Shipping.exe` 旁邊。Windows 會先載入它，而不是系統自己的 `version.dll`。它把原本的 17 個函式原封不動轉給系統那一份，所以遊戲看不出差別。只有在這個遊戲的程式裡它才會動，別的程式載入它，它只負責轉發。
 2. **怎麼找到數字。**啟動後，一條執行緒在遊戲程式的資料區裡，找 Unreal Engine 4.26 的名稱表和物件表（靠它們的形狀認出來）。接著用遊戲自己登記的函式名稱（例如 `GetEngineRPM`、`GetSpeedKPH`、`GetCurrentGear`）找到取得數字的程式碼，讀那幾行機器碼，從裡面看出每個數字放在車的資料結構的哪個位置。位置不是寫死的，遊戲更新只要沒有改動那段程式碼的樣子，儀表還是找得到。
 3. **怎麼讀。**每秒讀約 100 次，每次都用有保護的方式讀（讀不到就放棄，不會讓遊戲當掉）。整個過程不執行遊戲的任何函式，不寫入，不改程式碼。哪一台是你的車，是看遊戲自己的比賽進度記錄裡寫的是哪一台，不是用猜的。
-4. **怎麼畫。**儀表自己開一個透明、可以點穿、永遠在最上面的視窗，用自己的 Direct3D 裝置畫好，再交給 Windows 疊在遊戲上。它不建立畫面輸出（swap chain），也不掛 `Present`，所以 NVIDIA Smooth Motion 不會讓它閃。代價是它不在遊戲自己的畫面裡，用 NVIDIA 的遊戲錄影不會錄到儀表。
-5. **它沒有做的事。**沒有驅動程式，沒有從外部注入，沒有開啟遊戲的行程去讀或寫，沒有隱藏模組或視窗，沒有碰反作弊的任何東西，沒有網路連線。視窗和 `version.dll` 都是一般看得到的東西。
-6. **診斷模式。**`settings.ini` 裡的 `[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的一些原始記憶體片段寫進檔案，給作者查遊戲還有哪些資料。同樣只讀。要不要開由你決定，不開就完全不會做。
+4. **快捷鍵怎麼偵測。**儀表的視窗執行緒每次醒來，只在遊戲視窗在最前面的時候，問 Windows 一次 Ctrl、Shift、Alt 和 S、G、B、T、P 這幾個鍵有沒有被按住（`GetAsyncKeyState`）。這是看，不是攔截：沒有鍵盤鉤子，按鍵照樣送給遊戲，也不會讀取你按了別的什麼鍵。`hotkeys=off` 時完全不問。
+5. **怎麼畫。**儀表自己開一個透明、可以點穿、永遠在最上面的視窗，用自己的 Direct3D 裝置畫好，再交給 Windows 疊在遊戲上。它不建立畫面輸出（swap chain），也不掛 `Present`，所以 NVIDIA Smooth Motion 不會讓它閃。代價是它不在遊戲自己的畫面裡，用 NVIDIA 的遊戲錄影不會錄到儀表。
+6. **它沒有做的事。**沒有驅動程式，沒有從外部注入，沒有開啟遊戲的行程去讀或寫，沒有隱藏模組或視窗，沒有碰反作弊的任何東西，沒有網路連線。視窗和 `version.dll` 都是一般看得到的東西。
+7. **診斷模式。**`settings.ini` 裡的 `[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的一些原始記憶體片段寫進檔案，給作者查遊戲還有哪些資料。同樣只讀。要不要開由你決定，不開就完全不會做。
 
 ### 限制
 
@@ -125,6 +142,20 @@ The warnings on the [front page](../README.md) apply too: the game does not allo
 - **G meter**: under the boost gauge, a circle with a dot that moves with the force on the car. Rings mark 1, 3 and 5 G, and the two numbers below are sideways and forward G.
 - The black faces of the dial, the boost gauge and the G meter are 60% opaque, so the game shows through a little. Numbers, ticks and needles are solid.
 
+### Hotkeys
+
+While the game is in front, hold **Ctrl+Shift** and press a letter:
+
+| Keys | Does |
+|---|---|
+| Ctrl+Shift+S | switch to the next look (all the folders in `skins`, one after the other, no restart) |
+| Ctrl+Shift+G | show or hide the G meter |
+| Ctrl+Shift+B | show or hide the boost gauge |
+| Ctrl+Shift+T | show or hide the tyre temperatures |
+| Ctrl+Shift+P | show or hide the power and torque |
+
+Hiding only takes that group off the screen; the game and the other readings are not affected. After a restart the look and what is shown go back to what `settings.ini` says. If these keys clash with another program, write `hotkeys=off` under `[meters]`.
+
 ### Install
 
 1. Under **Releases**, find the one titled "Speedometer and tachometer", download `racing-master-hud.zip` and unzip it.
@@ -155,6 +186,8 @@ scale=100
 margin=24
 ; the boost gauge's unit: bar or psi (the pro look)
 boost_unit=bar
+; the hotkeys (Ctrl+Shift+S, G, B, T, P): on or off
+hotkeys=on
 ```
 
 If a car's rev limit cannot be read, the tachometer stays hidden. A line such as `rev_limit=9000` (1000 to 40000) tells it the limit yourself, and `mod.log` says whether that case came up.
@@ -189,9 +222,10 @@ If a car's rev limit cannot be read, the tachometer stays hidden. A line such as
 1. **How it loads.** The mod is a file called `version.dll` placed next to `g112-Win64-Shipping.exe`. Windows loads it instead of the system's `version.dll`; it forwards the original 17 functions unchanged to the real one, so the game cannot tell the difference. It only starts inside this game's process; in any other program it only forwards.
 2. **How it finds the numbers.** After start-up a thread looks through the game executable's data for Unreal Engine 4.26's name table and object table (recognised by their shape). Then, using the function names the game registers itself (`GetEngineRPM`, `GetSpeedKPH`, `GetCurrentGear` and so on), it finds the code that fetches each number and reads those few instructions to see where in the car's data structure each number lives. The places are not hard-coded, so a game update that does not change the shape of that code is still followed.
 3. **How it reads.** About 100 times a second, with guarded reads (an unreadable address is given up on, it cannot crash the game). No game function is ever run, nothing is written, no code is patched. Which car is yours is taken from the game's own race-progress record, not guessed.
-4. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it.
-5. **What it does not do.** No driver, no injection from outside, no opening of the game's process to read or write it, no hiding of the module or window, no touching of anything of the anti-cheat's, no network connection. The window and `version.dll` are ordinary, visible things.
-6. **Diagnostic mode.** `[meters] capture=1` in `settings.ini` (off by default) writes raw windows of your own car's memory to a file while you drive, so the author can find what else the game holds. Also read only. It is your choice, and when it is off nothing of it happens.
+4. **How the hotkeys are noticed.** Each time the meter window's thread wakes, and only while the game's window is in front, it asks Windows once whether Ctrl, Shift, Alt and the letters S, G, B, T and P are held (`GetAsyncKeyState`). That is looking, not intercepting: there is no keyboard hook, the game still receives every key, and no other key is read. With `hotkeys=off` it asks nothing.
+5. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it.
+6. **What it does not do.** No driver, no injection from outside, no opening of the game's process to read or write it, no hiding of the module or window, no touching of anything of the anti-cheat's, no network connection. The window and `version.dll` are ordinary, visible things.
+7. **Diagnostic mode.** `[meters] capture=1` in `settings.ini` (off by default) writes raw windows of your own car's memory to a file while you drive, so the author can find what else the game holds. Also read only. It is your choice, and when it is off nothing of it happens.
 
 ### Limits
 

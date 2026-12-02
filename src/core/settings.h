@@ -68,6 +68,9 @@ struct MeterSettings {
     bool capture = false;
     // [meters] boost_unit=psi (the owner, 2026-12-01): the boost gauge is numbered in psi instead of bar, and a skin may give another face picture for it (picture_psi=).
     bool boostPsi = false;
+    // [meters] hotkeys=off (the owner, 2026-12-02): Ctrl+Shift+S switches to the next skin and Ctrl+Shift+G, B, T and P hide or show the G meter, the boost gauge, the tyres
+    // and the power and torque, while the game is in front (src/meters/window). On by default; off for a player whose other programs use those keys.
+    bool hotkeys = true;
 };
 
 struct Settings {

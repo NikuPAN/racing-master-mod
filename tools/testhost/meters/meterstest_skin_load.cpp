@@ -2,6 +2,7 @@
 #include "meterstest.h"
 
 #include "meters/skin.h"
+#include "meters/skin_switch.h"
 
 #include <windows.h>
 
@@ -268,6 +269,12 @@ void TestSkinLoad() {
         Check(names.size() == 13 && hasNight && hasChinese && !hasEmpty && sorted,
               "skin list: the folders with a skin.ini are listed, sorted; a folder without one is not", "%zu names", names.size());
         Check(meters::ListSkinFolders(work.Root() + L"\\none").empty(), "skin list: a root that does not exist lists nothing");
+
+        // The hotkey's choice: the next folder, wrapping round; the first for a name not in the list; nothing for an empty list; letter case ignored.
+        const std::vector<std::wstring> two = {L"normal", L"pro"};
+        Check(meters::NextSkinName(two, L"normal") == L"pro" && meters::NextSkinName(two, L"pro") == L"normal" && meters::NextSkinName(two, L"PRO") == L"normal" &&
+                  meters::NextSkinName(two, L"gone") == L"normal" && meters::NextSkinName(std::vector<std::wstring>(), L"normal").empty(),
+              "skin switch: the hotkey goes to the next skin, wraps round, starts at the first for an unknown name and does nothing for an empty folder");
     }
 }
 

@@ -17,3 +17,8 @@ void MetersStart(const MeterSettings& settings, bool panelOn);
 
 // Any thread: true once MetersStart found the meters switched on and able to run.
 bool MetersRunning();
+
+// The hotkeys (the meter window's thread; [meters] hotkeys): the next skin in the skins folder, and hide or show one group of the skin: 'G' the G meter,
+// 'B' the boost gauge, 'T' the tyres, 'P' the power and torque. Each logs what it did; the skin that cannot be loaded stays as it was.
+void MetersSwitchSkin();
+void MetersToggleGroup(char letter);

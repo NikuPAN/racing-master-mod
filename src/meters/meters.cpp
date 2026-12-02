@@ -4,6 +4,7 @@
 #include "gamemem/car_source.h"
 #include "skin.h"
 #include "skin_draw.h"
+#include "skin_switch.h"
 #include "telemetry.h"
 
 #include "../core/log.h"
@@ -35,6 +36,16 @@ std::wstring Widen(const char* utf8) {
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, &wide[0], n);
     wide.resize(wcslen(wide.c_str()));
     return wide;
+}
+
+// The skin on screen, by folder name. A function-local static pointer: no start-up constructor (build gate 3).
+std::wstring& CurrentSkin() {
+    static std::wstring* name = new std::wstring();
+    return *name;
+}
+
+std::wstring SkinsFolder() {
+    return std::wstring(LogDirectory()) + L"\\skins";
 }
 
 void LogMessages(const std::vector<meters::SkinMessage>& messages) {
@@ -130,6 +141,15 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
             }
         }
         meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
+        CurrentSkin() = Widen(settings.skin);
+        if (ModIsTestHost()) {
+            // Test host only: start with some groups hidden, as the hotkeys would leave them (letters g, b, t, p).
+            wchar_t hidden[16] = L"";
+            const DWORD h = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_METERS_HIDDEN", hidden, 16);
+            if (h > 0 && h < 16) {
+                for (const wchar_t* c = hidden; *c; ++c) MetersToggleGroup(static_cast<char>(*c));
+            }
+        }
         if (!settings.demo) {
             if (meters::gamemem::CarSourceStart(&GameChannel(), settings.revLimit, settings.capture)) {
                 Log("meters: the skin follows the player's car, read from the game's memory (read only; nothing is written to the game)");
@@ -155,4 +175,42 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
 
 bool MetersRunning() {
     return g_running != 0;
+}
+
+void MetersSwitchSkin() {
+    if (!g_running) return;
+    const std::vector<std::wstring> names = meters::ListSkinFolders(SkinsFolder());
+    if (names.size() < 2) {
+        Log("meters: hotkey: there is only %u skin in the skins folder, so there is nothing to switch to. Put another skin's folder next to it.", static_cast<unsigned>(names.size()));
+        return;
+    }
+    const std::wstring next = meters::NextSkinName(names, CurrentSkin());
+    meters::LoadedSkin skin;
+    std::vector<meters::SkinMessage> messages;
+    const bool ok = meters::LoadSkinFolder(SkinsFolder() + L"\\" + next, &skin, &messages);
+    LogMessages(messages);
+    char shown[64] = "";
+    WideCharToMultiByte(CP_UTF8, 0, next.c_str(), -1, shown, sizeof(shown), nullptr, nullptr);
+    if (!ok) {
+        Log("meters: hotkey: the skin \"%s\" did not load, so the one on screen stays", shown);
+        return;
+    }
+    meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
+    CurrentSkin() = next;
+    Log("meters: hotkey: switched to the skin \"%s\" (%u skins in the folder)", shown, static_cast<unsigned>(names.size()));
+}
+
+void MetersToggleGroup(char letter) {
+    uint32_t bit = 0;
+    const char* what = "";
+    switch (letter) {
+        case 'G': case 'g': bit = meters::kHasG; what = "the G meter"; break;
+        case 'B': case 'b': bit = meters::kHasBoost; what = "the boost gauge"; break;
+        case 'T': case 't': bit = meters::kHasTyres; what = "the tyres"; break;
+        case 'P': case 'p': bit = meters::kHasPower; what = "the power and torque"; break;
+        default: return;
+    }
+    const uint32_t hidden = meters::DrawHiddenGroups() ^ bit;
+    meters::DrawSetHiddenGroups(hidden);
+    Log("meters: hotkey: %s %s", what, (hidden & bit) ? "hidden" : "shown again");
 }

@@ -357,6 +357,9 @@ scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches
 capture=0            ; 1 = the flight recorder (src/meters/gamemem/flight_recorder.h, docs/agent-notes/meters-capture.md): raw windows of the player's car memory,
                      ; four times a second while driving, into %LOCALAPPDATA%\RacingMasterMod\capture\*.bin (read only, at most 96 MB). A diagnostic for the owner's runs only.
+hotkeys=on           ; on | off (the owner, 2026-12-02): Ctrl+Shift+S next skin (every folder of skins\ with a skin.ini, sorted, wrapping round), Ctrl+Shift+G / B / T / P hide or show the G meter, the
+                     ; boost gauge, the tyres, the power and torque (the elements whose requires= has that bit). Session only, nothing is saved. Polled with GetAsyncKeyState on the meter
+                     ; window's thread while the game window is in front (no keyboard hook; window display only, so not display=frame); never in the test host.
 boost_unit=bar       ; bar | psi (the owner, 2026-12-01): the boost gauge is numbered in bar (0 0.5 1.0 ...) or psi (0 6 12 ... 30); a skin may give a second face
                      ; picture for it (`picture_psi=` on an image element) so its unit word changes too. The needle follows whichever range is chosen.
 rev_limit=0          ; 1000 to 40000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a

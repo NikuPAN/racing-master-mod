@@ -1,5 +1,6 @@
 #include "meter_window.h"
 
+#include "../meters.h"
 #include "../skin_draw.h"
 
 #include "../../core/log.h"
@@ -67,7 +68,25 @@ struct State {
     unsigned long long reportWakes = 0;
     wchar_t shotPath[MAX_PATH] = L"";
     bool shotDone = false;
+    bool keyWasDown[5] = {};   // the hotkeys' letters S, G, B, T, P: held at the last look, so a held key acts once
 };
+
+// The hotkeys: Ctrl+Shift and a letter, only while the game's window is in front. The keyboard is looked at, not hooked: GetAsyncKeyState is asked for six keys
+// each time the window's thread wakes, and nothing is intercepted (the game still gets the keys). Not in the test host, which never receives real keys.
+void PollHotkeys(State* s) {
+    if (!s->settings.hotkeys || s->testHost) return;
+    static const int letters[5] = {'S', 'G', 'B', 'T', 'P'};
+    const bool front = s->game && GetForegroundWindow() == s->game;
+    const bool modifiers = front && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) && !(GetAsyncKeyState(VK_MENU) & 0x8000);
+    for (int i = 0; i < 5; ++i) {
+        const bool down = modifiers && (GetAsyncKeyState(letters[i]) & 0x8000);
+        if (down && !s->keyWasDown[i]) {
+            if (i == 0) MetersSwitchSkin();
+            else MetersToggleGroup(static_cast<char>(letters[i]));
+        }
+        s->keyWasDown[i] = down;
+    }
+}
 
 LRESULT CALLBACK MeterWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
@@ -415,6 +434,7 @@ DWORD WINAPI WindowThread(void* parameter) {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        PollHotkeys(s);
         LARGE_INTEGER workStart, workEnd;
         QueryPerformanceCounter(&workStart);
         int result = s->dead ? 0 : GuardedFrame(s);
