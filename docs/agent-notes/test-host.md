@@ -4,9 +4,14 @@ description: How tools/run-host-test.ps1 and testhost.exe check the loader and t
 type: reference
 ---
 
-`tools\run-host-test.ps1` runs 48 hidden programs (22b and 34b since 0.3.2; 45-46 since 0.3.1: two threads presenting at
+`tools\run-host-test.ps1` runs 49 hidden programs (36b since 2026-11-18: the panel fault while it holds Direct3D's lock under the
+Smooth Motion stand-in, host check F5; 22b and 34b since 0.3.2; 45-46 since 0.3.1: two threads presenting at
 once, the "game" one with its pipeline state bound and checked around every present while the
-mod must draw only on it, and the present probe; runs 1-14 the loader, runs 15-22 the media
+mod must draw only on it, and the present probe; since 2026-11-18 also step 2b, Smooth Motion as
+the owner's game showed it: after the mod has moved to the second thread, the "game" thread keeps
+setting and reading back its state without presenting, and with the Smooth Motion stand-in (run
+46) K6 requires every reading intact, which needs the panel's lock (`present-probe.md`); run 45
+only prints the count); runs 1-14 the loader, runs 15-22 the media
 remote (see `media-remote-tests.md`), run 23 the music engine's `musictest.exe` with one check
 per line it prints (see `music-tests.md`), runs 25-38 the music panel driving the real engine,
 39-44 the integration: `[panel] mode=off`, the two end-to-end runs, a misplaced settings.ini, and
@@ -119,6 +124,22 @@ code 1 for both "no marker" and "forwarding failed"; the review showed what it d
     left the language list open over the Position row, so the next click chose "Same as Windows".
     I23 therefore chooses through `choose()`: open the drop-down if needed, click the entry, wait
     for the effect, at most three tries, and it prints each retry. New drop-down steps use it.
+
+12b. **A layer before the frames (run 47, 2026-11-19).** `tools/testhost/fake_layer.cpp` stands in
+    for NVIDIA Smooth Motion's layer: it replaces CreateSwapChain in DXGI's factory table, answers
+    the host's request with an object of its own (function table in `testhost.exe`), hands out a
+    hidden back buffer, and its own thread copies that into the real swap chain and presents it
+    twice per game frame while the host's thread waits. Order matters: the stand-in must be in the
+    table **before** the mod's creation watch, so that the mod is handed the stand-in (as with a
+    layer inside DXGI's own code). The mod therefore waits for the event named in
+    `RACING_MASTER_MOD_TEST_CREATION_GATE` (test host only) and the host sets it after installing
+    the stand-in. `ScriptLayer` checks Y0-Y8: the object was the layer's, the mod drew on the
+    host's thread, the layer showed each frame twice, no game frame was skipped, the hidden buffer
+    holds the panel, the frame the layer showed equals it pixel for pixel (nothing drawn on top),
+    Direct3D's lock stayed off, and the worker's line. Every panel run now waits for the mod's
+    "watch: swap chains are watched" line before making its swap chain; run 46 checks the
+    ordinary case (the host's own swap chain seen and found to be Windows' own). The stand-in is
+    not NVIDIA's: it presents only while the host waits and uses the host's device.
 
 **How to apply:** a new panel feature gets a step in `ScriptInput` (behaviour) or a shot (look);
 keep every message in-process and every window hidden. Nothing here may use `SendInput`.

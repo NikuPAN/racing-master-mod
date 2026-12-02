@@ -1,8 +1,19 @@
 #include <winver.h>
 
+// The meters-only build (out\hud, build.ps1 passes /DRMM_HUD) has its own version line; the music player and the full build share 0.4.0.
+#ifdef RMM_HUD
+#define RMM_VERSION_NUMBERS 0, 3, 0, 0
+#define RMM_VERSION_TEXT "0.3.0"
+#define RMM_DESCRIPTION "Racing Master Mod: in-game speedometer and tachometer skins (unofficial fan project, not from NetEase or Microsoft)"
+#else
+#define RMM_VERSION_NUMBERS 0, 4, 0, 0
+#define RMM_VERSION_TEXT "0.4.0"
+#define RMM_DESCRIPTION "Racing Master Mod: in-game music panel (unofficial fan project, not from NetEase or Microsoft)"
+#endif
+
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0, 4, 0, 0
-PRODUCTVERSION 0, 4, 0, 0
+FILEVERSION RMM_VERSION_NUMBERS
+PRODUCTVERSION RMM_VERSION_NUMBERS
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_DLL
 BEGIN
@@ -10,10 +21,10 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "Racing Master Mod: in-game music panel (unofficial fan project, not from NetEase or Microsoft)"
+            VALUE "FileDescription", RMM_DESCRIPTION
             VALUE "ProductName", "Racing Master Mod"
-            VALUE "FileVersion", "0.4.0"
-            VALUE "ProductVersion", "0.4.0"
+            VALUE "FileVersion", RMM_VERSION_TEXT
+            VALUE "ProductVersion", RMM_VERSION_TEXT
             VALUE "OriginalFilename", "version.dll"
             VALUE "LegalCopyright", "MIT licence"
         END

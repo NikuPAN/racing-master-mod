@@ -1,4 +1,4 @@
-# Builds the music player on every push to main and publishes it as a single rolling prerelease,
+# Builds the music player (out\music: no meters in it, docs/agent-notes/builds.md) on every push to main and publishes it as a single rolling prerelease,
 # "Development build (main)" under the tag dev-build, so there is always one downloadable DLL from
 # the newest main without a manual tag. For normal use people download the versioned "Music player"
 # release (release-music.yml, made from a music-vX.Y.Z tag), which carries GitHub's green Latest
@@ -41,10 +41,10 @@ jobs:
         id: pack
         shell: pwsh
         run: |
-          $v = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'out\version.dll')).FileVersion
+          $v = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'out\music\version.dll')).FileVersion
           $dir = 'racing-master-music-player-dev'
           New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item out\version.dll, LICENSE, THIRD_PARTY.md $dir
+          Copy-Item out\music\version.dll, LICENSE, THIRD_PARTY.md $dir
           Copy-Item docs\release\INSTALL-music-panel.txt (Join-Path $dir 'INSTALL.txt')
           Compress-Archive -Path "$dir\*" -DestinationPath "$dir.zip"
           (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash.ToLower() + "  $dir.zip" | Out-File "$dir.zip.sha256" -Encoding ascii

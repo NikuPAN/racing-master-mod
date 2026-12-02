@@ -14,3 +14,6 @@ void StartModThread(HMODULE self, bool testHost);
 // True when the process is the developer test host (testhost.exe with RACING_MASTER_MOD_TEST_HOST=1).
 // Fixed before the mod's thread starts.
 bool ModIsTestHost();
+
+// The game's window as the worker found it by looking at the process's own windows (no hook needed); null until found.
+HWND ModGameWindow();

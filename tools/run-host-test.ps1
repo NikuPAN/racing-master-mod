@@ -19,7 +19,7 @@
 #  12. settings.ini UTF-16 BE      T13: stage=0 switches the mod off; the log starts with "loaded into"
 #  13. ini without [mod], CR-only  keys before any heading count as [mod]; CR-only line endings split
 #  14. ini under a wrong heading   the log says the file changed nothing and names [mod]
-# Media remote (src\remote), against the silent fake player in testhost.exe media mode. Each run
+# Media remote (src\music\remote), against the silent fake player in testhost.exe media mode. Each run
 # publishes the fake player for a few seconds; while it exists it is Windows' current media
 # session (media keys and the Windows flyout point at it). No command can reach any other
 # session: the mod refuses every app id but RACING_MASTER_MOD_TEST_MEDIA_APP in the test host.
@@ -36,12 +36,12 @@
 #  22b. test player hidden     as in the game: a RacingMasterMod.TestHost. session is never listed,
 #                  followed or commanded (RACING_MASTER_MOD_TEST_HIDE_TEST_PLAYERS=1)
 #
-# Music engine (src\music):
+# Music engine (src\music\engine):
 #  23. musictest.exe               silent: decoding, playlist logic, gapless, persistence, picker.
 #                                  One check per PASS/FAIL line it prints; SKIPPED lines are listed
 #                                  with their reason and never count as passes.
 #  24. ini with only [music]       the music engine's section is not reported as "changed nothing"
-# Music panel (src\ui), with an example "Other app" inside the mod (no real media session is read
+# Music panel (src\music\panel), with an example "Other app" inside the mod (no real media session is read
 # or sent anything). Screenshots are copied to out\screens before the temporary folder is removed.
 #  25. [panel] and [keys] values   good values accepted, bad ones refused with a reason, mod keeps running
 #  26. [keys] chosen by the player the panel uses them; an unknown key name keeps the default and says why
@@ -83,7 +83,23 @@
 #                                  the present probe is off: nothing recorded, nothing logged
 #  46. present probe on            the same with [debug] present_probe=1: the probe block's values
 #                                  (threads, callers, tables, flags, Windows' present count), and
-#                                  the Smooth Motion line pointed at a DLL the host loads
+#                                  the Smooth Motion line pointed at a DLL the host loads; the
+#                                  host's swap chain seen as it was made, and found to be Windows' own
+#  47. a layer before the frames   the host is handed a stand-in layer's object instead of its swap
+#                                  chain (as NVIDIA Smooth Motion does), and the layer's thread shows
+#                                  every frame twice: the mod attaches to the layer, draws the panel
+#                                  in the game's own frame on the game's thread (Y0-Y8) and passes the
+#                                  layer's presents on untouched, taking no turns
+#  49-52. meters through the panel   the pixel test skin from the demo drive, read back from the frame: needle
+#                                  direction, bars, digits, place and size (100 % top left, 200 % bottom
+#                                  right); a skin with mistakes is refused and draws nothing; demo off
+#                                  draws nothing
+#  53-54. the sample skin            skins\normal loads without a note and draws, with a typed rev limit (53) and with the demo's pretend one (54);
+#                                  screenshots in out\screens
+#  55. the game's memory             a stand-in game (the shapes of Unreal's name and object tables, the car's getters) holds a car; the mod's reader finds it and
+#                                  the skin shows its numbers, checked pixel by pixel like run 49 (no demo, no typed rev limit)
+#  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
+#                                  no torn reading) and demo drive; no window, no GPU
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1
 # Exit code 0 = every check passed; 3 = not started because the game is running.
@@ -111,7 +127,8 @@ $dll = Join-Path $root 'out\version.dll'
 $hostExe = Join-Path $root 'out\testhost.exe'
 $bystanderExe = Join-Path $root 'out\bystander.exe'
 $musicTestExe = Join-Path $root 'out\musictest.exe'
-foreach ($file in $dll, $hostExe, $bystanderExe, $musicTestExe) {
+$metersTestExe = Join-Path $root 'out\meterstest.exe'
+foreach ($file in $dll, $hostExe, $bystanderExe, $musicTestExe, $metersTestExe) {
     if (-not (Test-Path $file)) {
         throw 'Build first: powershell -ExecutionPolicy Bypass -File build\build.ps1'
     }
@@ -509,6 +526,16 @@ try {
     Record 'media hidden: the log says once that the test player is ignored, and it is not among the apps found' ($run.Exit -eq 0 -and ([regex]::Matches($run.Text, 'music apps: ignoring ' + [regex]::Escape($run.Id) + ', a silent player of the mod''s own developer test')).Count -eq 1 -and $appsLine -and -not $appsLine.Contains($run.Id))
     Record 'media hidden: the picked test player never appears, play finds no app, nothing reaches it' ($run.Text.Contains('the test player did not appear') -and $run.Text -match 'step 1 "play": no session' -and $run.Text.Contains('step 2 "read": state: waiting for the app;') -and $run.Received -eq 'nothing')
 
+    # --- meters --------------------------------------------------------------------------------------
+    # 48. The meters mod's own test program: the lock-free reading channel and the demo drive. No window,
+    # no GPU, no game; it links the same objects as version.dll.
+    $run = Invoke-Run '48. meterstest.exe: the meters mod, silent' $metersTestExe @() @{} (Join-Path $work 'lad-meters')
+    foreach ($line in $run.Lines) {
+        if ($line -match '^PASS (.+)$') { Record "meters: $($Matches[1])" $true }
+        elseif ($line -match '^FAIL (.+)$') { Record "meters: $($Matches[1])" $false }
+    }
+    Record 'meters: the test program ran to the end and reported its total, nothing failed' (@($run.Lines -match '^meterstest: \d+ passed, 0 failed').Count -eq 1 -and $run.Exit -eq 0)
+
     # --- music engine ---------------------------------------------------------------------------------
     # 23. The engine's own test program: no sound device (manual and null output only), no window,
     # the file dialog configured but never shown. It links the same objects as version.dll.
@@ -539,10 +566,11 @@ try {
     # --- music panel ------------------------------------------------------------------------------
     # 25. [panel] and [keys]: good values are taken, bad ones refused with a reason; the mod runs on.
     $panelIniRoot = Join-Path $work 'lad-ini-panel'
-    Write-Ini (Join-Path $panelIniRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'language=zh-TW', 'text_size=huge', 'mode=sometimes', 'source=other_app', 'colour=red', 'corner=middle', 'compact=2', '[keys]', 'next=F2', 'jump=F3') 'utf8'
+    Write-Ini (Join-Path $panelIniRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'language=zh-TW', 'text_size=huge', 'mode=sometimes', 'source=other_app', 'colour=red', 'corner=middle', 'compact=2', '[keys]', 'next=F2', 'jump=F3', '[meters]', 'mode=maybe', 'shape=round', 'rev_limit=500') 'utf8'
     $run = Invoke-Run '25. settings.ini with [panel] and [keys] values' (Join-Path $work 'testhost.exe') @('quick', $work, '1') $flag $panelIniRoot
     $log = Read-Log $run.Log
     Record 'panel settings: bad values refused with a reason, unknown keys named, mod keeps running' ($log.Contains('"text_size=huge" is not small, medium or large') -and $log.Contains('"mode=sometimes" is not off, on or keys') -and $log.Contains('unknown key "colour" under [panel]') -and $log.Contains('"corner=middle" is not top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right') -and $log.Contains('"compact=2" is not 0 or 1') -and $log.Contains('unknown key "jump" under [keys]') -and $log.Contains('settings: stage 1') -and ($run.Lines -match '^marker: found').Count -eq 1)
+    Record 'meters settings: a bad mode is refused with a reason, an unknown key is named, the meters stay off and say nothing' ($log.Contains('"mode=maybe" under [meters] is not off or on') -and $log.Contains('unknown key "shape" under [meters]') -and $log.Contains('"rev_limit=500" under [meters] is not the car''s rev limit in rpm, from 1000 to 40000') -and -not $log.Contains('meters: switched on'))
 
     # 27-32. Screenshots: English and the draft Chinese at each text size.
     foreach ($language in 'en', 'zh-TW') {
@@ -583,6 +611,12 @@ try {
     Record 'panel fault: one log line names the exception and the module and says the mod switched itself off' ($panelRun.Log -match 'frame code failed \(exception 0x[0-9A-Fa-f]{8} at .+version\.dll\+0x[0-9a-f]+\) and has switched itself off')
     Record 'panel fault: the music is paused because nothing can control it any more, and the log says so' ($panelRun.Log.Contains('music: paused, because the panel that controls it has switched off with the rest of the mod'))
 
+    # 36b. The same fault with the Smooth Motion stand-in: it comes while the panel holds
+    # Direct3D's lock, which the fault handler must give back (host check F5: another thread can
+    # still use the context; a leaked lock would freeze the game's render thread).
+    $panelRun = Invoke-PanelRun 'panel fault while holding the lock' 'fault' '' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_TEST_PANEL_FAULT = '60'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll' } @()
+    Record 'panel fault while holding the lock: the panel was taking turns when the fault came, and the fault was caught' ($panelRun.Log.Contains('the panel takes turns with the game while it draws') -and $panelRun.Log -match 'frame code failed \(exception 0x[0-9A-Fa-f]{8} at .+version\.dll\+0x[0-9a-f]+\)')
+
     # 37b. [panel] mode=keys (minimal mode): the panel is drawn, the keys are global hotkeys, and the
     # game window is never subclassed. The [keys] are F13-F19 so the test's real global hotkeys cannot
     # capture the owner's keys (no keyboard has F13-F19; shuffle's default F10 would be a real key). WindowWatched=$false: no window procedure.
@@ -616,10 +650,11 @@ try {
     # --- integration ------------------------------------------------------------------------------
     # 39. [panel] mode=off: the loader alone, as in 0.2.0. Nothing of the music parts starts.
     $offRoot = Join-Path $work 'lad-ini-panel-off'
-    Write-Ini (Join-Path $offRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'mode=off', 'source=other_app') 'utf8'
+    Write-Ini (Join-Path $offRoot 'RacingMasterMod\settings.ini') @('[mod]', 'stage=2', '[panel]', 'mode=off', 'source=other_app', '[meters]', 'mode=on', 'skin=pixel') 'utf8'
     $run = Invoke-Run '39. [panel] mode=off: no panel, no music player, no other-app control' (Join-Path $work 'testhost.exe') @('quick', $work, '2') $flag $offRoot
     $log = Read-Log $run.Log
     Record 'mode=off: the loader still runs (hook attached, detection marker shown) and the log says why nothing of the music started' (($run.Lines -match '^marker: found').Count -eq 1 -and $log.Contains('panel: off ([panel] mode=off)') -and $log.Contains('music: neither your own songs nor other music apps are started, because the panel is off ([panel] mode=off)'))
+    Record 'mode=off: the meters, switched on and drawn through the panel''s frame, say once that they need the panel and stay off' ($log.Contains('meters: switched on in settings, but display=frame draws the meters through the panel and [panel] mode is off, so they stay off') -and -not $log.Contains('meters: the skin'))
     Record 'mode=off: no music player, no other-app control, no window procedure, no music folder' (-not $log.Contains('the player for your own songs has started') -and -not $log.Contains('other app:') -and -not $log.Contains('music apps:') -and -not $log.Contains('watching the game window') -and -not (Test-Path (Join-Path $offRoot 'RacingMasterMod\music')))
 
     # 40. End to end, "My files": the panel driving the real music engine inside version.dll, with
@@ -691,6 +726,8 @@ try {
 
     # 46. The same with [debug] present_probe=1, a block every 2 s instead of 30, and the Smooth
     # Motion check pointed at a DLL the host does load (the real NvPresent64.dll is never here).
+    # With Smooth Motion seen, the panel takes turns with the game on the drawing context (the
+    # host's K6: its thread keeps drawing while the mod draws on the second thread).
     $panelRun = Invoke-PanelRun '46. present probe on, presents from two threads' 'concurrent' '' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_PROBE_SECONDS = '2'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll' } @('[debug]', 'present_probe=1')
     $probe = $panelRun.Log
     $recorded = 0
@@ -707,6 +744,194 @@ try {
     Record 'present probe: Windows'' own present count of the game''s swap chain is reported and moves' ($probe -match 'Windows counted [1-9]\d* presents of the game''s swap chain')
     Record 'present probe: flags and sync intervals are listed' ($probe -match 'present probe: flags: none \d+.*; sync interval: 0 x\d+')
     Record 'Smooth Motion check: one plain line when its DLL is loaded (here a stand-in name)' (([regex]::Matches($probe, 'NVIDIA Smooth Motion is on for this game')).Count -eq 1)
+    Record 'Smooth Motion: the panel says once that it takes turns with the game, and why it could not never comes up' (([regex]::Matches($probe, 'panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws \(Direct3D''s own lock (was already on|was off and is now on)\)')).Count -eq 1 -and -not $probe.Contains('offers no lock'))
+    # The mod notes every swap chain made after its start (creation_watch.h): the host's own, made
+    # through the factory as the game makes its, is seen and found to be an ordinary one.
+    Record 'watch: the making of the host''s swap chain was seen, and the object found to be Windows'' own' ($probe.Contains('watch: swap chains are watched as they are made') -and $probe -match 'watch: swap chain [0-9A-Fa-f]+ made for window [0-9A-Fa-f]+ \(class "[^"]+", not visible, \d+x\d+\) at the request of testhost\.exe \(thread \d+, CreateSwapChain, device [0-9A-Fa-f]+\): the object handed back is Windows'' own \(its function table is in dxgi\.dll\)')
+
+    # 47. A driver's layer between the game and its frames, as NVIDIA Smooth Motion's is (the
+    # host's stand-in, tools\testhost\fake_layer.h): the host is handed the layer's object instead
+    # of its swap chain and presents to it, and the layer's own thread shows every frame twice
+    # through the real swap chain. The mod sees the object being made, attaches to it, draws the
+    # panel into the game's own frame on the game's thread, and passes the layer's presents on
+    # untouched; Direct3D's lock stays off (no taking turns there).
+    $gate = 'RacingMasterMod.TestHost.Gate.' + ([guid]::NewGuid().ToString('N').Substring(0, 12))
+    $panelRun = Invoke-PanelRun '47. a layer between the game and its frames' 'layer' 'layer' @{ RACING_MASTER_MOD_PANEL = 'open'; RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_PROBE_SECONDS = '2'; RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll'; RACING_MASTER_MOD_TEST_LAYER = '1'; RACING_MASTER_MOD_TEST_CREATION_GATE = $gate } @('[debug]', 'present_probe=1')
+    $layer = $panelRun.Log
+    Record 'layer: the host''s stand-in was in place before the mod''s watch' (@($panelRun.Lines -eq "stand-in layer in DXGI's factory table: yes").Count -eq 1)
+    Record 'layer: the object the game was handed is recognised as another program''s layer, and the mod attached to it' ($layer -match 'watch: swap chain [0-9A-Fa-f]+ made for window [0-9A-Fa-f]+ \(class "[^"]+", not visible, \d+x\d+\) at the request of testhost\.exe \(thread \d+, CreateSwapChain, device [0-9A-Fa-f]+\): the object handed back is another program''s layer \(its function table is in testhost\.exe\)' -and $layer.Contains('watch: the mod attached to that layer (testhost.exe)'))
+    Record 'layer: the worker says once that the panel is drawn in the game''s own frames' (([regex]::Matches($layer, 'the game''s own frames reach the mod through another program''s layer')).Count -eq 1)
+    $mainThread = ''
+    foreach ($line in $panelRun.Lines) { if ($line -match '^thread ids: this (\d+)$') { $mainThread = $Matches[1] } }
+    Record 'layer: the probe shows the panel drawn on the game''s thread and the layer''s presents passed on from another' ($mainThread -and $layer -match ('threads:.* ' + $mainThread + ' x\d+ \(panel drawn \d+[^)]*\)') -and $layer -match 'threads:.* \d+ x\d+ \(shown by the layer below with the panel already in it \d+\)')
+    Record 'layer: the probe names the layer''s object as one the mod is attached to' ($layer -match '(?i)present probe: swap chain [0-9a-f]+, \d+ presents: its function table is in testhost\.exe \(another program''s layer, which the mod is attached to as well\), and its Present entry points into version\.dll')
+    Record 'layer: the Smooth Motion line says the panel is in the game''s own frame, and the mod takes no turns' ($layer.Contains('The game hands its frames to NVIDIA''s layer and the mod draws the music panel into the game''s own frame') -and -not $layer.Contains('takes turns with the game while it draws') -and -not $layer.Contains('frame code failed'))
+
+    # --- meters through the panel's frame (runs 49-55) ----------------------------------------------------
+    # The pixel test skin (tools\testhost\meters\test_skin.h, written by meterstest.exe --write-test-skin)
+    # is drawn from the demo drive frozen at one moment; the host reads the frame back and checks the
+    # needle's direction, the bars, the digits and the skin's place and size for exactly those numbers.
+    function Write-TestSkin([string]$Title, [string]$Name, [string]$Kind) {
+        $dir = Join-Path (Join-Path $work ('lad-panel-' + ($Title -replace '[^A-Za-z0-9]+', '-'))) "RacingMasterMod\skins\$Name"
+        New-Item -ItemType Directory -Force (Split-Path -Parent $dir) | Out-Null
+        & $metersTestExe '--write-test-skin' $dir $Kind | Out-Null
+    }
+    $title = '49. meters: the pixel test skin, 100 percent, top left'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=top-left', 'margin=0', 'scale=100', 'rev_limit=8000')
+    $meterLog = $panelRun.Log
+    Record 'meters: the skin loaded with its eight elements and seven pictures, and says nothing else about the file' ($meterLog.Contains('meters: the skin "Pixel test" loaded (8 elements, 7 pictures)') -and -not $meterLog.Contains('meters: problem:') -and -not $meterLog.Contains('meters: note:'))
+    Record 'meters: the demo drive says it is on, and the first drawn frame is logged once' ($meterLog.Contains('meters: the demo drive is on: the skin shows a made-up drive, not the game''s numbers') -and ([regex]::Matches($meterLog, 'meters: the skin "Pixel test" is on screen \(100%, 8 elements\)')).Count -eq 1)
+    Record 'meters: the demo drive''s tachometer in rpm says which rev limit its numbers use' ($meterLog.Contains('meters: the demo drive''s rpm numbers use the rev limit you gave, 8000 rpm'))
+    Record 'meters: no fault in the frame code' (-not $meterLog.Contains('frame code failed'))
+
+    $title = '50. meters: the pixel test skin, 200 percent, bottom right'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '3'; RACING_MASTER_MOD_TEST_METERS_SCALE = '200'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'bottom-right'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '10' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=1', 'corner=bottom-right', 'margin=10', 'scale=200', 'rev_limit=8000')
+    Record 'meters: at 200 percent the skin is drawn at that size and says so' ($panelRun.Log.Contains('meters: the skin "Pixel test" is on screen (200%, 8 elements)'))
+
+    $title = '51. meters: a skin with mistakes is refused and nothing is drawn'
+    Write-TestSkin $title 'broken' 'bad'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=broken', 'demo=1')
+    $meterLog = $panelRun.Log
+    Record 'meters: a broken skin.ini is refused with every mistake named, in file order, and the log says nothing is drawn' ($meterLog -match 'meters: problem: skin\.ini line 3: "size=big" is not a width and height' -and $meterLog -match 'meters: problem: skin\.ini line 6: "type=gauge" is not a kind of element' -and $meterLog -match 'meters: problem: skin\.ini line 8: \[element\.b\] is a dial and needs a needle picture' -and $meterLog.Contains('meters: the skin "broken" did not load, so nothing is drawn') -and -not $meterLog.Contains('is on screen'))
+
+    $title = '52. meters: with the demo off the mod looks for the game''s memory, finds none in the host, and draws nothing'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0')
+    Record 'meters: with the demo off the skin follows the game''s memory, the host has none, and the log says what was not found' ($panelRun.Log.Contains('meters: the skin follows the player''s car, read from the game''s memory (read only; nothing is written to the game)') -and $panelRun.Log.Contains('the name table was not found in the executable''s data') -and $panelRun.Log.Contains('the game''s memory could not be read yet; trying again every few seconds') -and $panelRun.Log.Contains('meters: the skin "Pixel test" loaded'))
+    Record 'meters: a tachometer in rpm says it takes the car''s own rev limit, and what to write for a fallback' ($panelRun.Log.Contains('if that cannot be read it stays hidden. Under [meters] write rev_limit='))
+    # 53. The sample skin in the repository (skins\normal) loads without a single note and draws; each screenshot (20 s into the demo drive) goes
+    # to out\screens with the panel's. Its tachometer's ticks and numbers are made for the range the car gets (round the rev limit to the nearest 1000, add 1000; above 16000 the first stretch is squeezed):
+    # 6500 gives a gauge to 8000, 7500 to 9000, exactly 9000 to 10000, 13000 to 14000, 17000 to 19000 (numbers every 2000) and 22000 to 23000.
+    $sampleCases = @(
+        @{ Skin = 'normal'; Limit = 6500;  Label = '53';  Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-6500' },
+        @{ Skin = 'normal'; Limit = 7500;  Label = '53b'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-7500' },
+        @{ Skin = 'normal'; Limit = 9000;  Label = '53c'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-9000' },
+        @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-13000' },
+        @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-17000' },
+        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '27 elements, 21 pictures'; Shot = 'meters-pro-9000' },
+        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '27 elements, 21 pictures'; Shot = 'meters-pro-17000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '27 elements, 21 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '27 elements, 21 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' })
+    foreach ($case in $sampleCases) {
+        $sample = $case.Skin
+        $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
+        $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+        New-Item -ItemType Directory -Force $skinRoot | Out-Null
+        Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
+        $counts = $case.Elements
+        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot; RACING_MASTER_MOD_TEST_METERS_HIDDEN = [string]$case.Hidden } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
+        $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
+        Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn ($($case.Limit) rpm)" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
+        if (-not $panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -or $panelRun.Log.Contains('meters: problem:') -or $panelRun.Log.Contains('meters: note:')) { ($panelRun.Log -split "`n" | Where-Object { $_ -match 'meters:' }) | ForEach-Object { Write-Host "      $_" } }
+        Record "meters: the sample skin $sample uses the typed rev limit for its rpm numbers ($($case.Limit) rpm)" ($panelRun.Log.Contains("rev limit you gave, $($case.Limit) rpm"))
+        if ($case.Hidden) {
+            Record 'meters: the hotkeys'' groups can be hidden (G meter, boost gauge, tyres, power): each says so in the log' ($panelRun.Log.Contains('hotkey: the G meter hidden') -and $panelRun.Log.Contains('hotkey: the boost gauge hidden') -and $panelRun.Log.Contains('hotkey: the tyres hidden') -and $panelRun.Log.Contains('hotkey: the power and torque hidden'))
+        }
+    }
+
+    # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the
+    # screenshot shows what the tachometer looks like then.
+    $title = '54. meters: the sample skin normal with the demo drive''s pretend rev limit'
+    $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root "skins\normal") (Join-Path $skinRoot 'normal') -Recurse
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = 'meters-normal-pretend' } @('[meters]', 'mode=on', 'skin=normal', 'demo=1', 'corner=top-left', 'margin=0')
+    Record 'meters: with no rev limit the demo drive pretends to be a car with 8500 rpm and says so' ($panelRun.Log.Contains('no rev limit is given, so the demo drive pretends to be a car with 8500 rpm') -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:'))
+    # 55. The game's memory. The host builds a stand-in game (tools\testhost\meters\fake_game.h: the shapes of Unreal's name and
+    # object tables and of the game's car getters, with other offsets) holding the car the demo drive has at 20 s. The mod's
+    # reader must find it, pick the player's car among two, and the skin must show those numbers: the same pixel checks as run
+    # 49, but with no demo and no typed rev limit, so speed, rpm, rev limit and gear all come out of memory.
+    $title = '55. meters: the skin follows a car read from the game''s memory (the host''s stand-in game)'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100')
+    $gameLog = $panelRun.Log
+    foreach ($costLine in ($gameLog -split "`n" | Where-Object { $_ -match 'meters window cost|meters reading cost|looking for the car took' })) { Write-Host "    $costLine" }
+    Record 'game memory: the name table, the object table and the object layout are found, and the car class is found through its functions' ($gameLog.Contains('the game''s memory: name table found') -and $gameLog.Contains('the game''s memory: object table found (6000 objects)') -and $gameLog.Contains('object layout confirmed (the super-class field of a class is at 0x40)') -and $gameLog.Contains('the car''s class is "FakeCar" (its functions point at the code found)'))
+    Record 'game memory: each number''s place is read from the game''s own getter code, not remembered' ($gameLog.Contains('engine speed is at 0x1618 in the car''s state (pointer at 0x38 in the car object)') -and $gameLog.Contains('the rev limit is at 0x150C in the car''s state') -and $gameLog.Contains('speed is at 0x1888 in the car''s state') -and $gameLog.Contains('the gear is at 0x17B0 in the car''s state') -and $gameLog.Contains('the game''s IsPlayer test exists but is not used'))
+    Record 'game memory: the player''s car is the vehicle the game''s race-progress object holds, and the first reading is logged' ($gameLog.Contains('the player''s car is the vehicle the game''s race-progress object holds') -and $gameLog.Contains('meters: found the player''s car (2 cars in memory)') -and $gameLog.Contains('meters: first reading from the game: '))
+    Record 'game memory: nothing is reported wrong, and the skin is on screen' (-not $gameLog.Contains('meters: problem:') -and -not $gameLog.Contains('could not be read yet') -and -not $gameLog.Contains('frame code failed') -and $gameLog.Contains('meters: the skin "Pixel test" is on screen (100%, 8 elements)'))
+
+    # 55b. The flight recorder ([meters] capture=1): the same stand-in game, with the recorder on. The log says where the file is, the file starts with the
+    # magic and the block list, and holds records (the stand-in's car is too small for the real windows, so their flags are 0; a real game fills them).
+    $title = '55b. meters: the flight recorder writes the car''s raw memory to a file when capture=1'
+    Write-TestSkin $title 'pixel' 'good'
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_FAKE_GAME = '1'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_SCALE = '100'; RACING_MASTER_MOD_TEST_METERS_CORNER = 'top-left'; RACING_MASTER_MOD_TEST_METERS_MARGIN = '0' } @('[meters]', 'mode=on', 'skin=pixel', 'demo=0', 'corner=top-left', 'margin=0', 'scale=100', 'capture=1')
+    $captureRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\capture'
+    $captureFile = Get-ChildItem $captureRoot -Filter 'capture-*.bin' -ErrorAction SilentlyContinue | Select-Object -First 1
+    Record 'capture: the log says the flight recorder is on and where its file is, read only' ($panelRun.Log.Contains('meters: capture is on: four times a second while a car is driven') -and $panelRun.Log.Contains('(read only; at most 96 MB)'))
+    $captureBytes = if ($captureFile) { [IO.File]::ReadAllBytes($captureFile.FullName) } else { @() }
+    $captureText = if ($captureBytes.Length -gt 12) { [Text.Encoding]::ASCII.GetString($captureBytes, 0, [Math]::Min($captureBytes.Length, 1200)) } else { '' }
+    Record 'capture: the file starts with RMMCAP01 and lists its blocks (state, car object and tyre array)' ($captureText.StartsWith('RMMCAP01') -and $captureText.Contains('block 1 kind S base 0xF200') -and $captureText.Contains('block 20 kind T base 0xD0'))
+    Record 'capture: the file holds more than one record (REC1)' ($captureBytes.Length -gt 3000 -and ([Text.Encoding]::ASCII.GetString($captureBytes)).Split(@('REC1'), [StringSplitOptions]::None).Count -ge 3)
+    Record 'capture: nothing is reported wrong' (-not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('frame code failed') -and -not $panelRun.Log.Contains('could not be written'))
+
+    # 56. The meter window (display=window): the skin is drawn by a thread of its own into a transparent window above the game, with its own
+    # Direct3D device and Dear ImGui context. The host never shows it; the window's picture is saved (on a grey, as a bitmap) and checked.
+    # Nothing of the skin may go through the game's frames (the host's "nothing is drawn" check), and the picture must hold the dials.
+    $title = '56. meters: the sample skin normal in a window of its own'
+    $skinRoot = Join-Path (Join-Path $work ('lad-panel-' + ($title -replace '[^A-Za-z0-9]+', '-'))) 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    $windowShot = Join-Path $work 'meters-window-normal.bmp'
+    Remove-Item $windowShot -ErrorAction SilentlyContinue
+    $panelRun = Invoke-PanelRun $title 'meters' '' @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'nothing'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $windowShot } @('[meters]', 'mode=on', 'skin=normal', 'demo=1', 'display=window', 'rev_limit=9000')
+    $windowLog = $panelRun.Log
+    # What the thread costs, as the mod measured it in this run (printed for the person reading the output; not a pass or fail).
+    foreach ($costLine in ($windowLog -split "`n" | Where-Object { $_ -match 'meters window cost|meters reading cost|looking for the car took' })) { Write-Host "    $costLine" }
+    Record 'meter window: the window starts with its own device and context, and the log says the skin is drawn in a window' ($windowLog.Contains('meters window: started (own device, own drawing context') -and $windowLog.Contains('the skin is drawn in a window of its own above the game'))
+    $windowPixels = 0
+    $windowWidth = 0
+    if ($windowLog -match 'meters window: test picture (\d+)x(\d+) saved, (\d+) of its pixels are not clear') { $windowWidth = [int]$Matches[1]; $windowPixels = [long]$Matches[3] }
+    Record 'meter window: its picture has the skin''s size (554x340 at 100 percent) and holds both dials (more than 50,000 pixels that are not clear)' ($windowWidth -eq 554 -and $windowPixels -gt 50000)
+    if (Test-Path $windowShot) {
+        Add-Type -AssemblyName System.Drawing
+        $windowBitmap = [System.Drawing.Bitmap]::FromFile($windowShot)
+        $windowBitmap.Save((Join-Path $root 'out\screens\meters-window-normal.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $windowBitmap.Dispose()
+    }
+    Record 'meter window: nothing of the skin went through the game''s frames, and nothing was reported wrong' (-not $windowLog.Contains('meters window: a fault') -and -not $windowLog.Contains('meters window: the drawing failed') -and -not $windowLog.Contains('meters: problem:'))
+
+    # 56b. The panel off and the meters in their window: nothing needs the game's present call, so nothing hooks it (no creation watch, no
+    # patched table), and the window still finds the game's window by itself, loads what it needs and draws.
+    $title = '56b. meters in a window with the panel off: no hook on the present call'
+    $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[panel]', 'mode=off', '', '[meters]', 'mode=on', 'skin=normal', 'demo=1', 'display=window', 'rev_limit=9000') 'utf8'
+    $noHookShot = Join-Path $work 'meters-window-nohook.bmp'
+    Remove-Item $noHookShot -ErrorAction SilentlyContinue
+    $run = Invoke-Run $title (Join-Path $work 'testhost.exe') @('quick', $work, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $noHookShot }) $logRoot $false
+    $noHookLog = Read-Log $run.Log
+    Record 'no hook: the host ends cleanly' ($run.Exit -eq 0)
+    Record 'no hook: the log says nothing hooks the game''s present call, and no hook or creation watch was installed' ($noHookLog.Contains('no hook on the game''s present call is installed') -and -not $noHookLog.Contains('attached to the frame presentation functions') -and -not $noHookLog.Contains('swap chain'))
+    Record 'no hook: the meter window found the game window itself and drew the skin (more than 50,000 pixels that are not clear)' ($noHookLog -match 'meters window: test picture 554x340 saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+
+    # 56c. The meters-only build (out\hud\version.dll): no music engine, no panel, no hook at all. Its defaults turn the meters on with the
+    # skin "normal", so the settings file holds only the demo drive. Host mode quick, a folder of its own with the hud DLL beside testhost.exe.
+    $title = '56c. the meters-only build (out\hud)'
+    $hudDll = Join-Path $root 'out\hud\version.dll'
+    $hudWork = Join-Path $work 'hud-build'
+    New-Item -ItemType Directory -Force $hudWork | Out-Null
+    Copy-Item (Join-Path $work 'testhost.exe') $hudWork
+    Copy-Item $hudDll (Join-Path $hudWork 'version.dll')
+    $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'rev_limit=9000') 'utf8'
+    $hudShot = Join-Path $work 'meters-window-hud-build.bmp'
+    Remove-Item $hudShot -ErrorAction SilentlyContinue
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('quick', $hudWork, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $hudShot }) $logRoot $false
+    $hudLog = Read-Log $run.Log
+    Record 'hud build: the host ends cleanly' ($run.Exit -eq 0)
+    Record 'hud build: version 0.3.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.3.0' -and $hudLog.Contains('Racing Master Mod 0.3.0 (') -and $hudLog.Contains(' loaded into '))
+    Record 'hud build: no music, no panel, no hook of any kind, and the log says so' ($hudLog.Contains('no music, no panel and no hook on the game''s present call in this build') -and -not $hudLog.Contains('panel:') -and -not $hudLog.Contains('music:') -and -not $hudLog.Contains('hook:') -and -not $hudLog.Contains('swap chain'))
+    Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin normal and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Normal" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+
 
     Write-Host ''
     Write-Host 'Summary'

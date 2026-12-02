@@ -4,7 +4,7 @@ description: What the unbuilt first draft of the music engine (WIP commit 36be6c
 type: decision
 ---
 
-A first builder stopped at a usage limit with an unbuilt, untested draft of `src/music`. Its
+A first builder stopped at a usage limit with an unbuilt, untested draft of `src/music/engine`. Its
 shape was kept (source split, gate and ring design, playlist logic, store format, picker); the
 draft commit was replaced by a sequence of small commits. Defects found on review and fixed:
 
@@ -39,5 +39,5 @@ AccessDenied decided by the engine's own `CreateFileW`, never by miniaudio's res
 compiled.
 
 **How to apply:** if a change seems to simplify one of these back, read the row first. The tests
-in `tools/testhost/musictest_engine.cpp` cover most of them (pause at a boundary is not tested
+in `tools/testhost/music/musictest_engine.cpp` cover most of them (pause at a boundary is not tested
 directly).

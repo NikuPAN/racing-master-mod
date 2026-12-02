@@ -2,7 +2,7 @@
 
 #include <windows.h>
 
-// Keys under [keys], in the order the panel's Command enum uses (src/ui/hotkeys.h).
+// Keys under [keys], in the order the panel's Command enum uses (src/music/panel/hotkeys.h).
 enum UiKey { UiKeyPanel = 0, UiKeyStop, UiKeyPrevious, UiKeyPlayPause, UiKeyNext, UiKeyLoop, UiKeyShuffle, UiKeyCount };
 
 // How much of the panel runs ([panel] mode). Value 1 was the old "display" test mode, removed for
@@ -14,7 +14,7 @@ enum UiMode : unsigned {
     // Minimal mode (0.3.2): the panel is drawn and the hotkeys work as GLOBAL hotkeys
     // (RegisterHotKey on the mod's own thread), but the mod never replaces the game window's
     // procedure. The smallest touch on the game while still showing a panel; for cautious players
-    // weighing ban risk. The panel cannot be clicked (keys only). See src/ui/global_hotkeys.h.
+    // weighing ban risk. The panel cannot be clicked (keys only). See src/music/panel/global_hotkeys.h.
     UiModeKeys = 3,
 };
 
@@ -45,12 +45,41 @@ struct UiSettings {
     char keys[UiKeyCount][32] = {"Insert", "F5", "F6", "F7", "F8", "F9", "F10"};
 };
 
+// The meters mod's settings: the [meters] section (src/meters). Off by default: a new feature does
+// nothing until the player switches it on.
+struct MeterSettings {
+    bool enabled = false;
+    // The skin: the name of a folder under %LOCALAPPDATA%\RacingMasterMod\skins. Empty = none chosen.
+    char skin[64] = "";
+    // Show the demo drive (src/meters/demo_source.h) instead of the player's car read from the game's memory
+    // (src/meters/gamemem): lets a skin maker see a skin move without racing.
+    bool demo = false;
+    unsigned corner = UiCornerBottomRight;   // the same six places as the panel's (the owner, 2026-11-29: bottom right)
+    unsigned scalePercent = 100;            // 25 to 400: the skin's size against its design size
+    // How the skin reaches the screen: 0 = auto (a window of its own in the game, through the panel's frame in the test host), 1 = window, 2 = frame
+    // (drawn into the game's frames through the panel, as before; the way for exclusive full screen).
+    unsigned display = 0;
+    unsigned margin = 24;                   // pixels from the screen edges the place touches, 0 to 500
+    // The car's rev limit in rpm (1000 to 40000), 0 = not given. A fallback only: the mod reads the car's own
+    // rev limit from the game's memory, and uses this number when that cannot be read (and for the demo drive).
+    unsigned revLimit = 0;
+    // [meters] capture=1: the flight recorder (src/meters/gamemem/flight_recorder.h), a diagnostic that writes raw windows of the player's car memory
+    // to a file while a car is driven, to learn what else the game holds (boost, tyre temperatures, suspension, G-force). Off by default.
+    bool capture = false;
+    // [meters] boost_unit=psi (the owner, 2026-12-01): the boost gauge is numbered in psi instead of bar, and a skin may give another face picture for it (picture_psi=).
+    bool boostPsi = false;
+    // [meters] hotkeys=off (the owner, 2026-12-02): Ctrl+Shift+S switches to the next skin and Ctrl+Shift+G, B, T and P hide or show the G meter, the boost gauge, the tyres
+    // and the power and torque, while the game is in front (src/meters/window). On by default; off for a player whose other programs use those keys.
+    bool hotkeys = true;
+};
+
 struct Settings {
     // 0 = off (do nothing), 1 = on (default). A file's stage=2 is read as 1 (see settings.cpp).
     unsigned stage = 1;
     // [debug] present_probe=1: the present probe (present_probe.h), a diagnostic; off by default.
     bool presentProbe = false;
     UiSettings ui;
+    MeterSettings meters;
 };
 
 // Reads %LOCALAPPDATA%\RacingMasterMod\settings.ini first, then racing-master-mod.ini next to
@@ -59,7 +88,7 @@ struct Settings {
 // [heading] count as [mod]. A missing file means defaults. A file that is there but cannot be
 // read, or a stage value that is not 0 or 1 (2 is read as 1), switches the mod OFF and says why in the log.
 // A file whose lines were all ignored gets a log line saying so. Call after LogOpen().
-Settings ReadSettings(HMODULE self);
+Settings ReadSettings(HMODULE self, const Settings* defaults = nullptr);   // defaults: what an unset key means (the meters-only build turns the meters on)
 
 // Full path of the per-user settings file (empty when the folder is unknown). Also the file the
 // panel writes its changed [panel] values back to.

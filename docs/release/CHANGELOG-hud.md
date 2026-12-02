@@ -1,0 +1,99 @@
+# Changelog: speedometer and tachometer (hud)
+
+Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
+
+## 0.3.0 (2026-12-02)
+
+A second skin with more data, hotkeys, and a fix for the game update of 2 December.
+
+- **A new skin, `pro`.** One combined tachometer with the gear and speed inside it and a power bar under them, with the power (kW) and the torque (Nm) below the bar. Above it the four tyre temperatures (blue under 50 degrees, green 50 to 79, yellow 80 to 98, red from 99). On its left a boost gauge (only on a car with a turbo) and a G meter. Use it with `skin=pro` under `[meters]` in `settings.ini`; `normal` stays the default.
+- **The boost gauge** shows five numbers: 0 and four equal steps up to the car's own maximum boost, with a turbo picture and the unit under it. `boost_unit=psi` switches the numbers and the unit to psi.
+- **The G meter** is a full circle that goes to 5 G, with rings at 1, 3 and 5 G and the sideways and forward G as numbers.
+- **The power bar fills to the car's own claimed maximum power** (the engine plus any electric motors), so every car reaches a full bar at its own maximum. The 999 kW limit is gone: power shows up to four digits.
+- **Electric cars:** power and torque come from the motor (they showed 0 before), and the gauge appears on the starting grid, not only once the race has started.
+- **Hotkeys** (hold Ctrl+Shift with the game in front): `S` switches to the next skin without a restart, `G`, `B`, `T` and `P` hide or show the G meter, the boost gauge, the tyres, and the power and torque. Nothing is saved; `hotkeys=off` under `[meters]` switches them off. They work by asking Windows whether the keys are held (no keyboard hook; the game still gets every key).
+- **The dark faces of both skins are 60% opaque**, so you can see the game through them. The numbers, ticks and needles stay solid. This also changes `normal`.
+- **Follows the game update of 2026-12-02.** The update moved where the car's data sits, and the G meter read nothing; the meters now take the G-force's places from the game's own code, so a later update that moves them is followed.
+- A fix for the skin staying hidden after retrying a race (the skin's window is put back on top when the game's window has come above it). **Not yet confirmed in the real game.**
+
+Update by replacing both `version.dll` and the whole `skins` folder (see INSTALL.txt). A `settings.ini` that says `skin=sport` or `skin=classic` must say `normal` or `pro`.
+
+Still not verified or not working: recordings do not contain the meters (turn on NVIDIA's Desktop capture or record the whole screen); the electric cars' power and torque and the starting-grid gauge were fixed from the captured data and have not been seen in the real game; exclusive full screen has not been tried.
+
+## 0.3.0 (2026-12-02) 繁體中文
+
+多了一款資訊更多的外觀、快捷鍵，也配合 12 月 2 日的遊戲更新。
+
+- **新外觀 `pro`。**一個合併的轉速表，檔位和時速在錶盤裡，下面是功率條，功率條下面是功率（千瓦）和扭力（牛頓米）。錶盤上方是四個輪胎的溫度（低於 50 度藍色，50 到 79 度綠色，80 到 98 度黃色，99 度以上紅色）。左邊是渦輪增壓表（有渦輪的車才有）和 G 力表。在 `settings.ini` 的 `[meters]` 裡寫 `skin=pro` 就能用；預設還是 `normal`。
+- **渦輪增壓表**固定五個數字：0，加上把這台車的最大增壓分成四等份的四個數字，下面有渦輪圖案和單位。寫 `boost_unit=psi` 數字和單位都改成 psi。
+- **G 力表**是一個整圓，最大到 5 G，圈上標著 1、3、5 G，左右和前後的 G 值用數字顯示。
+- **功率條填滿的比例是目前功率除以這台車標示的最大功率**（引擎加上電動馬達），所以每台車都在自己的最大值那裡滿格。999 千瓦的上限拿掉了，功率最多可以顯示四位數。
+- **電動車：**功率和扭力改成讀馬達的數字（以前一直是 0），起跑線上就會顯示，不用等比賽開始。
+- **快捷鍵**（遊戲在最前面時，按住 Ctrl+Shift 再按字母）：`S` 換下一個外觀，不用重開遊戲；`G`、`B`、`T`、`P` 顯示或隱藏 G 力表、渦輪增壓表、輪胎、功率和扭力。設定不會被記住；在 `[meters]` 裡寫 `hotkeys=off` 就關掉。做法是問 Windows 這幾個鍵有沒有被按住（沒有鍵盤鉤子，按鍵照樣送給遊戲）。
+- **兩款外觀的黑色底都改成 60% 不透明**，可以透過它看到後面的遊戲畫面。數字、刻度和指針不透明。`normal` 也跟著變了。
+- **配合 2026 年 12 月 2 日的遊戲更新。**更新把車的資料搬了位置，G 力表因此讀不到；現在 G 力的位置是從遊戲自己的程式碼找出來的，以後再搬也找得到。
+- 修正重試比賽後儀表一直不出現的問題（遊戲視窗跑到儀表視窗上面時，把儀表視窗放回最上層）。**還沒在真正的遊戲裡確認。**
+
+更新方式是把 `version.dll` 和整個 `skins` 資料夾都換掉（見 INSTALL.txt）。如果 `settings.ini` 寫的是 `skin=sport` 或 `skin=classic`，要改成 `normal` 或 `pro`。
+
+還沒確認或做不到的事：錄影錄不到儀表（請開啟 NVIDIA 的桌面擷取，或錄整個螢幕）；電動車的功率、扭力和起跑線上的顯示，是依擷取到的資料修正的，還沒在真正的遊戲裡看過；還沒試過獨佔全螢幕。
+
+## 0.2.0 (2026-11-30)
+
+One skin instead of two, and a tachometer that fits every car.
+
+- **One skin, `normal`, replaces `classic` and `sport`.** A smaller speedometer (240 px) on the left with a plain white speed number, and the bigger tachometer on the right, the two 10 px closer than before. **If your `settings.ini` says `skin=sport` or `skin=classic`, change it to `skin=normal`** (with no settings file nothing needs doing).
+- **The tachometer's range follows the car.** Its last mark is the car's rev limit rounded to the nearest 1000 rpm, plus 1000: a car limited at 7300 gets a gauge to 8000, 7500 to 9000, 8600 to 10000, 9000 to 10000. The ticks and numbers are made by the mod for each range and kept, so there are no pictures to choose between. The red end still starts at the 500 rpm mark below the rev limit.
+- **A gauge above 16000 rpm (electric cars) gives its first stretch a small part of the dial.** The first few thousand rpm, where such a motor has little torque, sit close together with smaller ticks and numbers, like a racing tachometer; the rest of the dial gets the room.
+- Smaller download: the skin's 40 per-range pictures are gone.
+- For developers: `[meters] capture=1` (off by default) writes raw windows of your own car's memory to a file while you drive, to find what else the game holds (boost, tyre temperatures, G-force). Read only, at most 96 MB a run, in `%LOCALAPPDATA%\RacingMasterMod\capture`.
+
+Still not verified or not working, as in 0.1.0: recordings do not contain the meters (turn on NVIDIA's Desktop capture or record the whole screen); hiding while the game is paused has not been checked in the real game; exclusive full screen has not been tried.
+
+## 0.2.0 (2026-11-30) 繁體中文
+
+一款外觀取代兩款，轉速表也能配合每一台車。
+
+- **只剩一款外觀 `normal`，取代 `classic` 和 `sport`。**左邊是較小的時速表（240 像素），數字是簡單的白色；右邊是較大的轉速表，兩個比以前靠近 10 像素。**如果你的 `settings.ini` 寫的是 `skin=sport` 或 `skin=classic`，請改成 `skin=normal`**（沒有設定檔的話不用做任何事）。
+- **轉速表的刻度跟著車走。**最後一格是車的轉速上限四捨五入到千轉，再加一千轉：上限 7300 的車是 8000，7500 的是 9000，8600 的是 10000，9000 的是 10000。刻度和數字由模組依每個範圍畫出來並記住，不用再準備一堆圖。紅色區段還是從轉速上限下面的 500 轉那一格開始。
+- **最高刻度超過 16000 轉的轉速表（電動車）把最前面一段縮小。**馬達在低轉速幾乎沒有扭力，所以最前面的幾千轉擠在錶盤的一小段，刻度和數字也比較小，像賽車用的轉速表；錶盤其餘的地方留給常用的轉速。
+- 下載更小：外觀裡 40 張各範圍的圖不見了。
+- 給開發者：`[meters] capture=1`（預設關閉）會在你開車時，把你自己那台車的原始記憶體片段寫進檔案，用來找出遊戲還有哪些資料（渦輪增壓、輪胎溫度、G 力）。只讀，每次最多 96 MB，放在 `%LOCALAPPDATA%\RacingMasterMod\capture`。
+
+跟 0.1.0 一樣還沒確認或做不到的事：錄影錄不到儀表（請開啟 NVIDIA 的桌面擷取，或錄整個螢幕）；遊戲暫停時隱藏儀表還沒在真正的遊戲裡確認過；還沒試過獨佔全螢幕。
+
+## 0.1.0 (2026-11-30)
+
+First release.
+
+- Replaces the look of the game's speedometer and tachometer with a skin: a small speedometer on the left and a big tachometer on the right, at the bottom right of the screen. Two skins come with it, `sport` (the default) and `classic`.
+- The numbers are your own car's speed, revs and gear, read from the game's memory (read only; nothing is written, no game code is changed, nothing goes online).
+- The speedometer's last mark follows the car's class: Sport 260, Performance 300, Extreme 360 km/h. The tachometer's scale follows the car's own rev limit (0-9, 0-12, 0-15, 0-18 or 0-24 thousand rpm), with the last numbers in red. The gear shows D for a one-gear electric car and V for a variable gearbox (CVT); a speed above 999 shows 999.
+- Hidden outside a race: car selection, the garage, the podium, loading screens, and after the race is finished. It follows your own car in multiplayer races.
+- The skin is drawn in a transparent window of its own above the game. The mod puts no hook on the game's frames (no hook of any kind in this build), so NVIDIA Smooth Motion does not make it flicker.
+- Skin, place, size and distance from the edges are set in `settings.ini` (see the README). With no settings file the meters are on with the `sport` skin.
+
+Not verified, or not working:
+
+- **Recordings do not contain the meters.** NVIDIA's and most recorders' game capture records the game's own frames, and the meters are a separate window. Turn on NVIDIA's Desktop capture, or use a recorder that captures the whole screen.
+- Hiding the meters while the game is paused only works for a car that is moving; it has not been checked in the real game.
+- Exclusive full screen has not been tried; the meter window may not be visible there.
+- A game update can change where the numbers are in memory; the meters then stay hidden until a new version.
+
+## 0.1.0 (2026-11-30) 繁體中文
+
+第一個版本。
+
+- 比賽時，在螢幕右下角顯示換了外觀的時速表（左，較小）和轉速表（右，較大）。內附兩款外觀：`sport`（預設）和 `classic`。
+- 數字是你自己那台車的時速、轉速和檔位，從遊戲記憶體只讀取（不寫入、不改遊戲程式、不連網路）。
+- 時速表的最高刻度跟著車的級別：Sport 260、Performance 300、Extreme 360 公里。轉速表的刻度跟著車的轉速上限，最後幾個數字是紅色。電動車（單一檔位）檔位顯示 D，無段變速（CVT）顯示 V。時速超過 999 一律顯示 999。
+- 選車、車庫、領獎台、讀取畫面和比賽結束之後都會自動隱藏。多人比賽也只跟著你自己的車。
+- 儀表畫在另外開的透明視窗裡，疊在遊戲上面。這一版完全不掛遊戲的畫面輸出，所以 NVIDIA Smooth Motion 不會讓它閃。
+- 外觀、位置、大小和離邊緣的距離在 `settings.ini` 裡設定（見 README）。沒有設定檔時，預設開啟，用 `sport` 外觀。
+
+還沒確認或做不到的事：
+
+- **錄影錄不到儀表。**NVIDIA 和大部分錄影軟體的遊戲錄影錄的是遊戲自己的畫面，儀表是另一個視窗。請在 NVIDIA 開啟「桌面擷取」，或改用錄整個螢幕的軟體。
+- 暫停時隱藏儀表，只對行駛中的車有效，還沒在真正的遊戲裡確認過。
+- 還沒試過獨佔全螢幕，那種模式下儀表視窗可能看不到。
+- 遊戲更新後，數字在記憶體裡的位置可能改變，儀表就會隱藏，要等新版本。

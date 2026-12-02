@@ -56,6 +56,7 @@ foreach ($p in $packages) {
 # run Get-FileHash, compare with the publisher's checksum list, paste the result.
 #   miniaudio 0.11.26     WAV, FLAC, MP3 decoders and the WASAPI/null output device
 #   stb_vorbis 1.24       OGG Vorbis (pull API)
+#   stb_image 2.32        PNG pictures of the meters' skins (src\meters), public domain
 #   libogg, opus, opusfile  Opus in Ogg (.opus); opus also carries the encoder the tests use
 #   libvorbis 1.3.7       test program only: the Vorbis encoder that makes the OGG test fixture
 #                         (Windows has none). Never linked into version.dll.
@@ -66,6 +67,11 @@ $music = @(
     @{ Name = 'stb_vorbis 1.24'; Dir = 'stb-9f755b6'; File = 'stb_vorbis.c'
        Url = 'https://raw.githubusercontent.com/nothings/stb/9f755b604db3492df2cbeb39bf84b81e3e3932e3/stb_vorbis.c'
        Sha256 = 'B52CF518355F7B2D181F18B97B812F361FFEB26299D935C8CF29E842401D60A6' },
+    # The meters' skin pictures (PNG, decoded from memory). The same stb commit as stb_vorbis, in a
+    # folder of its own so that each folder's .complete marker stays about one file.
+    @{ Name = 'stb_image 2.32'; Dir = 'stb-image-9f755b6'; File = 'stb_image.h'
+       Url = 'https://raw.githubusercontent.com/nothings/stb/9f755b604db3492df2cbeb39bf84b81e3e3932e3/stb_image.h'
+       Sha256 = 'DEB4F18C9CA21B751A1323019031C94C0BF5CA1D2929EF5913CC56F00AAB6E91' },
     @{ Name = 'libogg 1.3.6'; Dir = 'libogg-1.3.6'; Tarball = $true
        Url = 'https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz'
        Sha256 = '83E6704730683D004D20E21B8F7F55DCB3383CDF84C0DAEDF30BDE175F774638' },

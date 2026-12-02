@@ -1,0 +1,31 @@
+---
+name: builds
+description: The three DLL builds (all, music, hud), how build.ps1 makes them, what each holds, and how each is released
+type: project
+---
+
+`build\build.ps1` links three DLLs, each named `version.dll`, each in a folder named for what it holds (the owner, 2026-11-29: "music, hud and all"):
+
+| Folder | Holds | Worker | Delay-loaded DLLs (gate 1) | Version | Released as |
+|---|---|---|---|---|---|
+| `out\all` (also `out\version.dll`, what every test uses) | music player + panel + meters | `worker.cpp` | USER32, ole32, SHELL32, MFPlat, MFReadWrite, d3dcompiler_47 | 0.4.0 | not released; for the owner's own tests |
+| `out\music` | music player + panel, no meters (`worker.cpp` built with `RMM_NO_METERS`; none of `src\meters`, no stb_image) | `worker.cpp` | same six | 0.4.0 | `music-vX.Y.Z` tag, `release-music.yml`, marked Latest; also the `dev-build` prerelease of main |
+| `out\hud` | meters only: no music engine, no media remote, no panel, no Present hook, no creation watch, no window procedure | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.2.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
+
+**Why not marked Latest:** GitHub has one Latest release; the README's music download link is `releases/latest/download/racing-master-music-player.zip`. A hud release that took the label would break it.
+
+**Only one `version.dll` fits in the game folder.** The music and hud zips replace each other. Someone who wants both needs the `all` build, which has no release yet (an open question for the owner).
+
+**What the hud build does differently**
+- `worker_hud.cpp` replaces `worker.cpp`: same log identity line, settings, stage 0, wait for the game window, then `MetersStart(settings.meters, false)` and the thread ends. The game window comes from the worker's own `EnumWindows` search (`ModGameWindow()`), not from the hook.
+- Defaults for the hud build are set by the worker through `ReadSettings(self, &defaults)`: meters on, skin `normal`; the player's `settings.ini` still wins. A player never has to open `settings.ini` to get a gauge, only to copy the `skins` folder to `%LOCALAPPDATA%\RacingMasterMod\skins` (the zip holds it).
+- `display=frame` is not available (no panel frame); the log says the skin is drawn in its window.
+- It links Dear ImGui and `imgui_errors.cpp` from the panel's folder (ImGui's per-thread context and error policy), nothing else of the panel. `meter_window.cpp` and `meters.cpp` are compiled twice: once for `all`/`music` into `out\obj`, once with `/DRMM_HUD_ONLY` into `out\obj\variant-hud`.
+- The test programs and the suite use `out\version.dll` (the `all` build). Run 56c copies `out\hud\version.dll` into the host's folder.
+
+**Rules**
+- A change to `worker.cpp` that touches meters needs `#if !defined(RMM_NO_METERS)`; a change to `meters.cpp` or `meter_window.cpp` that touches the panel needs `#if !defined(RMM_HUD_ONLY)`.
+- A new delay-loaded DLL changes the list of the variants that use it (`$delayLoads`, `$hudDelayLoads` in `build.ps1`).
+- A tag release checks `out\music\version.dll` (music) or `out\hud\version.dll` (hud) against the tag's version.
+- Objects of a variant live in `out\obj\variant-<name>`; PDB and map next to them, never next to the DLL in `out\<name>`.
+- A hud release needs a section for its version in `docs/release/CHANGELOG-hud.md` (English and Traditional Chinese); `release-hud.yml` fails without it, puts the section in the release notes and the whole file in the zip.

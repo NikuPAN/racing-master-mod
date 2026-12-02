@@ -37,8 +37,36 @@ struct PresentHookCounters {
     // to another thread after the one it was on showed no game frame for a second.
     unsigned long long otherThreadPresents;
     unsigned long long frameThreadMoves;
+    // Presents that reached DXGI's table while the game's frames came through a layer (below):
+    // the layer showing frames the panel is already in. Passed straight on.
+    unsigned long long underLayerPresents;
 };
 PresentHookCounters PresentHookGetCounters();
+
+// Another program's layer between the game and its frames (NVIDIA Smooth Motion's NvPresent64.dll
+// hands the game an object of its own instead of a swap chain and presents the real one itself,
+// with frames it made up in between, from its own thread). The game's presents then go through
+// the layer's function table, on the game's render thread, before the layer has seen the frame.
+// Attaching there puts the panel into the game's own frame, as the game's own interface is; while
+// frames arrive that way, the layer's presents at DXGI's table are passed on untouched.
+//
+// Called by the creation watch (creation_watch.h) on the thread that made the swap chain, with the
+// object the game is being handed, when its function table is not DXGI's own. Replaces Present
+// (and Present1 when the object has it) in that table. True when the mod is attached to it.
+struct IDXGISwapChain;
+bool PresentHookAdoptLayer(IDXGISwapChain* layer, bool hasPresent1);
+
+// Frame thread, inside the frame work: true when the frame at hand is the game's own (it came
+// through a layer, on the game's render thread), false when it reached the mod at DXGI's table.
+bool PresentHookFrameIsGames();
+
+struct PresentHookLayerState {
+    bool attached;        // a layer's table carries the mod's hooks
+    bool drawingThere;    // the game's frames come through it and the frame work runs there
+    bool otherKindSeen;   // a second layer with a different table was made and left alone
+    void* table;          // the layer's function table (for naming its module in the log)
+};
+PresentHookLayerState PresentHookGetLayerState();
 
 // Worker, only with the present probe on (present_probe.h): writes its block to mod.log.
 void PresentHookProbeReport(unsigned seconds);

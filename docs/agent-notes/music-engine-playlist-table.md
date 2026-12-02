@@ -1,12 +1,12 @@
 ---
 name: music-engine-playlist-table
-description: The 50-row transition table of the playlist state machine (src/music/playlist_logic.h), the rules it encodes, and where each row is tested
+description: The 50-row transition table of the playlist state machine (src/music/engine/playlist_logic.h), the rules it encodes, and where each row is tested
 type: reference
 ---
 
 State: N tracks, current index c (-1 exactly when N = 0), status St / Pl / Pa, loop Off / All /
 One, f = failures in a row. The 50 rows are with shuffle off; shuffle is below. Every row below is one or more cases in
-`tools/testhost/musictest_logic.cpp` ("row 12: ..."), next to the design brief's invariant sweep
+`tools/testhost/music/musictest_logic.cpp` ("row 12: ..."), next to the design brief's invariant sweep
 (273 states x 15 events x 7 arguments).
 
 | # | Event | Condition | c after | Status after | Action |

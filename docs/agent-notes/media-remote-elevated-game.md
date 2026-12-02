@@ -4,7 +4,7 @@ description: Open question - whether Windows media sessions work from the elevat
 type: open-question
 ---
 
-**Unverified.** Everything in `src/remote` was tested in the unelevated test host only. The game
+**Unverified.** Everything in `src/music/remote` was tested in the unelevated test host only. The game
 process is very likely elevated (its `mod.log` is owned by `BUILTIN\Administrators`; the brief
 infers this from files, the running game was not inspected).
 

@@ -7,17 +7,24 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [dlss-status.md](dlss-status.md) — what DLSS 4.5 and 5 officially require, and what that means here
 - [dlss-research.md](dlss-research.md) — prior art (Luma Framework), SDK and licence facts, UE 4.26 TAA internals, risks
 - [loader-hardening.md](loader-hardening.md) — what the loader review found in 0.1.0, what 0.2.0 changed, and what was deliberately left alone
-- [test-host.md](test-host.md) — how the hidden test host checks the loader and the panel, the conditions that make a flip-model frame readable, and why every media run has its own fake player id
+- [test-host.md](test-host.md) — how the hidden test host checks the loader and the panel, the conditions that make a flip-model frame readable, the stand-in layer of run 47, and why every media run has its own fake player id
 - [music-panel.md](music-panel.md) — the in-game music panel: departures from the design brief, choices for the owner, what is verified and what is not
-- [media-remote-design.md](media-remote-design.md) — how src/remote controls other music apps, and the choices that must not be undone
+- [media-remote-design.md](media-remote-design.md) — how src/music/remote controls other music apps, and the choices that must not be undone
 - [media-remote-tests.md](media-remote-tests.md) — the silent fake player, the test guard, the media scenarios and their side effect on the PC
 - [media-remote-elevated-game.md](media-remote-elevated-game.md) — open question: media sessions from the elevated game, and the log lines that answer it
 - [music-engine-playlist-table.md](music-engine-playlist-table.md) — the 50-row playlist state machine table and where each row is tested
 - [opus-decoder.md](opus-decoder.md) — why Opus uses libopus + libopusfile + libogg, how they are built without CMake, why .webm is left out
-- [music-engine.md](music-engine.md) — how the music engine (src/music) is built: threads, gapless, the gate, fades, files on disk, start-up rules
+- [music-engine.md](music-engine.md) — how the music engine (src/music/engine) is built: threads, gapless, the gate, fades, files on disk, start-up rules
 - [even-volume.md](even-volume.md) — "Same volume for every song": EBU R128 measuring on a background thread, the L lines in playlist.tsv, gain at decode time, -14 LUFS
 - [music-engine-review.md](music-engine-review.md) — what the unbuilt first draft of the engine got wrong and what changed (do not bring it back)
 - [music-tests.md](music-tests.md) — how musictest.exe checks the engine without sound or windows, its fixtures, what only a person can check
 - [music-engine-open-items.md](music-engine-open-items.md) — what the engine still needs after integration and what stays unverified until an in-game run
-- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, and what each finding would mean
+- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, and what the next game log must show
 - [integration.md](integration.md) — how 0.3.0 wires the panel, the engine and the media remote into version.dll, and why
+- [meters-research.md](meters-research.md) — the meter skins investigation (2026-11-25): where speed and RPM could come from, what is verified, what was decided and why every other source was set aside
+- [meters-skins.md](meters-skins.md) — the meter skin format (skin.ini and PNGs): every key, the checks and limits the loader applies, and the rules for adding a key
+- [meters-hud.md](meters-hud.md) — the game's own in-race meter measured from the owner's screenshots (2026-11-27): where speed, gear and the rpm bar sit, their colours and states, and what the screen reader can rely on
+- [meters-memory.md](meters-memory.md) — how the meters mod reads the player's car from the game's memory: the layout verified on the installed build, the log lines the first real run must show, what to do after a game update (gamecheck.exe)
+- [meters-window.md](meters-window.md) — the meter window: why the skin has a window of its own (Smooth Motion flicker), how it draws, the per-thread ImGui context, what is verified
+- [builds.md](builds.md) — the three builds (all, music, hud): what each holds, the macros and files that make the difference, how each is released and why the hud release is not marked Latest
+- [meters-capture.md](meters-capture.md) — what else the game's car holds (boost, tyre temperature, G-force, suspension) from its own getters, and the `[meters] capture=1` flight recorder that captures it

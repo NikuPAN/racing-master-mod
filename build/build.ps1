@@ -1,4 +1,4 @@
-# Builds out\version.dll (the mod), out\testhost.exe, out\bystander.exe and out\musictest.exe
+# Builds out\version.dll (the mod), out\testhost.exe, out\bystander.exe, out\musictest.exe and out\meterstest.exe
 # (developer test programs).
 #
 # Needs: Visual Studio with the C++ compiler (any edition, 2022 or newer). The Windows SDK and the
@@ -11,15 +11,15 @@
 #      program that merely imports version.dll gets no extra DLL loaded. Only the DLLs in
 #      $delayLoads may be delay-loaded, and each of them must actually appear: an empty or
 #      unreadable dump, or a build that lost the music engine or the panel, fails instead of
-#      passing. The media remote (src\remote) resolves combase, shell32 and advapi32 with
+#      passing. The media remote (src\music\remote) resolves combase, shell32 and advapi32 with
 #      GetProcAddress at run time for the same reason; calling one of their functions directly
 #      would fail this gate.
 #   2. No "%ls" under src\: log lines are UTF-8 and wide strings go through LogUtf8().
 #   3. No start-up constructor (dynamic initialiser) in the mod's own code: anything like that
 #      would run inside every program that loads version.dll, not only inside the game.
 #
-# The music panel (src\ui) uses Dear ImGui (.deps\imgui-1.93.0, fetched by fetch-deps.ps1) and is
-# compiled against the real music engine (src\music\player.h, picker.h) and the real media remote.
+# The music panel (src\music\panel) uses Dear ImGui (.deps\imgui-1.93.0, fetched by fetch-deps.ps1) and is
+# compiled against the real music engine (src\music\engine\player.h, picker.h) and the real media remote.
 
 $ErrorActionPreference = 'Stop'
 
@@ -59,7 +59,7 @@ $env:INCLUDE = @(
     (Join-Path $sdkInclude.FullName 'ucrt'),
     (Join-Path $sdkInclude.FullName 'um'),
     (Join-Path $sdkInclude.FullName 'shared'),
-    # Raw WinRT ABI headers (windows.media.control.h) for src\remote. Not cppwinrt: C++/WinRT
+    # Raw WinRT ABI headers (windows.media.control.h) for src\music\remote. Not cppwinrt: C++/WinRT
     # needs C++ exceptions, and the mod is built without them.
     (Join-Path $sdkInclude.FullName 'winrt')
 ) -join ';'
@@ -91,6 +91,7 @@ $rc = Join-Path $sdkBin 'rc.exe'
 $deps = Join-Path $root '.deps'
 $miniaudioDir = Join-Path $deps 'miniaudio-0.11.26'
 $stbDir = Join-Path $deps 'stb-9f755b6'
+$stbImageDir = Join-Path $deps 'stb-image-9f755b6'   # the meters' PNG decoder
 $oggDir = Join-Path $deps 'libogg-1.3.6'
 $opusDir = Join-Path $deps 'opus-1.6.1'
 $opusfileDir = Join-Path $deps 'opusfile-0.12'
@@ -128,10 +129,13 @@ New-Item -ItemType Directory -Force $tpObj | Out-Null
 
 # miniaudio and stb_vorbis: one translation unit each, /W3 /WX (both are clean there).
 $miniaudioObject = Join-Path $tpObj 'miniaudio_impl.obj'
-Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $root 'src\music')", "/Fo$miniaudioObject",
-                              (Join-Path $root 'src\third_party\miniaudio_impl.c')))
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$miniaudioDir", "/I$(Join-Path $root 'src\music\engine')", "/Fo$miniaudioObject",
+                              (Join-Path $root 'src\music\third_party\miniaudio_impl.c')))
 $stbObject = Join-Path $tpObj 'stb_vorbis_impl.obj'
-Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\third_party\stb_vorbis_impl.c')))
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbDir", "/Fo$stbObject", (Join-Path $root 'src\music\third_party\stb_vorbis_impl.c')))
+# stb_image for the meters' skin pictures: PNG only, from memory (src\meters\third_party).
+$stbImageObject = Join-Path $tpObj 'stb_image_impl.obj'
+Invoke-Tool $cl ($tpFlags + @('/W3', '/WX', "/I$stbImageDir", "/Fo$stbImageObject", (Join-Path $root 'src\meters\third_party\stb_image_impl.c')))
 
 # libogg, opus and opusfile: about 120 files, built into one static library, out\obj\xiph.lib.
 # The file lists come from opus's own *_sources.mk files, so they follow the pinned release.
@@ -214,10 +218,11 @@ if (-not (Test-Path $vorbisLib) -or -not (Test-Path $vorbisStamp) -or (Get-Conte
 }
 
 # --- the mod's own code ---------------------------------------------------------------------------
-function Build-Objects([string[]]$Sources, [string[]]$Extra) {
+function Build-Objects([string[]]$Sources, [string[]]$Extra, [string]$ObjDir = $obj) {
     $built = @()
+    New-Item -ItemType Directory -Force $ObjDir | Out-Null
     foreach ($source in $Sources) {
-        $object = Join-Path $obj ([IO.Path]::GetFileNameWithoutExtension($source) + '.obj')
+        $object = Join-Path $ObjDir ([IO.Path]::GetFileNameWithoutExtension($source) + '.obj')
         Invoke-Tool $cl ($cflags + $Extra + @("/Fo$object", (Join-Path $root $source)))
         $built += $object
     }
@@ -231,60 +236,87 @@ $loaderSources = @(
     'src\core\settings.cpp',
     'src\core\vtable_patch.cpp',
     'src\core\dxgi_probe.cpp',
+    'src\core\creation_watch.cpp',
     'src\core\present_hook.cpp',
     'src\core\game_close.cpp',
     'src\core\present_probe.cpp',
     'src\core\worker.cpp',
-    'src\remote\remote.cpp',
-    'src\remote\app_names.cpp'
+    'src\music\remote\remote.cpp',
+    'src\music\remote\app_names.cpp'
 )
-# The music engine (src\music). The worker starts it and the panel calls it.
+# The music engine (src\music\engine). The worker starts it and the panel calls it.
 $musicSources = @(
-    'src\music\player.cpp',
-    'src\music\audio_output.cpp',
-    'src\music\source.cpp',
-    'src\music\source_miniaudio.cpp',
-    'src\music\source_vorbis.cpp',
-    'src\music\source_opus.cpp',
-    'src\music\source_mf.cpp',
-    'src\music\tag_reader.cpp',
-    'src\music\loudness.cpp',
-    'src\music\shuffle.cpp',
-    'src\music\playlist_store.cpp',
-    'src\music\atomic_file.cpp',
-    'src\music\text.cpp',
-    'src\music\picker.cpp'
+    'src\music\engine\player.cpp',
+    'src\music\engine\audio_output.cpp',
+    'src\music\engine\source.cpp',
+    'src\music\engine\source_miniaudio.cpp',
+    'src\music\engine\source_vorbis.cpp',
+    'src\music\engine\source_opus.cpp',
+    'src\music\engine\source_mf.cpp',
+    'src\music\engine\tag_reader.cpp',
+    'src\music\engine\loudness.cpp',
+    'src\music\engine\shuffle.cpp',
+    'src\music\engine\playlist_store.cpp',
+    'src\music\engine\atomic_file.cpp',
+    'src\music\engine\text.cpp',
+    'src\music\engine\picker.cpp'
+)
+# The meters mod (src\meters): custom speedometer and tachometer skins. The pure logic (the demo drive,
+# the skin format and its loader, with stb_image) is built here and also linked into meterstest.exe; the
+# drawing glue (meters.cpp, skin_draw.cpp: Direct3D and Dear ImGui) is built after the panel's include
+# folders are known, and goes into the DLL only.
+$meterLogicSources = @(
+    'src\meters\demo_source.cpp',
+    'src\meters\rpm_scale.cpp',
+    'src\meters\skin_parse.cpp',
+    'src\meters\skin_load.cpp',
+    'src\meters\gamemem\car_decode.cpp',
+    'src\meters\gamemem\memread.cpp',
+    'src\meters\gamemem\ue_reader.cpp',
+    'src\meters\gamemem\car_source.cpp',
+    'src\meters\gamemem\flight_recorder.cpp',
+    'src\meters\gamemem\pro_data.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
+$meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)
 $musicObjects = @(Build-Objects $musicSources $musicIncludes)
 
 # The music panel and Dear ImGui. Same flags as the rest of the mod (so the standard library
 # types the panel shares with the engine and the remote are compiled the same way on both sides),
-# plus Dear ImGui's folders. IMGUI_USER_CONFIG selects src\ui\imconfig_mod.h for every file that
+# plus Dear ImGui's folders. IMGUI_USER_CONFIG selects src\music\panel\imconfig_mod.h for every file that
 # includes imgui.h (the angle-bracket form needs no quoting through PowerShell). Dear ImGui is
 # third-party code, but it compiles cleanly at /W4 /WX and is kept there.
 $imgui = Join-Path $deps 'imgui-1.93.0'
 if (-not (Test-Path (Join-Path $imgui 'imgui.h'))) {
     throw "Dear ImGui is missing from $imgui. Run build\fetch-deps.ps1."
 }
-$uiIncludes = @('/DIMGUI_USER_CONFIG=<imconfig_mod.h>', "/I$(Join-Path $root 'src\ui')", "/I$imgui",
+$uiIncludes = @('/DIMGUI_USER_CONFIG=<imconfig_mod.h>', "/I$(Join-Path $root 'src\music\panel')", "/I$imgui",
                 "/I$(Join-Path $imgui 'backends')")
 $imguiObjects = @(Build-Objects @('.deps\imgui-1.93.0\imgui.cpp', '.deps\imgui-1.93.0\imgui_draw.cpp',
                                   '.deps\imgui-1.93.0\imgui_tables.cpp', '.deps\imgui-1.93.0\imgui_widgets.cpp',
                                   '.deps\imgui-1.93.0\backends\imgui_impl_dx11.cpp') $uiIncludes)
 $uiSources = @(
-    'src\ui\imgui_errors.cpp',
-    'src\ui\fonts.cpp',
-    'src\ui\scale.cpp',
-    'src\ui\hotkeys.cpp',
-    'src\ui\input_wndproc.cpp',
-    'src\ui\global_hotkeys.cpp',
-    'src\ui\ui_settings.cpp',
-    'src\ui\other_app.cpp',
-    'src\ui\panel.cpp',
-    'src\ui\overlay.cpp'
+    'src\music\panel\imgui_errors.cpp',
+    'src\music\panel\fonts.cpp',
+    'src\music\panel\scale.cpp',
+    'src\music\panel\hotkeys.cpp',
+    'src\music\panel\input_wndproc.cpp',
+    'src\music\panel\global_hotkeys.cpp',
+    'src\music\panel\ui_settings.cpp',
+    'src\music\panel\other_app.cpp',
+    'src\music\panel\panel.cpp',
+    'src\music\panel\overlay.cpp'
 )
 $uiObjects = @(Build-Objects $uiSources $uiIncludes)
+
+# The meters' drawing glue: it registers with the panel's frame (overlay.h) and draws with Dear ImGui.
+$meterGlueSources = @(
+    'src\meters\meters.cpp',
+    'src\meters\skin_draw.cpp',
+    'src\meters\window\meter_window.cpp'
+)
+$meterGlueObjects = @(Build-Objects $meterGlueSources $uiIncludes)
+$meterObjects = $meterLogicObjects + $meterGlueObjects
 
 $asmObject = Join-Path $obj 'proxy_exports.obj'
 Invoke-Tool $ml64 @('/nologo', '/c', "/Fo$asmObject", (Join-Path $root 'src\loader\proxy_exports.asm'))
@@ -313,87 +345,149 @@ Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$dll",
     '/DEBUG', "/PDB:$(Join-Path $out 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $out 'version.map')",
     '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
     ($delayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib') +
-    $loaderObjects + $dllMusic + $dllPanel + @($asmObject, $resObject))
+    $loaderObjects + $meterObjects + $dllMusic + $dllPanel + @($asmObject, $resObject))
 
-# --- gate 1: static imports are KERNEL32.dll only; delay-loads are the allowed list -------------------
-# link.exe /DUMP is dumpbin; the fetched SDK has no dumpbin.exe of its own.
-# The gate must see a usable dump before it can pass: an empty import list (wrong link.exe path,
-# changed output format) would otherwise pass for "no extra imports".
-$eager = @()
-$delayed = @()
-$inDelay = $false
-$dump = @(& $link /DUMP /NOLOGO /IMPORTS $dll)
-$dumpExit = $LASTEXITCODE
-foreach ($line in $dump) {
-    if ($line -match 'delay load imports') { $inDelay = $true }
-    if ($line -match '^\s{4}(\S+\.dll)\s*$') {
-        if ($inDelay) { $delayed += $Matches[1] } else { $eager += $Matches[1] }
+# The three gates, for one variant's DLL ($Label names it in messages). The delay-load list is per variant: a build that
+# lost a part it should hold (the music engine, the panel) fails on a missing delay-load instead of passing.
+function Test-ModDll([string]$Label, [string]$Dll, [string[]]$DelayLoads, [string]$MapFile, [string[]]$OwnObjects) {
+    # --- gate 1: static imports are KERNEL32.dll only; delay-loads are the allowed list -------------------
+    # link.exe /DUMP is dumpbin; the fetched SDK has no dumpbin.exe of its own.
+    # The gate must see a usable dump before it can pass: an empty import list (wrong link.exe path,
+    # changed output format) would otherwise pass for "no extra imports".
+    $eager = @()
+    $delayed = @()
+    $inDelay = $false
+    $dump = @(& $link /DUMP /NOLOGO /IMPORTS $Dll)
+    $dumpExit = $LASTEXITCODE
+    foreach ($line in $dump) {
+        if ($line -match 'delay load imports') { $inDelay = $true }
+        if ($line -match '^\s{4}(\S+\.dll)\s*$') {
+            if ($inDelay) { $delayed += $Matches[1] } else { $eager += $Matches[1] }
+        }
+    }
+    if ($dumpExit -ne 0 -or $eager -notcontains 'KERNEL32.dll') {
+        throw "The import dump of $Label produced no usable import list (exit code $dumpExit, $($dump.Count) lines); the KERNEL32-only gate could not be checked."
+    }
+    $extra = @($eager | Where-Object { $_ -ne 'KERNEL32.dll' })
+    if ($extra.Count) {
+        throw "$Label must import KERNEL32.dll only; also found: $($extra -join ', '). Delay-load it (/DELAYLOAD) or call it through LoadLibraryW from the worker thread."
+    }
+    $unexpected = @($delayed | Where-Object { $DelayLoads -notcontains $_ })
+    if ($unexpected.Count) {
+        throw "$Label delay-loads DLLs that are not on the list in build.ps1: $($unexpected -join ', '). Add them to `$DelayLoads only after checking they exist on every Windows edition the mod supports."
+    }
+    $missing = @($DelayLoads | Where-Object { $delayed -notcontains $_ })
+    if ($missing.Count) {
+        throw "$Label should delay-load $($missing -join ', '), but the import dump lists these delay-loaded DLLs: '$($delayed -join ', ')'. Check the /DELAYLOAD lines and that the music engine and the panel are still linked in."
+    }
+    Write-Host "$Label static imports: $($eager -join ', '); delay-loaded: $($delayed -join ', ')"
+
+    # --- gate 3: no start-up constructors in the mod's own code -------------------------------------------
+    # The compiler names a dynamic initialiser "??__E<name>"; the map file lists the object it came from.
+    # The panel's own files are checked too; Dear ImGui's are not (third-party code).
+    $ownObjects = @($OwnObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
+    $initialisers = @(Get-Content $MapFile | Where-Object { $_ -match '\?\?__E' } |
+        Where-Object { $line = $_; $ownObjects | Where-Object { $line -match [regex]::Escape($_) } })
+    if ($initialisers.Count) {
+        throw "$Label has start-up constructors in the mod's own code (they would run in every program that loads it); use function-local statics or constant initialisation instead: $($initialisers -join '; ')"
     }
 }
-if ($dumpExit -ne 0 -or $eager -notcontains 'KERNEL32.dll') {
-    throw "The import dump of version.dll produced no usable import list (exit code $dumpExit, $($dump.Count) lines); the KERNEL32-only gate could not be checked."
-}
-$extra = @($eager | Where-Object { $_ -ne 'KERNEL32.dll' })
-if ($extra.Count) {
-    throw "version.dll must import KERNEL32.dll only; also found: $($extra -join ', '). Delay-load it (/DELAYLOAD) or call it through LoadLibraryW from the worker thread."
-}
-$unexpected = @($delayed | Where-Object { $delayLoads -notcontains $_ })
-if ($unexpected.Count) {
-    throw "version.dll delay-loads DLLs that are not on the list in build.ps1: $($unexpected -join ', '). Add them to `$delayLoads only after checking they exist on every Windows edition the mod supports."
-}
-$missing = @($delayLoads | Where-Object { $delayed -notcontains $_ })
-if ($missing.Count) {
-    throw "version.dll should delay-load $($missing -join ', '), but the import dump lists these delay-loaded DLLs: '$($delayed -join ', ')'. Check the /DELAYLOAD lines and that the music engine and the panel are still linked in."
-}
-Write-Host "version.dll static imports: $($eager -join ', '); delay-loaded: $($delayed -join ', ')"
 
-# --- gate 3: no start-up constructors in the mod's own code -------------------------------------------
-# The compiler names a dynamic initialiser "??__E<name>"; the map file lists the object it came from.
-# The panel's own files are checked too; Dear ImGui's are not (third-party code).
-$ownObjects = @($loaderObjects + $musicObjects + $uiObjects | ForEach-Object { [IO.Path]::GetFileName($_) })
-$initialisers = @(Get-Content (Join-Path $out 'version.map') | Where-Object { $_ -match '\?\?__E' } |
-    Where-Object { $line = $_; $ownObjects | Where-Object { $line -match [regex]::Escape($_) } })
-if ($initialisers.Count) {
-    throw "version.dll has start-up constructors in the mod's own code (they would run in every program that loads it); use function-local statics or constant initialisation instead: $($initialisers -join '; ')"
+Test-ModDll 'version.dll' $dll $delayLoads (Join-Path $out 'version.map') ($loaderObjects + $meterObjects + $musicObjects + $uiObjects)
+
+# --- the other variants (docs\agent-notes\builds.md) ---------------------------------------------------------------
+# out\version.dll above is the "all" build: the music player, the panel and the meters; the test programs use it. The folders out\all,
+# out\music and out\hud each hold one DLL named version.dll, so the owner (or a player) copies the file from the folder of the build
+# wanted. Only one of them can sit in the game folder: they are the same file name.
+function Copy-Variant([string]$Name, [string]$Source) {
+    $dir = Join-Path $out $Name
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Copy-Item $Source (Join-Path $dir 'version.dll') -Force
+    return (Join-Path $dir 'version.dll')
 }
+$builtVariants = @((Copy-Variant 'all' $dll))
+
+# music: the music player and its panel; no meters (worker.cpp with RMM_NO_METERS, none of src\meters, no PNG decoder).
+$musicVariantObj = Join-Path $obj 'variant-music'
+$musicWorker = @(Build-Objects @('src\core\worker.cpp') @('/DRMM_NO_METERS') $musicVariantObj)
+$musicLoader = @($loaderObjects | Where-Object { [IO.Path]::GetFileName($_) -ne 'worker.obj' }) + $musicWorker
+$musicDll = Join-Path $musicVariantObj 'version.dll'
+Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$musicDll",
+    "/DEF:$(Join-Path $root 'src\loader\version.def')", "/IMPLIB:$(Join-Path $musicVariantObj 'version_proxy.lib')",
+    '/DEBUG', "/PDB:$(Join-Path $musicVariantObj 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $musicVariantObj 'version.map')",
+    '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
+    ($delayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib') +
+    $musicLoader + $dllMusic + $dllPanel + @($asmObject, $resObject))
+Test-ModDll 'out\music\version.dll' $musicDll $delayLoads (Join-Path $musicVariantObj 'version.map') ($musicLoader + $musicObjects + $uiObjects)
+$builtVariants += (Copy-Variant 'music' $musicDll)
+
+# hud: the speedometer and tachometer only (src\core\worker_hud.cpp replaces worker.cpp; RMM_HUD_ONLY drops the panel's frame route).
+# No music engine, no media remote, no panel, no hook on the game's present call, no creation watch, no window procedure; only the files
+# the meter window needs from the panel's folder (Dear ImGui's error policy). Direct3D, user32 and the shader compiler are all it loads.
+$hudVariantObj = Join-Path $obj 'variant-hud'
+$hudNames = @('dllmain.obj', 'proxy.obj', 'log.obj', 'settings.obj')
+$hudLoader = @($loaderObjects | Where-Object { $hudNames -contains [IO.Path]::GetFileName($_) }) + @(Build-Objects @('src\core\worker_hud.cpp') @() $hudVariantObj)
+$hudGlue = @(Build-Objects $meterGlueSources ($uiIncludes + @('/DRMM_HUD_ONLY')) $hudVariantObj)
+$hudErrors = @($uiObjects | Where-Object { [IO.Path]::GetFileName($_) -eq 'imgui_errors.obj' })
+$hudResObject = Join-Path $hudVariantObj 'version.res'
+Invoke-Tool $rc @('/nologo', '/DRMM_HUD', "/fo$hudResObject", (Join-Path $root 'src\loader\version.rc'))
+$hudDelayLoads = @('USER32.dll', 'd3dcompiler_47.dll')
+$hudDll = Join-Path $hudVariantObj 'version.dll'
+Invoke-Tool $link (@('/nologo', '/DLL', "/OUT:$hudDll",
+    "/DEF:$(Join-Path $root 'src\loader\version.def')", "/IMPLIB:$(Join-Path $hudVariantObj 'version_proxy.lib')",
+    '/DEBUG', "/PDB:$(Join-Path $hudVariantObj 'version.pdb')", '/PDBALTPATH:version.pdb', "/MAP:$(Join-Path $hudVariantObj 'version.map')",
+    '/OPT:REF', '/OPT:ICF', '/guard:cf', '/DYNAMICBASE', '/NXCOMPAT') +
+    ($hudDelayLoads | ForEach-Object { "/DELAYLOAD:$_" }) + @('kernel32.lib', 'user32.lib', 'delayimp.lib', 'd3dcompiler.lib') +
+    $hudLoader + $meterLogicObjects + $hudGlue + $hudErrors + $imguiObjects + @($asmObject, $hudResObject))
+Test-ModDll 'out\hud\version.dll' $hudDll $hudDelayLoads (Join-Path $hudVariantObj 'version.map') ($hudLoader + $meterLogicObjects + $hudGlue + $hudErrors)
+$builtVariants += (Copy-Variant 'hud' $hudDll)
 
 # --- developer test programs ----------------------------------------------------------------------------
 $hostFlags = @('/nologo', '/c', '/std:c++20', '/O2', '/W4', '/WX', '/EHsc', '/MT', '/DUNICODE', '/D_UNICODE',
     '/DNOMINMAX', '/D_CRT_SECURE_NO_WARNINGS')
 $hostObject = Join-Path $obj 'testhost.obj'
-Invoke-Tool $cl ($hostFlags + @("/Fo$hostObject", (Join-Path $root 'tools\testhost\testhost.cpp')))
+# /I src: testhost.cpp reads the meters' demo drive (src\meters\demo_source.h) to know what a skin must show.
+Invoke-Tool $cl ($hostFlags + @("/I$(Join-Path $root 'src')", "/Fo$hostObject", (Join-Path $root 'tools\testhost\testhost.cpp')))
 # The silent fake media player for the remote-control tests (runtimeobject.lib and shell32.lib
 # come in through #pragma comment in fake_player.cpp). The panel's screenshots need
 # windowscodecs and ole32, its pipeline-state check d3dcompiler.
 $fakeObject = Join-Path $obj 'fake_player.obj'
-Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testhost\fake_player.cpp')))
+Invoke-Tool $cl ($hostFlags + @("/Fo$fakeObject", (Join-Path $root 'tools\testhost\music\fake_player.cpp')))
+# The stand-in for a driver's layer between the game and its frames (run 47; dxgi.lib comes in
+# through #pragma comment in fake_layer.cpp).
+$layerObject = Join-Path $obj 'fake_layer.obj'
+Invoke-Tool $cl ($hostFlags + @("/Fo$layerObject", (Join-Path $root 'tools\testhost\fake_layer.cpp')))
+# The stand-in for the game's memory (tools\testhost\meters\fake_game.h): the host builds it when the test asks, and the
+# mod's car reader finds it in the host's data the way it finds the real tables in the game.
+$fakeGameObject = Join-Path $obj 'fake_game_host.obj'
+Invoke-Tool $cl ($hostFlags + @("/Fo$fakeGameObject", (Join-Path $root 'tools\testhost\meters\fake_game.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'testhost.exe')", '/SUBSYSTEM:CONSOLE', $hostObject, $fakeObject,
-    'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
+    $layerObject, $fakeGameObject, (Join-Path $obj 'demo_source.obj'), 'd3dcompiler.lib', 'windowscodecs.lib', 'ole32.lib')
 
 $bystanderObject = Join-Path $obj 'bystander.obj'
 Invoke-Tool $cl ($hostFlags + @("/Fo$bystanderObject", (Join-Path $root 'tools\testhost\bystander.cpp')))
 Invoke-Tool $link @('/nologo', "/OUT:$(Join-Path $out 'bystander.exe')", '/SUBSYSTEM:CONSOLE', $bystanderObject)
 
 # musictest.exe links the very same engine objects that go into version.dll and runs them without
-# a sound device (see tools\testhost\musictest.cpp). Same flags as the mod, so the STL is built the
+# a sound device (see tools\testhost\music\musictest.cpp). Same flags as the mod, so the STL is built the
 # same way on both sides. Media Foundation is imported normally here: a test program on this PC.
 # One file per area of the engine; each registers its own cases (see musictest.h). It also links
-# the media remote's app names (src\remote\app_names.cpp: plain functions, no Windows media calls).
+# the media remote's app names (src\music\remote\app_names.cpp: plain functions, no Windows media calls).
 $musicTestSources = @(
-    'tools\testhost\musictest.cpp',
-    'tools\testhost\musictest_fixtures.cpp',
-    'tools\testhost\musictest_text.cpp',
-    'tools\testhost\musictest_logic.cpp',
-    'tools\testhost\musictest_miniaudio.cpp',
-    'tools\testhost\musictest_vorbis.cpp',
-    'tools\testhost\musictest_mf.cpp',
-    'tools\testhost\musictest_opus.cpp',
-    'tools\testhost\musictest_store.cpp',
-    'tools\testhost\musictest_engine.cpp',
-    'tools\testhost\musictest_loudness.cpp',
-    'tools\testhost\musictest_shuffle.cpp',
-    'tools\testhost\musictest_picker.cpp',
-    'tools\testhost\musictest_appnames.cpp'
+    'tools\testhost\music\musictest.cpp',
+    'tools\testhost\music\musictest_fixtures.cpp',
+    'tools\testhost\music\musictest_text.cpp',
+    'tools\testhost\music\musictest_logic.cpp',
+    'tools\testhost\music\musictest_miniaudio.cpp',
+    'tools\testhost\music\musictest_vorbis.cpp',
+    'tools\testhost\music\musictest_mf.cpp',
+    'tools\testhost\music\musictest_opus.cpp',
+    'tools\testhost\music\musictest_store.cpp',
+    'tools\testhost\music\musictest_engine.cpp',
+    'tools\testhost\music\musictest_loudness.cpp',
+    'tools\testhost\music\musictest_shuffle.cpp',
+    'tools\testhost\music\musictest_picker.cpp',
+    'tools\testhost\music\musictest_appnames.cpp'
 )
 $musicTestObjects = Build-Objects $musicTestSources ($musicIncludes + @("/I$(Join-Path $root 'src')", "/I$(Join-Path $vorbisDir 'include')"))
 $engineObjects = $musicObjects
@@ -401,8 +495,39 @@ Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'musictest.exe')", '/SUBS
     "/PDB:$(Join-Path $obj 'musictest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $musicLibs +
     $musicTestObjects + @((Join-Path $obj 'log.obj'), (Join-Path $obj 'app_names.obj')) + $engineObjects + @($miniaudioObject, $stbObject, $xiphLib, $vorbisLib))
 
+# meterstest.exe: silent tests for the meters mod's pure logic (no window, no GPU, no game). It links the
+# same meter objects that go into version.dll and the log, with the mod's own flags.
+$meterTestSources = @(
+    'tools\testhost\meters\meterstest.cpp',
+    'tools\testhost\meters\meterstest_telemetry.cpp',
+    'tools\testhost\meters\meterstest_demo.cpp',
+    'tools\testhost\meters\meterstest_rpm_scale.cpp',
+    'tools\testhost\meters\meterstest_pro.cpp',
+    'tools\testhost\meters\meterstest_png.cpp',
+    'tools\testhost\meters\meterstest_skin.cpp',
+    'tools\testhost\meters\meterstest_skin_load.cpp',
+    'tools\testhost\meters\meterstest_decode.cpp',
+    'tools\testhost\meters\meterstest_gamemem.cpp',
+    'tools\testhost\meters\fake_game.cpp',
+    'tools\testhost\meters\meterstest_fixture.cpp'
+)
+$meterTestObjects = Build-Objects $meterTestSources @("/I$(Join-Path $root 'src')")
+Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'meterstest.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
+    "/PDB:$(Join-Path $obj 'meterstest.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $meterTestObjects +
+    $meterLogicObjects + @((Join-Path $obj 'log.obj')))
+
+# gamecheck.exe: maps the installed game's executable (never starts it) and runs the meters' getter search on it, to see
+# whether a game update changed the code the car reader relies on (tools\testhost\meters\gamecheck.cpp). Developer tool.
+$gameCheckObjects = Build-Objects @('tools\testhost\meters\gamecheck.cpp') @("/I$(Join-Path $root 'src')")
+Invoke-Tool $link (@('/nologo', "/OUT:$(Join-Path $out 'gamecheck.exe')", '/SUBSYSTEM:CONSOLE', '/DEBUG',
+    "/PDB:$(Join-Path $obj 'gamecheck.pdb')", '/OPT:REF', 'kernel32.lib', 'user32.lib') + $gameCheckObjects +
+    $meterLogicObjects + @((Join-Path $obj 'log.obj')))
+
 Write-Host ''
-Write-Host "Built: $dll"
+Write-Host "Built: $dll  (the test programs use this one)"
+foreach ($variantDll in $builtVariants) { Write-Host "Built: $variantDll" }
 Write-Host "Built: $(Join-Path $out 'testhost.exe')"
 Write-Host "Built: $(Join-Path $out 'bystander.exe')"
 Write-Host "Built: $(Join-Path $out 'musictest.exe')"
+Write-Host "Built: $(Join-Path $out 'meterstest.exe')"
+Write-Host "Built: $(Join-Path $out 'gamecheck.exe')"

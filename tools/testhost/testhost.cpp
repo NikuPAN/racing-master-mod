@@ -36,9 +36,15 @@
 #include <dxgi1_2.h>
 #include <wincodec.h>
 
-#include "fake_player.h"
+#include "fake_layer.h"
+#include "meters/test_skin.h"
+#include "meters/fake_game.h"
+#include "meters/demo_source.h"
+#include "music/fake_player.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -1231,13 +1237,14 @@ void PrintBar(const char* when) {
            l.displayWidth, l.displayHeight);
 }
 
-bool ModLogContains(const char* text);   // media mode section below
+bool ModLogContains(const char* text, const char* sameLine = nullptr);   // media mode section below
 
-// Presents frames until the mod's log contains `text` or the time runs out.
-bool WaitForModLog(Host& host, const char* text, int milliseconds = 4000) {
+// Presents frames until the mod's log contains `text` (and, when given, `sameLine` later on the
+// same line) or the time runs out.
+bool WaitForModLog(Host& host, const char* text, int milliseconds = 4000, const char* sameLine = nullptr) {
     const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(milliseconds);
     for (;;) {
-        if (ModLogContains(text)) return true;
+        if (ModLogContains(text, sameLine)) return true;
         if (GetTickCount64() >= end) return false;
         PanelFrame(host, 0);
         Sleep(3);
@@ -1474,6 +1481,11 @@ void ScriptResize(Host& host) {
     }
 }
 
+DWORD WINAPI FlushContextThread(LPVOID param) {
+    static_cast<ID3D11DeviceContext*>(param)->Flush();
+    return 0;
+}
+
 void ScriptFault(Host& host) {
     const bool ready = WaitLayout(host, [](const LayoutFile& l) { return l.Int("drawn") == 1 && l.Has("next"); });
     Check("F0 the panel is drawn before the fault", ready);
@@ -1482,6 +1494,18 @@ void ScriptFault(Host& host) {
     Pump(host, 120);   // the fault is scheduled for panel frame 60
     CheckShot("F1 after the fault", Shoot(host, "after-fault"), false);
     Check("F2 the game's pipeline state was intact after every frame, the faulting one included", g_stateFailures == 0);
+    // With the Smooth Motion stand-in (run 36b) the fault came while the panel held Direct3D's lock.
+    // This thread owns that lock if it leaked (it is the drawing thread, and the lock lets its owner
+    // in again), so another thread must try: a leaked lock would keep it, like the game's own render
+    // thread in the game, waiting for ever.
+    if (GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL", nullptr, 0) > 0) {
+        const HANDLE other = CreateThread(nullptr, 0, FlushContextThread, host.context, 0, nullptr);
+        const bool done = other && WaitForSingleObject(other, 3000) == WAIT_OBJECT_0;
+        Check("F5 with Smooth Motion on, another thread can use the drawing context after the fault (the panel gave "
+              "Direct3D's lock back)",
+              done);
+        if (other) CloseHandle(other);   // one still waiting ends with the host
+    }
     ReleaseBackBuffer(host);
     const HRESULT hr = host.chain->ResizeBuffers(kGameLayout.buffers, 1920, 1080, DXGI_FORMAT_UNKNOWN, 0);
     printf("  ResizeBuffers after the panel fault: 0x%08lx\n", static_cast<unsigned long>(hr));
@@ -1674,23 +1698,10 @@ void ScriptInput(Host& host) {
     Check("I12 a press held across closing the panel is let go when it reopens (the slider does not follow)",
           volumeAfterGap == volumeAfterPress && g_gotLUp.load() == lUp);
 
-    // Settings row: language drop-down, saved to settings.ini.
-    Click(host, Item("list"));
-    Click(host, Item("settings"));
-    ok = WaitLayout(host, [](const LayoutFile& l) { return l.Int("settings") == 1 && l.Has("language"); });
-    Pump(host, 4);   // the panel grows upward at the bottom; its contents settle a frame later
-    Click(host, Item("language"));
-    ok = ok && WaitLayout(host, [](const LayoutFile& l) { return l.Has("language_item2"); });
-    Click(host, Item("language_item2"));
-    ok = ok && WaitLayout(host, [](const LayoutFile& l) { return l.Int("language") == 2 && l.Int("saves") >= 1; });
-    const std::string ini = ReadWholeFile(ModFolder() + L"\\settings.ini");
-    printf("  settings.ini after the change:\n%s\n", ini.c_str());
-    Check("I13 choosing Traditional Chinese in the settings row switches the panel and saves language=zh-TW",
-          ok && ini.find("language=zh-TW") != std::string::npos);
     // The harness posts move, press and release in one go. Sent within a frame or two of a
     // drop-down opening or closing, such a click is sometimes not taken (I23 failed about 1 run in
-    // 5 to 8, 2026-11-15; a person cannot click that fast, and the cause inside the frame timing is
-    // not pinned down). A missed choice also left the language list open over the Position row, so
+    // 5 to 8, 2026-11-15, and I13 once in five runs on 2026-11-18; a person cannot click that fast,
+    // and the cause inside the frame timing is not pinned down). A missed choice also left the language list open over the Position row, so
     // the next click chose "Same as Windows". Choosing from a drop-down therefore opens it if
     // needed, clicks the entry, and tries again (at most three times) until the choice is taken.
     auto choose = [&](const char* combo, const char* entry, const std::function<bool(const LayoutFile&)>& taken) {
@@ -1706,6 +1717,18 @@ void ScriptInput(Host& host) {
         }
         return false;
     };
+
+    // Settings row: language drop-down, saved to settings.ini.
+    Click(host, Item("list"));
+    Click(host, Item("settings"));
+    ok = WaitLayout(host, [](const LayoutFile& l) { return l.Int("settings") == 1 && l.Has("language"); });
+    Pump(host, 4);   // the panel grows upward at the bottom; its contents settle a frame later
+    ok = ok && choose("language", "language_item2",
+                      [](const LayoutFile& l) { return l.Int("language") == 2 && l.Int("saves") >= 1; });
+    const std::string ini = ReadWholeFile(ModFolder() + L"\\settings.ini");
+    printf("  settings.ini after the change:\n%s\n", ini.c_str());
+    Check("I13 choosing Traditional Chinese in the settings row switches the panel and saves language=zh-TW",
+          ok && ini.find("language=zh-TW") != std::string::npos);
     choose("language", "language_item1", [](const LayoutFile& l) { return l.Int("language") == 1; });
     Pump(host, 4);
 
@@ -2206,6 +2229,40 @@ void ScriptConcurrent(Host& host) {
         Sleep(20);
         movedToSecond = ReadLayout().Text("thread") == secondId;
     }
+
+    // 2b. NVIDIA Smooth Motion as the owner's game showed it (2026-11-18): the game keeps drawing on
+    // its own thread but presents to the driver's wrapper, which never reaches the mod, while the
+    // driver's thread presents the real swap chain and the mod draws there. Here this thread binds
+    // its state and reads it back without presenting, while the second thread presents and the mod
+    // draws on it. With Smooth Motion seen (the stand-in DLL of run 46) the panel holds Direct3D's
+    // own lock from the moment its state goes in until the game's is back, so this thread never
+    // reads the panel's state (and the panel never draws with this thread's). Without Smooth Motion
+    // (run 45; the real game has no second presenting thread then) the counts are only printed.
+    int sharedChecks = 0;
+    int sharedFailures = 0;
+    const LONG secondBeforeShared = job.presents;
+    if (movedToSecond) {
+        const ULONGLONG sharedUntil = GetTickCount64() + 2000;
+        while (GetTickCount64() < sharedUntil) {
+            SetGameState(host.context);
+            ++sharedChecks;
+            if (!GameStateIntact(host.context)) {
+                ++sharedFailures;
+            }
+        }
+    }
+    const LONG secondDuringShared = job.presents - secondBeforeShared;
+    const LayoutFile shared = ReadLayout();
+    const bool smoothMotion = GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL", nullptr, 0) > 0;
+    printf("  shared context: this thread drew without presenting %d times while the second presented %ld times; "
+           "its state differed %d times (Smooth Motion stand-in %s)\n",
+           sharedChecks, secondDuringShared, sharedFailures, smoothMotion ? "on" : "off");
+    if (smoothMotion) {
+        Check("K6 with Smooth Motion on, the mod kept drawing the panel on the second thread while this thread drew",
+              movedToSecond && sharedChecks >= 100 && secondDuringShared >= 10 && shared.Text("thread") == secondId &&
+                  shared.Int("drawn") == 1);
+        Check("K6 ... and this thread's pipeline state was intact at every one of its checks", sharedFailures == 0);
+    }
     InterlockedExchange(&job.stop, 1);
     if (thread) {
         WaitForSingleObject(thread, INFINITE);
@@ -2227,6 +2284,12 @@ void ScriptConcurrent(Host& host) {
         // Windows' present count shows as a change from the second block on.
         WaitForModLog(host, "at most 2 threads inside the hook at once", 8000);
         WaitForModLog(host, "Windows counted", 8000);
+        // The script also looks for this thread's presents of step 3 (passed on until the frames
+        // came back) on the host program's own line, so a block written after them must be in the
+        // log. Since K6 made this script 2 s longer, step 3 starts right where a block is due: the
+        // last block held one such present in one run and none in another (2026-11-18).
+        WaitForModLog(host, "present probe: called from testhost.exe", 8000,
+                      "game frame from a thread the mod does not draw on");
     }
     // The second thread presents flat out and, with the device's lock, leaves this one few turns
     // (38-2057 presents in 2 s seen on this PC); a handful is enough for the checks below.
@@ -2247,7 +2310,361 @@ void ScriptConcurrent(Host& host) {
     CheckShot("K5 the panel is still drawn afterwards", Shoot(host, "concurrent"), true);
 }
 
+// A whole texture as raw 32-bit pixels, through a staging copy. Empty when it could not be read.
+std::vector<uint32_t> ReadTexture(Host& host, ID3D11Texture2D* texture) {
+    std::vector<uint32_t> raw;
+    D3D11_TEXTURE2D_DESC desc = {};
+    texture->GetDesc(&desc);
+    const UINT width = desc.Width, height = desc.Height;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(host.device->CreateTexture2D(&desc, nullptr, &staging))) return raw;
+    host.context->CopyResource(staging, texture);
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (SUCCEEDED(host.context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+        raw.resize(static_cast<size_t>(width) * height);
+        for (UINT y = 0; y < height; ++y) {
+            memcpy(raw.data() + static_cast<size_t>(y) * width,
+                   static_cast<const BYTE*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch, width * 4);
+        }
+        host.context->Unmap(staging, 0);
+    }
+    staging->Release();
+    return raw;
+}
+
+// The mod behind a driver's layer (fake_layer.h; run 47): the host was handed the layer's object
+// instead of its swap chain, renders into the layer's hidden buffer and presents to the layer, and
+// the layer's own thread shows every frame twice through the real swap chain. This is NVIDIA
+// Smooth Motion as the owner's game runs showed it (2026-11-18), where the panel drawn on the
+// driver's presents shimmered. The mod must draw into the game's own frame, on the game's thread,
+// and leave the layer's presents alone.
+void ScriptLayer(Host& host) {
+    Check("Y0 the host's swap chain was answered with the layer's object", FakeLayerGetCounts().made);
+    const bool ready = WaitLayout(host, [](const LayoutFile& l) { return l.Int("drawn") == 1 && l.Has("next"); });
+    Check("Y1 the panel is drawn with a layer between the game and its frames", ready);
+    if (!ready) return;
+    const std::string mainId = std::to_string(GetCurrentThreadId());
+    const FakeLayerCounts before = FakeLayerGetCounts();
+    Pump(host, 120);
+    const LayoutFile layout = ReadLayout();
+    const FakeLayerCounts after = FakeLayerGetCounts();
+    printf("  presents: %ld by the game to the layer, %ld by the layer of the real swap chain; the mod drew on thread "
+           "%s (the game's is %s); passed on as another thread's: %d; passed on while the other was drawing: %d\n",
+           after.gamePresents, after.realPresents, layout.Text("thread").c_str(), mainId.c_str(),
+           layout.Int("otherthread", -1), layout.Int("skips", -1));
+    Check("Y2 the mod draws on the game's own thread, in the frame the game hands to the layer",
+          layout.Text("thread") == mainId && layout.Int("drawn") == 1);
+    Check("Y3 the layer showed every frame of the game twice, from its own thread",
+          after.gamePresents - before.gamePresents >= 120 &&
+              after.realPresents - before.realPresents == 2 * (after.gamePresents - before.gamePresents));
+    Check("Y4 none of the game's frames went without the frame work because the layer was presenting",
+          layout.Int("skips", -1) == 0);
+    MoveAway(host);
+    // The shot reads buffer 0 of the host's swap chain, which is the layer's hidden buffer: the
+    // game's own frame. Its last present is not sequenced, so the real swap chain's buffer 0 still
+    // holds what the layer copied there and showed.
+    CheckShot("Y5 the game's own frame (the layer's hidden buffer) holds the panel", Shoot(host, "layer"), true);
+    ID3D11Texture2D* gameFrame = nullptr;
+    ID3D11Texture2D* shown = nullptr;
+    IDXGISwapChain* real = FakeLayerRealChain();
+    long long different = -1;
+    size_t pixels = 0;
+    if (real && SUCCEEDED(host.chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&gameFrame))) &&
+        SUCCEEDED(real->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&shown)))) {
+        const std::vector<uint32_t> a = ReadTexture(host, gameFrame);
+        const std::vector<uint32_t> b = ReadTexture(host, shown);
+        if (!a.empty() && a.size() == b.size()) {
+            pixels = a.size();
+            different = 0;
+            for (size_t i = 0; i < a.size(); ++i) {
+                if (a[i] != b[i]) ++different;
+            }
+        }
+    }
+    if (gameFrame) gameFrame->Release();
+    if (shown) shown->Release();
+    printf("  the frame the layer showed against the game's own: %lld of %zu pixels differ\n", different, pixels);
+    Check("Y6 what the layer showed is the game's frame with the panel in it, and nothing was drawn on top",
+          different == 0 && pixels > 0);
+    ID3D11Multithread* protect = nullptr;
+    BOOL lockOn = TRUE;
+    if (SUCCEEDED(host.context->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void**>(&protect)))) {
+        lockOn = protect->GetMultithreadProtected();
+        protect->Release();
+    }
+    Check("Y7 Direct3D's own lock was left off: the mod takes no turns when it draws in the game's frame", !lockOn);
+    printf("probe calls recorded: %d\n", ReadLayout().Int("probe", 0));
+    printf("thread ids: this %s\n", mainId.c_str());
+    if (ReadLayout().Int("probe", 0) > 0) {
+        // A probe block that covers the layer's presents (the test asks for one every 2 s).
+        WaitForModLog(host, "present probe: called from testhost.exe", 8000,
+                      "shown by the layer below with the panel already in it");
+    }
+    Check("Y8 the worker says where the panel is drawn",
+          WaitForModLog(host, "the game's own frames reach the mod through another program's layer", 3000));
+}
+
+// ---- the meters (runs 49-52) ---------------------------------------------------------------------------------
+//
+// The pixel test skin (tools\testhost\meters\test_skin.h) is drawn by the mod through the panel's frame
+// from the demo drive frozen at RACING_MASTER_MOD_TEST_DEMO_TIME. The host reads the finished frame
+// back and checks what the skin must look like for exactly those numbers: the needle's direction, how far
+// the bars are filled, which digits (as colours) stand in which places, where the skin sits and how big it is.
+
+struct Rgb8 {
+    int r = 0, g = 0, b = 0;
+};
+
+// The frame as the game would show it, after the mod drew on it (the host's read-back rule).
+bool ReadScreen(Host& host, int* width, int* height, std::vector<Rgb8>* pixels) {
+    PanelFrame(host, 0);
+    PanelFrame(host, DXGI_PRESENT_DO_NOT_SEQUENCE);
+    ID3D11Texture2D* buffer = nullptr;
+    if (FAILED(host.chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&buffer)))) return false;
+    D3D11_TEXTURE2D_DESC desc = {};
+    buffer->GetDesc(&desc);
+    const std::vector<uint32_t> raw = ReadTexture(host, buffer);
+    buffer->Release();
+    if (raw.empty()) return false;
+    *width = static_cast<int>(desc.Width);
+    *height = static_cast<int>(desc.Height);
+    pixels->assign(raw.size(), Rgb8());
+    const bool r10 = desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM;
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const uint32_t v = raw[i];
+        Rgb8& p = (*pixels)[i];
+        if (r10) {
+            p.r = static_cast<int>(((v & 1023) * 255 + 511) / 1023);
+            p.g = static_cast<int>((((v >> 10) & 1023) * 255 + 511) / 1023);
+            p.b = static_cast<int>((((v >> 20) & 1023) * 255 + 511) / 1023);
+        } else {
+            p.b = static_cast<int>(v & 255);
+            p.g = static_cast<int>((v >> 8) & 255);
+            p.r = static_cast<int>((v >> 16) & 255);
+        }
+    }
+    return true;
+}
+
+bool Near(const Rgb8& p, int r, int g, int b, int tolerance = 3) {
+    return std::abs(p.r - r) <= tolerance && std::abs(p.g - g) <= tolerance && std::abs(p.b - b) <= tolerance;
+}
+
+std::string EnvText(const char* name, const char* fallback) {
+    char text[64] = "";
+    const DWORD n = GetEnvironmentVariableA(name, text, sizeof(text));
+    return n > 0 && n < sizeof(text) ? std::string(text) : std::string(fallback);
+}
+
+void ScriptMeters(Host& host) {
+    const std::string expect = EnvText("RACING_MASTER_MOD_TEST_METERS_EXPECT", "good");
+    const double demoTime = atof(EnvText("RACING_MASTER_MOD_TEST_DEMO_TIME", "20").c_str());
+    const double scale = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_SCALE", "100").c_str()) / 100.0;
+    const std::string corner = EnvText("RACING_MASTER_MOD_TEST_METERS_CORNER", "top-left");
+    const double margin = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_MARGIN", "0").c_str());
+
+    int width = 0, height = 0;
+    std::vector<Rgb8> screen;
+    if (expect == "perf") {
+        // The cost of the frame with the meters on or off: how long a present takes on average over 3 s, the
+        // host's own drawing and checks included (the same in every run, so only the difference means anything).
+        Pump(host, 120);
+        LARGE_INTEGER frequency, start, now;
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&start);
+        long frames = 0;
+        do {
+            PanelFrame(host, 0);
+            ++frames;
+            QueryPerformanceCounter(&now);
+        } while ((now.QuadPart - start.QuadPart) * 1000 < 3000 * frequency.QuadPart);
+        const double ms = static_cast<double>(now.QuadPart - start.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
+        printf("  perf: %ld frames in %.0f ms: %.4f ms per frame\n", frames, ms, ms / static_cast<double>(frames));
+        Check("Z0 the frame time was measured", frames > 100);
+        return;
+    }
+    if (expect == "shot") {
+        // Whatever the mod draws, saved as a PNG for a person to look at (the sample skins). The frames
+        // pumped first give the skin time to load and appear.
+        Pump(host, 90);
+        const std::string shotName = EnvText("RACING_MASTER_MOD_TEST_METERS_SHOT", "meters");
+        const ShotResult shot = Shoot(host, shotName.c_str());
+        printf("  screenshot %s: %s\n", shotName.c_str(), shot.saved ? "saved" : "NOT saved");
+        Check("Z0 a screenshot of the meters was saved", shot.saved);
+        // And something was drawn: pixels that are not the host's own background.
+        long long drawn = -1;
+        if (ReadScreen(host, &width, &height, &screen)) {
+            drawn = 0;
+            for (const Rgb8& p : screen) {
+                if (!Near(p, 115, 115, 115, 4)) ++drawn;
+            }
+        }
+        printf("  pixels drawn over the background: %lld\n", drawn);
+        Check("Z1 the skin drew a good many pixels over the host's background (more than 5,000)", drawn > 5000);
+        return;
+    }
+    if (expect != "good") {
+        // Nothing may be drawn at all: every pixel is the host's own background.
+        Pump(host, 60);
+        const bool read = ReadScreen(host, &width, &height, &screen);
+        long long different = -1;
+        if (read) {
+            different = 0;
+            for (const Rgb8& p : screen) {
+                if (!Near(p, screen[0].r, screen[0].g, screen[0].b, 2)) ++different;
+            }
+        }
+        printf("  pixels that are not the host's background: %lld\n", different);
+        Check("Z0 nothing of the meters is drawn (every pixel is the game's own background)", read && different == 0);
+        return;
+    }
+
+    // The skin's place on the screen, and where a point of the skin lands.
+    const double w = testskin::kWidth * scale, h = testskin::kHeight * scale;
+    const meters::Reading reading = meters::DemoReading(demoTime);
+    double originX = margin, originY = margin;
+    bool ready = false;
+    for (int attempt = 0; attempt < 400 && !ready; ++attempt) {
+        if (!ReadScreen(host, &width, &height, &screen)) continue;
+        const bool right = corner.find("right") != std::string::npos;
+        originX = right ? width - margin - w : margin;
+        originY = corner.find("bottom") != std::string::npos ? height - margin - h : margin;
+        const int px = static_cast<int>(originX + (testskin::kWidth - 10) * scale);
+        const int py = static_cast<int>(originY + (testskin::kHeight - 10) * scale);
+        ready = px >= 0 && py >= 0 && px < width && py < height &&
+                Near(screen[static_cast<size_t>(py) * width + px], testskin::kBgR, testskin::kBgG, testskin::kBgB);
+        if (!ready) Pump(host, 2);
+    }
+    Check("Z0 the skin appears on the frame within a few seconds of the panel being ready", ready);
+    if (!ready) return;
+    auto pixel = [&](double x, double y) {
+        const int px = static_cast<int>(std::lround(originX + x * scale));
+        const int py = static_cast<int>(std::lround(originY + y * scale));
+        if (px < 0 || py < 0 || px >= width || py >= height) return Rgb8{-100, -100, -100};
+        return screen[static_cast<size_t>(py) * width + px];
+    };
+    printf("  skin at %.0f,%.0f, scale %.2f; demo %.1f s: speed %.2f km/h, rpm %.3f, gear %d\n", originX, originY, scale,
+           demoTime, static_cast<double>(reading.speedKph), static_cast<double>(reading.rpmFraction), reading.gear);
+
+    using namespace testskin;
+    Check("Z1 the skin's own background fills its area and the face sits on it",
+          Near(pixel(390, 290), kBgR, kBgG, kBgB) && Near(pixel(6, 196), kFaceR, kFaceG, kFaceB) &&
+              Near(pixel(300, 150), kBgR, kBgG, kBgB));
+    // Beside the skin the frame is untouched: the host's grey. Sampled on the right and, when there is room, to the left.
+    const Rgb8 grey{115, 115, 115};   // kPanelClearColour (0.45) as the 8-bit value the frame holds
+    // A point beyond the screen's edge reads as -100: nothing to check there.
+    auto greyOrOffScreen = [&](double x, double y) {
+        const Rgb8 p = pixel(x, y);
+        return p.r == -100 || Near(p, grey.r, grey.g, grey.b, 4);
+    };
+    const bool outside = greyOrOffScreen(kWidth + 6, 20) && greyOrOffScreen(-6, 20) && greyOrOffScreen(20, -6) &&
+                         greyOrOffScreen(20, kHeight + 6) && greyOrOffScreen(kWidth + 6, kHeight + 6);
+    Check("Z2 nothing is drawn beside the skin's area", outside);
+
+    // The needle points along the angle the demo's speed asks for, from the centre, and not the other way.
+    const double speedShare = std::min(1.0, static_cast<double>(reading.speedKph) / kMaxSpeed);
+    const double angle = (kMinAngle + (kMaxAngle - kMinAngle) * speedShare) * 3.14159265358979 / 180.0;
+    const double dx = std::sin(angle), dy = -std::cos(angle);
+    bool along = true, opposite = true, beside = true;
+    for (int r : {20, 40, 60, 80}) {
+        along = along && Near(pixel(kCentreX + dx * r, kCentreY + dy * r), kNeedleR, kNeedleG, kNeedleB);
+        opposite = opposite && Near(pixel(kCentreX - dx * r, kCentreY - dy * r), kFaceR, kFaceG, kFaceB);
+        beside = beside && Near(pixel(kCentreX + dx * r - dy * 12, kCentreY + dy * r + dx * 12), kFaceR, kFaceG, kFaceB);
+    }
+    const bool endsAt90 = !Near(pixel(kCentreX + dx * 96, kCentreY + dy * 96), kNeedleR, kNeedleG, kNeedleB);
+    printf("  needle angle %.1f degrees from straight up, clockwise\n", angle * 180.0 / 3.14159265358979);
+    Check("Z3 the needle lies along the angle the speed asks for (clockwise from straight up)", along);
+    Check("Z4 nothing of the needle is on the opposite side, beside it, or past its length", opposite && beside && endsAt90);
+
+    // The bars: how far they are filled.
+    const int tachoEdge = static_cast<int>(kTachoWidth * reading.rpmFraction);
+    // The strip at the left (10 px) shows when the picture is clipped, not squashed; the right part of the picture
+    // (not the left) is what shows next to it.
+    const bool tacho = Near(pixel(tachoEdge - 6, kTachoY + 10), kTachoR, kTachoG, kTachoB) &&
+                       Near(pixel(tachoEdge + 6, kTachoY + 10), kBgR, kBgG, kBgB) &&
+                       Near(pixel(5, kTachoY + 10), kTachoStripR, kTachoStripG, kTachoStripB) &&
+                       Near(pixel(15, kTachoY + 10), kTachoR, kTachoG, kTachoB);
+    printf("  rpm bar edge at %d\n", tachoEdge);
+    Check("Z5 the rpm bar is filled from the left as far as the rpm says", tacho);
+    const int vTop = kVBarY + kVBarHeight - static_cast<int>(kVBarHeight * speedShare);
+    // A near-empty bar (a few pixels) is checked only for what it must not show: yellow ten pixels above the bottom.
+    const bool vbar = speedShare < 0.1 ? Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 12), kBgR, kBgG, kBgB)
+                                       : Near(pixel(kVBarX + 10, vTop + 6), kVBarR, kVBarG, kVBarB) &&
+                                             Near(pixel(kVBarX + 10, vTop - 6), kBgR, kBgG, kBgB) &&
+                                             Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 4), kVBarStripR, kVBarStripG, kVBarStripB) &&
+                                             Near(pixel(kVBarX + 10, kVBarY + kVBarHeight - 15), kVBarR, kVBarG, kVBarB);
+    printf("  speed bar top at %d\n", vTop);
+    Check("Z6 the speed bar is filled from the bottom as far as the speed says", vbar);
+
+    // Digits: each place is a colour; a leading zero place is blank (the skin's background). The speed drops its fraction, as the game's own number does.
+    const int number = static_cast<int>(reading.speedKph + 0.001f);
+    bool digits = true;
+    int power = 1;
+    for (int place = 0; place < 3; ++place) {
+        const double x = kSpeedX + (2 - place) * (kCellWidth + kCellSpacing) + kCellWidth / 2.0;
+        const double y = kSpeedY + kCellHeight / 2.0;
+        const bool leading = place > 0 && number < power;
+        int r, g, b;
+        if (leading) {
+            r = kBgR; g = kBgG; b = kBgB;
+        } else {
+            DigitColour((number / power) % 10, &r, &g, &b);
+        }
+        digits = digits && Near(pixel(x, y), r, g, b);
+        power *= 10;
+    }
+    printf("  speed shown as %d\n", number);
+    Check("Z7 the speed digits show the speed, right-aligned, with blank places in front", digits);
+    int gr, gg, gb;
+    DigitColour(reading.gear > 0 ? reading.gear : 10, &gr, &gg, &gb);
+    printf("  gear shown as %d\n", reading.gear);
+    Check("Z8 the gear digit shows the gear (N when it is 0)",
+          Near(pixel(kGearX + kCellWidth / 2.0, kGearY + kCellHeight / 2.0), gr, gg, gb));
+
+    // The tachometer in rpm: the needle shows the bar's fill times the rev limit the run gave, on a 0 to 9000 scale.
+    const double revLimit = atof(EnvText("RACING_MASTER_MOD_TEST_METERS_REVLIMIT", "8000").c_str());
+    const double rpm = reading.rpmFraction * revLimit;
+    const double rAngle = (kRDialMinAngle + (kRDialMaxAngle - kRDialMinAngle) * std::min(1.0, rpm / kRDialMax)) *
+                          3.14159265358979 / 180.0;
+    const double rdx = std::sin(rAngle), rdy = -std::cos(rAngle);
+    bool rAlong = true, rOpposite = true;
+    for (int r : {8, 16, 24, 32}) {
+        rAlong = rAlong && Near(pixel(kRDialX + rdx * r, kRDialY + rdy * r), kRNeedleR, kRNeedleG, kRNeedleB);
+        rOpposite = rOpposite && Near(pixel(kRDialX - rdx * r, kRDialY - rdy * r), kBgR, kBgG, kBgB);
+    }
+    printf("  rpm %.0f (fill %.3f x limit %.0f): needle at %.1f degrees\n", rpm, static_cast<double>(reading.rpmFraction),
+           revLimit, rAngle * 180.0 / 3.14159265358979);
+    Check("Z9 the rpm dial's needle points where the bar's fill times the rev limit says, on a scale of real rpm",
+          rAlong && rOpposite);
+
+    // The zone: an arc from 1000 rpm below the limit up to it, on that same scale, and nowhere else.
+    auto zoneAt = [&](double rpmValue, double radius) {
+        const double a = (kRDialMinAngle + (kRDialMaxAngle - kRDialMinAngle) * std::min(1.0, rpmValue / kRDialMax)) *
+                         3.14159265358979 / 180.0;
+        return pixel(kRDialX + std::sin(a) * radius, kRDialY - std::cos(a) * radius);
+    };
+    const double middleRadius = kZoneRadius - kZoneThickness / 2.0;
+    const bool zoneIn = Near(zoneAt(revLimit - 500.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                        Near(zoneAt(revLimit - 900.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                        Near(zoneAt(revLimit - 100.0, middleRadius), kZoneR, kZoneG, kZoneB);
+    const bool zoneOut = !Near(zoneAt(revLimit - 1300.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit + 350.0, middleRadius), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit - 500.0, kZoneRadius - kZoneThickness - 6.0), kZoneR, kZoneG, kZoneB) &&
+                         !Near(zoneAt(revLimit - 500.0, kZoneRadius + 6.0), kZoneR, kZoneG, kZoneB);
+    Check("Z10 the zone covers the last 1000 rpm up to the rev limit on the dial, and not the scale before or after it",
+          zoneIn && zoneOut);
+}
+
 void RunPanel(Host& host, const char* outputFolder, int seconds, const char* script, const char* name) {
+    // The mod notes every swap chain made after its start (the game makes its own seconds after
+    // the mod has loaded). The host is quicker than a game, so it waits for the mod to say so.
+    for (int i = 0; i < 300 && !ModLogContains("watch: swap chains are watched"); ++i) {
+        Sleep(10);
+    }
     host.chain = CreateChain(host, host.window, kGameLayout);
     if (!host.chain || !AcquireBackBuffer(host) || !CreateGameState(host)) {
         g_allPassed = false;
@@ -2255,6 +2672,14 @@ void RunPanel(Host& host, const char* outputFolder, int seconds, const char* scr
     }
     host.format = kGameLayout.format;
     g_clearColour = kPanelClearColour;
+    // RACING_MASTER_MOD_TEST_CLEAR=<0..255>: the grey of the host's background, so that a skin can be rendered
+    // over black and over white and laid over a real screenshot afterwards (a mock; never used by the suite).
+    static FLOAT s_clear[4] = {0.45f, 0.45f, 0.45f, 1.0f};
+    char clearText[16] = "";
+    if (GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_CLEAR", clearText, sizeof(clearText)) > 0) {
+        s_clear[0] = s_clear[1] = s_clear[2] = static_cast<float>(atoi(clearText)) / 255.0f;
+        g_clearColour = s_clear;
+    }
     g_panelHost = &host;
     wchar_t folder[MAX_PATH];
     MultiByteToWideChar(CP_ACP, 0, outputFolder, -1, folder, MAX_PATH);
@@ -2274,6 +2699,8 @@ void RunPanel(Host& host, const char* outputFolder, int seconds, const char* scr
         else if (what == "other-real") ScriptOtherReal(host);
         else if (what == "panel-off") ScriptPanelOff(host);
         else if (what == "concurrent") ScriptConcurrent(host);
+        else if (what == "layer") ScriptLayer(host);
+        else if (what == "meters") ScriptMeters(host);
         else Check("known panel script", false);
     }
     printf("  game pipeline state checked after %d presents, %d differed\n", g_stateChecks, g_stateFailures);
@@ -2317,9 +2744,10 @@ HWND MakeHiddenWindow(const wchar_t* className, int width, int height) {
 
 // ---- media mode ------------------------------------------------------------------------------------
 
-// True when the mod's log in this run's LOCALAPPDATA contains the text. The mod keeps the file
-// open for writing and allows reading.
-bool ModLogContains(const char* text) {
+// True when the mod's log in this run's LOCALAPPDATA contains the text and, when `sameLine` is
+// given, that text too later on the same line. The mod keeps the file open for writing and allows
+// reading.
+bool ModLogContains(const char* text, const char* sameLine) {
     wchar_t path[MAX_PATH] = L"";
     const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
     if (n == 0 || n >= MAX_PATH - 40) return false;
@@ -2333,7 +2761,13 @@ bool ModLogContains(const char* text) {
     CloseHandle(file);
     if (!ok) return false;
     data[read] = '\0';
-    return strstr(data.data(), text) != nullptr;
+    for (const char* at = strstr(data.data(), text); at; at = strstr(at + 1, text)) {
+        if (!sameLine) return true;
+        const char* also = strstr(at, sameLine);
+        const char* lineEnd = strchr(at, '\n');
+        if (also && (!lineEnd || also < lineEnd)) return true;
+    }
+    return false;
 }
 
 void PumpMessages() {
@@ -2427,6 +2861,32 @@ int main(int argc, char** argv) {
     }
     const int seconds = argc > 3 ? atoi(argv[3]) : 6;
 
+    // Run 55: the stand-in for the game's memory, holding the car the demo drive has at RACING_MASTER_MOD_TEST_DEMO_TIME,
+    // so the mod's reader (not the demo) must produce the numbers the skin shows.
+    if (EnvText("RACING_MASTER_MOD_TEST_FAKE_GAME", "") == "1") {
+        mtr::BuildFakeGame();
+        const meters::Reading r = meters::DemoReading(atof(EnvText("RACING_MASTER_MOD_TEST_DEMO_TIME", "20").c_str()));
+        mtr::FakeCar car;
+        car.speedKph = r.speedKph;
+        car.revLimitRpm = 8000.0f;
+        car.rpm = r.rpmFraction * car.revLimitRpm;
+        car.rawGear = r.gear;
+        mtr::SetFakePlayerCar(car);
+        // A moving car's numbers never stand perfectly still (the mod treats that as the game being paused), so the stand-in's change by a hair
+        // every few milliseconds, too little to change the digits the skin shows.
+        static mtr::FakeCar s_driven;
+        s_driven = car;
+        CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+            for (unsigned n = 0;; ++n) {
+                mtr::FakeCar c = s_driven;
+                c.speedKph += (n & 1) ? 0.004f : -0.004f;
+                c.rpm += (n & 1) ? 0.5f : -0.5f;
+                mtr::SetFakePlayerCar(c);
+                Sleep(8);
+            }
+        }, nullptr, 0, nullptr);
+    }
+
     const bool forwardingOk = CheckForwarding();
     const bool standInOk = CheckStandInInUse();
 
@@ -2453,6 +2913,20 @@ int main(int argc, char** argv) {
     host.window = MakeHiddenWindow(windowClass.lpszClassName, static_cast<int>(layout.width),
                                    static_cast<int>(layout.height));
     host.secondWindow = MakeHiddenWindow(windowClass.lpszClassName, 800, 600);
+
+    // Run 47: a stand-in for a driver's layer (fake_layer.h) goes into DXGI's factory table before
+    // the mod's own watch on it; the mod waits for the gate until then.
+    wchar_t layerFlag[8] = L"";
+    if (strcmp(mode, "panel") == 0 && GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_LAYER", layerFlag, 8) == 1 &&
+        layerFlag[0] == L'1') {
+        printf("stand-in layer in DXGI's factory table: %s\n", FakeLayerInstall(host.window) ? "yes" : "no");
+    }
+    wchar_t gate[128] = L"";
+    const DWORD gateLength = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);
+    if (gateLength > 0 && gateLength < 128) {
+        const HANDLE open = CreateEventW(nullptr, TRUE, FALSE, gate);
+        if (open) SetEvent(open);   // kept until the process ends: the mod may open it later
+    }
 
     if (withFakePlayer) {
         printf("fake player published at start: %s\n", fake_player::Start(fake_player::Behaviour::ApplyAll) ? "yes" : "no");

@@ -1,10 +1,10 @@
 ---
 name: music-panel
-description: How the in-game music panel (src/ui) was built on 2026-11-14, where it departs from the design brief and why, what is verified in the test host and what only the game can show
+description: How the in-game music panel (src/music/panel) was built on 2026-11-14, where it departs from the design brief and why, what is verified in the test host and what only the game can show
 type: decision
 ---
 
-Built on branch `music/panel`, on top of the media remote (`src/remote`), against a stand-in
+Built on branch `music/panel`, on top of the media remote (`src/music/remote`), against a stand-in
 music player while the engine was built in parallel. Since the merge on branch `integrate`
 (2026-11-15, `integration.md`) "My files" is the real music engine and the stand-in is gone;
 "Other app" uses the real remote through `other_app.cpp`, with an example app in the test host
@@ -62,7 +62,7 @@ one consumer for the input queue).
   (I7 sends it that way). The compact panel has no shuffle button (owner's choice, to stay in the
   970 px strip). Layout file: `shuffle`. Minimal-mode test run maps it to F19 so the suite never
   registers a real F10 system-wide. How rounds are made: `music-engine-playlist-table.md`,
-  `src/music/shuffle.h`.
+  `src/music/engine/shuffle.h`.
 - **Two windows since 0.3.2** (the owner's decision 6): the bar alone (`###rmm_panel`, always
   three rows, also for "Other app" with nothing playing, so its height never changes), anchored at
   its place, and beside it, away from the screen edge, `###rmm_extras` with the status lines (the
@@ -98,7 +98,7 @@ one consumer for the input queue).
   list's titles also stop before lengths of an hour or more. Checks T1/T2 read `fit` and `at`
   lines from the layout file (every screenshot run; the example app plays 24:25 of 1:12:30).
 - The chosen source is remembered in `settings.ini` (`source=`).
-- The Traditional Chinese column of `src/ui/strings.h` is a **draft** for layout only.
+- The Traditional Chinese column of `src/music/panel/strings.h` is a **draft** for layout only.
 
 ## Changes to the previous builder's WIP (commit 718f9ff, never built)
 

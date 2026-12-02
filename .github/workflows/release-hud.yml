@@ -1,0 +1,74 @@
+# Publishes the meters-only build (speedometer and tachometer; out\hud\version.dll) as a GitHub Release
+# titled "Speedometer and tachometer X" when a tag like hud-v0.1.0 is pushed:
+#   git tag hud-v0.1.0 && git push origin hud-v0.1.0
+# It is NOT marked Latest: the green Latest label (and so the README's releases/latest/download link)
+# belongs to the music player's release (release-music.yml). The DLL's own version
+# (src\loader\version.rc, the RMM_HUD block) must match the tag. The zip holds version.dll, the two
+# sample skins, an install guide in both languages, the licence and the third-party notices.
+# A hud- tag publishes a stable release: only on the owner's say-so.
+
+name: release meters
+
+on:
+  push:
+    tags: ['hud-v*']
+
+permissions:
+  contents: write   # to create the release
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .deps
+          key: deps-${{ hashFiles('build/fetch-deps.ps1') }}
+
+      - name: Build
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File build\build.ps1
+
+      - name: Check the DLL's version against the tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $want = $tag.Substring('hud-v'.Length)
+          $have = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'out\hud\version.dll')).FileVersion
+          if ($have -ne $want) { throw "The tag says $want but out\hud\version.dll says $have. Bump the version first." }
+          "version=$want" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Pack
+        shell: pwsh
+        run: |
+          $dir = 'racing-master-hud'
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item out\hud\version.dll, LICENSE, THIRD_PARTY.md $dir
+          Copy-Item skins -Destination (Join-Path $dir 'skins') -Recurse
+          Copy-Item docs\release\INSTALL-hud.txt (Join-Path $dir 'INSTALL.txt')
+          Copy-Item docs\release\CHANGELOG-hud.md (Join-Path $dir 'CHANGELOG.md')
+          Compress-Archive -Path "$dir\*" -DestinationPath "$dir.zip"
+          (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash.ToLower() + "  $dir.zip" | Out-File "$dir.zip.sha256" -Encoding ascii
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          # This version's sections of docs\release\CHANGELOG-hud.md (English, then Traditional Chinese) go into the release notes.
+          $log = Get-Content docs\release\CHANGELOG-hud.md -Raw -Encoding utf8
+          $found = [regex]::Matches($log, '(?ms)^## ' + [regex]::Escape($v) + ' .*?(?=^## |\z)')
+          if ($found.Count -eq 0) { throw "docs\release\CHANGELOG-hud.md has no section for $v." }
+          $section = ($found | ForEach-Object { $_.Value.Trim() }) -join "`n`n"
+          $notes = @"
+          《巔峰極速》PC 版儀表（時速表與轉速表）$v。下載下面的 racing-master-hud.zip，解壓縮後照 INSTALL.txt 或 README 的步驟安裝。這個模組會讀遊戲記憶體（只讀，不寫入）。遊戲並不允許模組，我們沒辦法保證反作弊不會注意到它；建議先用分身帳號試，README 裡有完整的說明。
+
+          Speedometer and tachometer $v for Racing Master (PC). Download racing-master-hud.zip below, unzip it and follow INSTALL.txt or the README. This mod reads the game's memory (read only, nothing is written). The game does not allow mods and we cannot promise the anti-cheat will not notice it; we suggest trying it on a spare account first, and the README explains it all.
+          "@
+          $notes = $notes + "`n`n---`n`n" + $section
+          gh release create '${{ github.ref_name }}' 'racing-master-hud.zip' 'racing-master-hud.zip.sha256' `
+            --title "Speedometer and tachometer $v" --notes $notes --latest=false

@@ -7,8 +7,10 @@ type: decision
 Built on branch `integrate` (2026-11-15): a `--no-ff` merge of `music/panel` onto main's music
 engine, then one commit per wiring step. Tested in the hidden test host only.
 
-**Start-up order (`ModThread`, worker thread):** identity line, `ReadSettings`, stage checks, wait
-for the game window, `PanelStart`, `StartMusicParts`, Present hook, `WatchFrames`.
+**Start-up order (`ModThread`, worker thread):** identity line, `ReadSettings`, stage checks,
+`InstallCreationWatch` (since 2026-11-19: DXGI's factory table, so the game's swap chain is seen as
+it is made; `present-probe.md`, "The second fix"), wait for the game window, `PanelStart`,
+`StartMusicParts`, Present hook, `WatchFrames`.
 
 - The music player starts **before the hook**, so the panel's first frame and the first hotkey
   find the restored list. `Start()` only reads two small files in `%LOCALAPPDATA%` and starts two
@@ -109,7 +111,7 @@ flags (`/EHs-c- /D_HAS_EXCEPTIONS=0`), so standard library types shared with the
 compiled one way; gate 3 also covers the panel's own objects (it caught a global `ImGuiStyle` in
 `scale.cpp`); the delay-load list is the union (USER32, ole32, SHELL32, MFPlat, MFReadWrite,
 d3dcompiler_47). The engine had to start in the merge commit itself: without the stand-in the
-panel's tests need a running engine. The stand-in (`src/ui/standalone`) was removed right after;
+panel's tests need a running engine. The stand-in (`src/ui/standalone`, in the panel's old folder) was removed right after;
 no test needed it.
 
 **Test-only hooks added:** `RACING_MASTER_MOD_TEST_PICKER_FILES` (a suppressed dialog reports

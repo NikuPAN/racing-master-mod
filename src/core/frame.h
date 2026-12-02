@@ -1,6 +1,6 @@
 #pragma once
 
-#include <d3d11_1.h>
+#include <d3d11_4.h>
 
 // Everything the per-frame code holds while it runs. A plain struct without a destructor,
 // declared OUTSIDE the __try block in GuardedOnFrame, so that the fault handler can still
@@ -22,9 +22,15 @@ struct FrameRefs {
     // SwapDeviceContextState, handed back by the second). Non-null between the two swaps: the
     // fault handler then clears our state and swaps the game's back in before releasing.
     ID3DDeviceContextState* gameState;
+    // Direct3D's own lock on the device, held while the panel's state is on the context (NVIDIA
+    // Smooth Motion: the panel then draws on the driver's thread while the game draws on its own,
+    // overlay.cpp). Non-null only while held: set right after Enter, so ReleaseFrameRefs (also
+    // the fault handler's, after the game's state is back) knows to Leave.
+    ID3D11Multithread* lock;
 };
 
-// Releases every member in reverse order of acquisition and zeroes the struct.
+// Leaves Direct3D's lock first if it is still held, then releases every other member in reverse
+// order of acquisition and zeroes the struct.
 void ReleaseFrameRefs(FrameRefs& refs);
 
 // Fault handler only: if a fault came between the panel's two state swaps, clears the panel's

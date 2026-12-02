@@ -101,9 +101,103 @@ the first thread sent none for a second, so the mod moved its drawing there (`mo
 thread 1 times`). From then on it was 120 presents/s on that thread, and the panel still blinked.
 About 3 minutes later there was one more brief second thread and a second move. That points to
 finding 3 (the game's own presents no longer reach the hook, and the mod draws from what is likely
-NVIDIA's thread), which is the crash-risk case above. Not verified: which module calls (needs the
-probe). The owner's `settings.ini` got `[debug] present_probe=1` for the next run (backup of the
-file before that: `%TEMP%\rmm-settings-before-probe.ini`); remove it after the run.
+NVIDIA's thread), which is the crash-risk case above.
+
+2026-11-18 00:55, the same build with the probe on and Smooth Motion on (the owner saw the panel
+blink). Every present that reached the hook was **called from NvPresent64.dll**, from the start:
+first on thread A at about 56 a second, about 30 s in on NVIDIA's thread B at 120 a second (the
+mod moved there). One swap chain, the table the mod patched, its original Present in dxgi.dll,
+Windows' present count equal to the hook's, flags ALLOW_TEARING, sync interval 0. With the
+panel open, **every one of thread B's presents had the panel drawn**, and it still blinked. So
+the game presents to NVIDIA's wrapper (never seen by the mod), NVIDIA's thread presents the real
+chain with real and generated frames, and the panel was drawn on all of them. The blink comes
+from the panel drawing on NVIDIA's thread while the game draws on its own thread, both on the
+same device's immediate context (finding 1's danger, through the wrapper of finding 3).
+
+**2026-11-18 23:22, the first game run of the fix** (0.4.0 from `fix/smooth-motion`, probe on, Smooth
+Motion on; a run at 22:48 the same evening still had the old 0.3.2 DLL in the game folder and says
+nothing about the fix). The log shows the fix active: "the panel takes turns with the game" with
+Direct3D's lock "was off and is now on" (read on the game's thread, before NVIDIA's thread took
+over). As before, every present came from `NvPresent64.dll`: about 60 a second on the game's
+thread for the first 27 s, then 115 a second on NVIDIA's thread, one swap chain, never two threads
+inside the hook at once, flags ALLOW_TEARING, sync interval 0, Windows' count equal to the hook's.
+With the panel open, all 3,778 presents of NVIDIA's thread in the second block had the panel drawn.
+**The owner still sees some flickering.** So the collision on the drawing context was not the whole
+cause, and the log cannot say what the rest is: it only knows what the mod drew, not what reached
+the screen.
+
+What other overlays report (read 2026-11-18, none of it verified for this game): RTSS 7.3.7's
+release notes say it fixed "overlay flickering in Direct3D11 applications when Smooth Motion frame
+generation is enabled" by switching its hook to Microsoft Detours for any process that loads
+`nvpresent64.dll` ("to improve compatibility with hooks installed by Smooth Motion runtime"), and
+that it now ignores presents for invisible windows, also for Smooth Motion in Direct3D 11.
+DLSS5-Feeder's README says Smooth Motion adds its own D3D11 device and an invisible proxy swap chain
+(window class `InvisibleWindowClassNvPresent`). Dalamud (PR 2881, after 2849) builds its ImGui frame
+once per game frame on the game's thread and only replays the stored draw data from NVIDIA's
+presents; a commenter there still reported trouble on driver 610.62. Read together: NVIDIA's runtime
+has hooks of its own around Present, and where an overlay's hook sits relative to them matters.
+
+Proposed then and not built (the owner chose the second fix below instead): a second probe that answers what the log cannot.
+Three small squares beside the panel while the probe is on (one drawn on every present, one only
+on even presents, one only on odd), so the owner's eyes tell whether every present reaches the
+screen with the mod's drawing; and log lines for whether dxgi's Present starts with a jump into
+another module (an inline hook below the mod's), which device the swap chain belongs to on each
+thread, the lock's state per block, and the gaps between presents. If one parity never shows, the
+generated frames are made below the mod's hook and only drawing into the game's own frame (before
+NVIDIA's wrapper) can cure it.
+
+**The second fix (2026-11-19, the owner's choice "go straight to the big fix"; built, not yet in
+the game).** The owner described what was left as a constant fine shimmer, the whole panel
+slightly see-through and never fully gone: the look of a panel that is on only some of the frames
+that reach the screen. `NvPresent64.dll` on disk (driver r621_20) carries the names
+`NVP_CreateSwapchain_D3D11`, `NVP_Swapchain`, `HiddenBackbuffer_`, `NVP_Pacer`, a statically linked
+Detours, "Creating passthrough swapchain" and a message about Streamline "intercepting NvPresent's
+D3D11 DXGI flow on factory". Read with the game logs: the game is handed NVIDIA's stand-in with
+hidden back buffers, and NVIDIA's pacer shows the real swap chain. So the mod now:
+
+1. watches swap chains as they are made, from its start (`src/core/creation_watch`: two entries of
+   DXGI's factory table), and writes one `watch:` line per swap chain: window, who asked, device,
+   and whether the object handed back is Windows' own or another program's layer;
+2. attaches the frame hook to a layer's own function table at that moment, so the game's presents
+   (on its render thread, before the layer has the frame) run the frame work and the panel is in
+   the game's own frame, as the game's interface is (which the owner saw holding steady);
+3. passes the layer's presents at DXGI's table straight on while frames arrive that way, and
+   takes no turns there.
+
+**What the next game log must show** (Smooth Motion on, `present_probe=1` still set):
+
+- `watch: swap chain ... made for window ... (class "UnrealWindow"...) at the request of
+  g112-Win64-Shipping.exe ...: the object handed back is another program's layer (its function
+  table is in NvPresent64.dll)`, then `watch: the mod attached to that layer`, then within a few
+  seconds `the game's own frames reach the mod through another program's layer`. In the probe
+  block: the game's thread with "panel drawn", NVIDIA's thread with "shown by the layer below",
+  and a caller line for `g112-Win64-Shipping.exe`. **That is the fix working; ask the owner
+  whether the shimmer is gone.** The Smooth Motion line only says the mod attached; the "own
+  frames reach the mod" line is the proof that frames really come that way.
+- The game's `watch:` line says **"at the request of NvPresent64.dll ... Windows' own"** and there
+  is no layer line: NVIDIA sits outside the mod's watch (it changed the factory's table after the
+  mod, or hands the game a factory of its own), so the mod only sees NVIDIA making the real swap
+  chain. The panel then behaves as in the first fix. Next step: find the stand-in another way
+  (the call that reaches the hook on the game's thread in the first seconds comes from inside the
+  stand-in's Present; its function table could be found from there), or watch one level higher.
+- **No `watch:` line for the game's window at all**: the game made its swap chain through a path
+  the watch does not cover. Check which (the two entries are CreateSwapChain and
+  CreateSwapChainForHwnd).
+- Attached, but no "own frames reach the mod" line and the probe shows "panel drawn" on NVIDIA's
+  thread: the stand-in's presents did not qualify (its `GetDesc` or window), and the mod fell back
+  after 2 s. Read the probe's swap chain lines.
+
+**The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
+`NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
+and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in
+`overlay.cpp`; `FrameRefs::lock`, left by `ReleaseFrameRefs` after a fault). Dalamud does the same
+for Smooth Motion (goatcorp/Dalamud#2849). The test host's K6 (run 46) reproduces the owner's
+case: the host thread keeps setting and reading its state without presenting while the mod draws
+on the second thread; before the fix 9,379 of its readings saw the panel's state in 2 s, after it
+0 of 2.37 million. In the game (2026-11-18 23:22) the owner still saw some flickering with the fix active (above). If it is NVIDIA's own work,
+NVIDIA's own GPU work is covering it and the next step is drawing before NVIDIA's layer (find the
+wrapper; much harder). The owner's `settings.ini` has `[debug] present_probe=1` for these runs
+(backup from before: `%TEMP%\rmm-settings-before-probe.ini`); remove it once the fix is confirmed.
 
 **How to apply:** ask the owner for `mod.log` from a run with Smooth Motion on and
 `present_probe=1`, read the block against the list above, and decide the fix from the finding.

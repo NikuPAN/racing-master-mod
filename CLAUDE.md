@@ -8,8 +8,58 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 @docs/agent-notes/README.md
 
-## Current state (2026-11-17)
+## Current state (2026-12-03)
 
+- **Meters 0.3.0 (tag `hud-v0.3.0`, 2026-12-03, the owner's word: "merge and do a proper release"):** `meters/readout` merged into main
+  (with `restructure` and `fix/smooth-motion`, whose game test is still pending; the dev-build prerelease now carries them). 0.3.0 adds the `pro`
+  skin (combined tachometer, tyres, boost gauge in bar or psi, G meter to 5 G, power bar to the car's claimed maximum power, torque), the hotkeys
+  (`[meters] hotkeys`, Ctrl+Shift+S/G/B/T/P), 60 % opaque faces in both skins, and follows the game update of 2026-12-02 (G-force places from
+  `GetLateralG`, `meters-memory.md`). Release notes `docs/release/CHANGELOG-hud.md`, install text `docs/release/INSTALL-hud.txt`. The README is
+  now a landing page plus `docs/music-player.md` and `docs/meters.md`. Not yet confirmed in the real game: the retry-race fix, the hotkeys
+  themselves, electric cars' power on the grid. The owner may send a video for the meters page (upload it as a release asset after checking
+  that the player ID and name are hidden).
+
+- **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
+  speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
+  owner's choices: **first read the game's own meter from the finished frame** (chosen 2026-11-25 while the music
+  player's "no game memory" promise was assumed to cover this mod; the owner corrected that on 2026-11-27, see below), one DLL with a switch per feature (`[meters] mode`, off by default),
+  the game's own meter left in place and the skin shown elsewhere. Research and every rejected
+  route: `docs/agent-notes/meters-research.md`. **Built (plan steps 0-4, runs 48-54, about 0.01 ms a frame):** the skeleton,
+  `[meters]` settings (`mode`, `skin`, `demo`, `corner`, `scale`, `margin`, `rev_limit`), the lock-free reading channel, the demo drive, the
+  skin format with its loader (`meters-skins.md`), skins drawn through the panel's ImGui frame (checked pixel by pixel in the
+  host against the demo drive), and a sample skin (`skins/classic`, its tachometer with real numbers, 0 to 9 for x1000 rpm, and a red zone at the limit). With `demo=1` a skin moves; with
+  `demo=0` nothing is drawn and the log says the game's own meter cannot be read yet. **Not in the real game yet.**
+  **The owner sent eight race screenshots (2026-11-27); measured in `meters-hud.md`:** the game shows speed (km/h, three digits,
+  dim leading zeros), the gear and an rpm bar (white fill from the left, all red at the redline) at the top centre in every
+  camera view, so the screen reader (plan steps 6-9) is unblocked. Still unseen: reverse and neutral, mph, other window sizes.
+  **Rpm numbers (owner, 2026-11-27):** a skin may give the tachometer real revolutions (`unit=rpm`: the bar's fill times the car's rev limit)
+  and draw a red `zone` at the limit; the owner approved this as an exception to "a skin only re-draws what the game already shows". The limit is typed
+  by the game (the car's own rev limit); the typed `[meters] rev_limit=` (1000-40000) is the fallback; with neither the element stays hidden and the log says so; the demo pretends 8500.
+  **The meters mod reads the game's memory (owner, 2026-11-27; built the same day, `src/meters/gamemem`, notes `meters-memory.md`):** the "no game
+  memory" promise is the music player's, not the meters'. With `demo=0` a thread finds Unreal's name and object tables in the executable's data,
+  finds the car's five native getters (`GetEngineRPM`, `GetEngineRevLimitRate`, `GetSpeedKPH`, `GetCurrentGear`, `IsPlayer`) and decodes from their code
+  where each number lives (so a game update that only moves a field is followed), picks the player's car by the game's own `IsPlayer` test and
+  publishes speed, rpm, the car's own rev limit and gear about 120 times a second. Read only: no write, no hook, no game code runs. The typed
+  `rev_limit` is only the fallback. Tests: a stand-in game in `tools/testhost/meters/fake_game` (run 55, `meterstest` cases) and
+  `out\gamecheck.exe`, which runs the getter search on the installed executable's file without starting the game (5 of 5 recognised on
+  build `43bf8d49b58`). **Not yet run inside the real game**: the Unreal table layouts, the gear numbering (reverse = 10 is known, the rest is
+  assumed) and which car `IsPlayer` flags are only confirmed by the owner's first run on the throwaway account; read the `meters:` lines of `mod.log`.
+  The screen reader of the original plan (steps 6-9: capture ring, digit learning, calibration window) is no longer needed and is not built;
+  it would only come back as a fallback if a game update broke the memory route.
+  **Waiting on the owner:** (1) the in-game test on the throwaway account (steps handed over; the `meters:` lines of `mod.log` are the
+  next input). (2) the meter settings row in the panel (plan step 5): a layout change, so the design needs the owner's agreement; until
+  then everything is set in `settings.ini`. (3) How skins reach players (release zip, install line), and the README: its "never reads
+  game memory" line is untrue for a DLL that contains the meters, so its wording is the owner's to decide before any release. The plan is
+  `~/.claude/plans/do-i-need-to-fluffy-scone.md`. The branch contains `fix/smooth-motion` (the owner's game test of that is
+  still pending) and is not merged.
+- **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
+  asked for the repository to be laid out for more than one mod. Files moved only, one folder
+  per commit (see "Layout"); after every move the DLL's code section had the same symbols at
+  the same addresses as main and the host suite passed (489 of 489). `fix/smooth-motion` was
+  rebased onto it, so the owner's next game test covers both. The DLSS branches still use the
+  old folders: merge `restructure` into them (git follows the renames) before resuming, and add
+  `src\dlss` paths to `build.ps1` as they are. Pushing main publishes the development build,
+  so main moves only on the owner's word.
 - **Version 0.4.0 (released 2026-11-17 as "Music player 0.4.0", tag `music-v0.4.0`)**: shuffle
   for "My files" after the owner's game test ("Shuffle looks okay"). A new feature bumps the
   minor version (the owner's rule, 2026-11-17: 0.4.0, not 0.3.3); fixes bump the patch.
@@ -19,11 +69,30 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   while the last song plays so rounds never open with the same song. Button after Repeat, F10,
   `[music] shuffle`. Spotify's Smart Shuffle adds recommended songs; that needs the internet,
   which this mod never uses. Details: `music-engine-playlist-table.md`, `music-panel.md`.
+- **Smooth Motion, second fix (branch `fix/smooth-motion`, 2026-11-19, not merged; needs the
+  owner's game test):** the owner chose "go straight to the big fix" after the shimmer below. The
+  mod now watches swap chains as they are made (`src/core/creation_watch`), and when the game is
+  handed another program's layer instead of a swap chain of DXGI's (NVIDIA Smooth Motion's
+  `NvPresent64.dll` does that) the frame hook attaches to the layer's own table: the panel is drawn
+  in the game's own frame, on the game's render thread, before the layer sees it, and the layer's
+  presents of the real swap chain are passed on untouched. Works against the test host's stand-in
+  layer (run 47). **Not verified against NVIDIA's real layer**: whether the watch is handed the
+  stand-in depends on how NvPresent64.dll sits in DXGI. What the next `mod.log` must show, and
+  what each outcome means: `present-probe.md`, "The second fix".
+- **Smooth Motion, first fix (same branch):** in the owner's game run of
+  2026-11-18 23:22 the fix was active and every present had the panel drawn, and the owner still
+  saw some flickering; the cause of the rest is open (`present-probe.md`, the 2026-11-18 entries
+  and the proposed second probe). What the fix does:
+  the 0.4.0 game runs showed every frame presented by NVIDIA's thread (`NvPresent64.dll`) and
+  the panel drawn there while the game draws on its own thread, so the two collided on the
+  immediate context (the blink, and a crash risk). With Smooth Motion seen, the panel now takes
+  turns with the game under Direct3D's own lock. Details and numbers: `present-probe.md`,
+  "Findings so far". The README's "turn Smooth Motion off" tip stays until the game confirms it.
 - **Version 0.3.2 (released 2026-11-15, merged into main)**: the owner's decisions
   after the 0.3.0 game run of 15:40 (`design-decisions.md` 14-16): six places, each flush with the
   screen edges (top centre added); a compact one-row panel (`[panel] compact=`); the panel as two
   windows so the bar never moves; times never cut off and centred on the bar's line; other apps
-  by a readable name (`src/remote/app_names.cpp`; "Chrome", never "Chrome.UserData.Profile1");
+  by a readable name (`src/music/remote/app_names.cpp`; "Chrome", never "Chrome.UserData.Profile1");
   the test's fake media players ignored outside the test host, and `tools\run-host-test.ps1`
   refusing to start while the game runs (the owner's panel had followed a suite's fake players).
   Details: `music-panel.md`, `media-remote-design.md`, `test-host.md` item 15. Later on the same
@@ -58,8 +127,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   blinked as a whole (off: steady; no fault in about 8 min), and `settings.ini` lost the blank
   line before `[music]`.
 - **Version 0.3.0 on main (integrated on branch `integrate`, fast-forwarded to main on
-  2026-11-15), test host only.** The music panel (`src/ui`), the music engine (`src/music`) and the media remote
-  (`src/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
+  2026-11-15), test host only.** The music panel (`src/music/panel`), the music engine (`src/music/engine`) and the media remote
+  (`src/music/remote`) are wired into one `version.dll`: 44 hidden runs, 344 checks in
   `tools\run-host-test.ps1`, including two end-to-end runs (40 "My files", 41 "Other app" against
   the silent fake player). How the parts are wired: "How the parts are wired" below and
   `docs/agent-notes/integration.md`. **Not in the real game yet**: the owner tries it on the
@@ -81,12 +150,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   Swap chain: 2558x1360, DXGI format 24 (R10G10B10A2_UNORM), 2 buffers, swap effect 4
   (FLIP_DISCARD), windowed. The game's own log shows no reaction. This does not rule out a ban
   issued later.
-- **Media remote built and verified in the test host only** (`src/remote`, branch
+- **Media remote built and verified in the test host only** (`src/music/remote`, branch
   `music/remote`, 2026-11-14): reads Windows media sessions and sends play, pause, stop,
   next, previous and loop to other apps, tested against a silent fake player (runs 15-22 of
   `tools\run-host-test.ps1`). Whether it works from the elevated game is open
   (`docs/agent-notes/media-remote-elevated-game.md`).
-- **Music engine built and tested silently** (branch `music/engine`): `src/music`,
+- **Music engine built and tested silently** (branch `music/engine`): `src/music/engine`,
   MP3/FLAC/WAV/OGG/Opus/M4A, gapless, playlist and settings saved crash-safe, drop-in folder,
   file picker. `tools\run-host-test.ps1` run 23 (`out\musictest.exe`) checks it with no sound and
   no window.
@@ -118,6 +187,14 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   folders were removed, their branches kept). Work-in-progress checkpoints are
   replaced by logical commits before merging; pushed history is never rewritten. Subagents
   that commit are told this rule explicitly.
+  **Exception for moves (the owner, 2026-11-18):** a commit that only moves or renames files,
+  with the include paths, build lists and docs that name them, needs the build and a check
+  that the DLL's code is unchanged; the full suite runs once, on the last commit of the series
+  (the restructure ran the 4-minute suite after each of five moves and learned nothing from
+  it). The check: keep `out\version.map` from before the first move and compare the lines of
+  the code section (`0001:`) after each build, with the per-file hash in unnamed-namespace
+  names (`?A0x` and eight hex digits) blanked: same symbols, same addresses. Read-only data
+  may shift when a source path inside a message changes length.
 
 - **No anti-cheat bypass, ever.** No hiding the module, no unhooking the game's checks, no
   injector that opens the game process from outside. If the game blocks the DLL, stop and
@@ -126,8 +203,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   "DLSS 5 one-click" tools use a leaked build; do not build on them.
 - **Never test in the real game on the owner's main account**, and never copy the DLL into the game
   folder yourself. Hand the owner the exact steps instead.
-- **Never touch the running game process** (no attaching, no memory reads). Analysis of the
-  game is read-only and on disk.
+- **Never touch the running game process from outside** (no attaching, no injector, no memory reads by a tool of
+  mine). Analysis of the game is read-only and on disk. Exception by the owner's decision of 2026-11-27: the **meters**
+  code inside `version.dll` may read the game's memory (`src/meters/`); nothing else in the DLL may, and the music
+  player's promise of no game memory is unchanged.
 - **The mod stays dormant outside the game.** `UniCrashReporter.exe` and other programs in the
   game folder also import `version.dll`; they must get plain forwarding and nothing else. That
   is why `version.dll` statically imports **KERNEL32 only**; everything else is delay-loaded.
@@ -151,6 +230,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 - **The helper window stays an ordinary top-level window** (`dxgi_probe.cpp`). The review
   offered a message-only window (not enumerable); the owner has not chosen that, and the
   "no hiding" promise argues against it. The hook works identically either way.
+- **The README is split by mod (the owner, 2026-12-01):** `README.md` is a short landing page (what the two mods are, the account-risk warning, downloads, build, licence), `docs/music-player.md` and `docs/meters.md` are one page per mod, each Chinese first and English below. A new mod gets its own page and a row in the landing table. The Chinese was rewritten from the idea (the owner found the first text unnatural); do not translate it back from the English. The meters page describes the `pro` skin, which only exists in the hud release after the owner's next game test; do not push main with it before that release is agreed.
 - The README must keep the account-risk warning at the top, in both languages. Chinese is
   written by hand as Traditional Chinese for Taiwan/HK players, never machine-translated.
   Since 0.3.2 (the owner): Traditional Chinese first, short and plain, only what players need;
@@ -161,8 +241,11 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 ## Commands
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 48 hidden runs, 424 checks, exit 0 = pass (about 4 min)
+powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.dll, testhost.exe, bystander.exe, musictest.exe, meterstest.exe, gamecheck.exe
+                                                                   # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
+                                                                   # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
+                                                                   # The owner copies from out\<name>\. docs/agent-notes/builds.md.
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 63 hidden runs, 747 checks (2026-11-28), exit 0 = pass (about 5 min)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -267,10 +350,33 @@ media_keys=1         ; the keyboard's media keys, only while "My files" is the s
 [debug]
 present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-probe.md): a block of
                      ; "present probe" lines in mod.log every 30 s. Diagnostic for the owner's runs only.
+[meters]
+mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
+                     ; they stay off, with one log line saying why, when [panel] mode=off.
+skin=                ; the name of a folder under %LOCALAPPDATA%\RacingMasterMod\skins (plain name, no path; a bad one
+                     ; is refused with a reason). Empty: none chosen, the log says how to choose one.
+demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_source.h) instead of the player's car read from
+                     ; the game's memory (the default). For skin makers; the log says it is on.
+display=auto         ; auto | window | frame. window (the game's default since 2026-11-29): the skin is drawn by a thread of its own into a transparent,
+                     ; click-through window above the game window (src/meters/window): nothing goes through the game's frames, so NVIDIA Smooth Motion
+                     ; cannot flicker it. frame: drawn through the panel's frame as before (for exclusive full screen, where a window is not seen).
+                     ; The test host's default is frame.
+corner=bottom-right  ; the same six places as [panel] corner (default bottom-right since 2026-11-29)
+scale=100            ; 25 to 400: the skin's size in percent of its design size
+margin=24            ; 0 to 500 pixels from the screen edges the place touches
+capture=0            ; 1 = the flight recorder (src/meters/gamemem/flight_recorder.h, docs/agent-notes/meters-capture.md): raw windows of the player's car memory,
+                     ; four times a second while driving, into %LOCALAPPDATA%\RacingMasterMod\capture\*.bin (read only, at most 96 MB). A diagnostic for the owner's runs only.
+hotkeys=on           ; on | off (the owner, 2026-12-02): Ctrl+Shift+S next skin (every folder of skins\ with a skin.ini, sorted, wrapping round), Ctrl+Shift+G / B / T / P hide or show the G meter, the
+                     ; boost gauge, the tyres, the power and torque (the elements whose requires= has that bit). Session only, nothing is saved. Polled with GetAsyncKeyState on the meter
+                     ; window's thread while the game window is in front (no keyboard hook; window display only, so not display=frame); never in the test host.
+boost_unit=bar       ; bar | psi (the owner, 2026-12-01): the boost gauge is numbered in bar (0 0.5 1.0 ...) or psi (0 6 12 ... 30); a skin may give a second face
+                     ; picture for it (`picture_psi=` on an image element) so its unit word changes too. The needle follows whichever range is chosen.
+rev_limit=0          ; 1000 to 40000: the car's rev limit in rpm, a fallback for when the game's own cannot be read (0 = none: a
+                     ; tachometer with unit=rpm then stays hidden and the log says what to write)
 ```
 
 The panel writes `language`, `text_size`, `pause_when_unfocused`, `source`, (since 0.3.1)
-`corner` and (since 0.3.2) `compact` back to the per-user `settings.ini` when the player changes them (`src/ui/ui_settings.cpp`: own thread, every
+`corner` and (since 0.3.2) `compact` back to the per-user `settings.ini` when the player changes them (`src/music/panel/ui_settings.cpp`: own thread, every
 other line kept, written to `settings.ini.new` and swapped in). It never writes the ini beside the DLL.
 The engine's I/O thread rewrites `[music]` in the same file, so **both writers hold
 `SettingsFileLock`** (`src/core/settings_file_lock.h`) from reading the file until the new copy is
@@ -294,30 +400,44 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
 
 ## Layout
 
+**One folder per mod** (the owner, 2026-11-18: the repository is "Racing Master Mod", not one
+mod, so the source is grouped by topic). What every mod shares is in `src/loader/` and
+`src/core/`; everything of the music player is under `src/music/`; the meters are `src/meters/`;
+DLSS arrives as `src/dlss/`
+when its branch merges. A new mod gets `src/<name>/` and its test files `tools/testhost/<name>/`.
+The restructure moved files only: `src/core/worker.cpp` and `src/core/present_hook.cpp` still
+call the music player by name, and all mods are still linked into the one `version.dll` (the
+game folder has room for one). Object files are named by file name alone in `out\obj`, so two
+source files must not share a name, whatever their folders. Until 2026-11-18 the folders were
+`src/music` (now `src/music/engine`), `src/ui` (`src/music/panel`), `src/remote`
+(`src/music/remote`) and `src/third_party` (`src/music/third_party`); older commits, branch
+names and the notes in `docs/agent-notes/local/` use those names.
+
 - `src/loader/` — `version.dll` stand-in: `dllmain.cpp` (decide and start the worker, nothing
   else), `proxy.cpp` (table of the 17 real functions), assembly forwarding stubs, export list,
   version resource.
 - `src/core/` — `log` (UTF-8 log, no flush, dated archives, `mod.<pid>.log` fallback),
   `settings`, `vtable_patch` (the only place that writes into a foreign function table),
-  `dxgi_probe` (finds DXGI's swap chain table with a throwaway device), `present_hook` (hook,
+  `dxgi_probe` (finds DXGI's swap chain table with a throwaway device), `creation_watch` (notes
+  every swap chain as it is made, from the mod's start, and hands another program's layer to the
+  frame hook), `present_hook` (hook,
   swap chain binding, fault guard, counters), `frame.h` (`FrameRefs`), `worker` (start-up
   order, watchdog, periodic status line, the NVIDIA Smooth Motion line), `game_close` (the close
   messages the window procedure hands to the worker, and the bounded wait for the final save),
   `present_probe` (the `[debug] present_probe` diagnostic: interlocked tables on the presenting
   threads, the block written by the worker).
-- `src/remote/` — remote control of other music apps through Windows media sessions.
+- `src/music/engine/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
+  public interface the panel codes against, `picker.h` the file dialogs, `player.cpp` the threads
+  and playback, `audio_output` the ring/callback/device, `source*.cpp` one file per decoder
+  family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
+  test-only hooks.
+- `src/music/remote/` — remote control of other music apps through Windows media sessions.
   `remote.h` is the panel's interface (plain types; `Snapshot` with a `Message` id for
   translation); `remote.cpp` is the only file that includes the WinRT ABI headers;
   `app_names.cpp` turns Windows' app ids into the names the panel shows (also linked into
   `musictest.exe`, cases 800-801). See
   `docs/agent-notes/media-remote-design.md`.
-- `src/music/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
-  public interface the panel codes against, `picker.h` the file dialogs, `player.cpp` the threads
-  and playback, `audio_output` the ring/callback/device, `source*.cpp` one file per decoder
-  family, `playlist_logic.h` the state machine, `playlist_store` the file formats, `testing.h`
-  test-only hooks.
-- `src/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
-- `src/ui/` — the music panel. `overlay` (start-up, per-frame sequence inside a swapped device
+- `src/music/panel/` — the music panel. `overlay` (start-up, per-frame sequence inside a swapped device
   context state, input feed, fault latch, test layout file), `panel` (the only file that calls
   ImGui widgets: bar, list, settings row, notices, what hotkeys do), `input_wndproc` + `input_queue.h`
   (window-procedure subclass, lock-free hand-off), `hotkeys`, `fonts` (mapped Windows fonts),
@@ -325,14 +445,59 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
   `[panel]` back), `imgui_errors` (assert and error policy), `imconfig_mod.h`, `media_api.h` (the
   panel's one include for the music engine and the media remote), `other_app` (the panel's way to
   the media remote, with an example app in the test host). The stand-in music player the panel
-  was first built against (`src/ui/standalone/`) was removed once the panel ran on the engine.
+  was first built against (`src/ui/standalone/`, in the panel's old folder) was removed once the
+  panel ran on the engine.
+- `src/music/third_party/` — the one translation unit each for miniaudio and stb_vorbis.
 - `tools/testhost/` — `testhost.cpp`: Direct3D 11 program with a never-shown window that stands
   in for the game (game layout, worker render thread, checks T1-T8; `media` mode for the remote; `panel`
   mode with the scripts `shots`, `shot1`, `resize`, `fault`, `display`, `input`, `panel-off`, and the
   end-to-end `integrated` and `other-real`);
-  `fake_player.cpp`: a silent media session the remote tests command; `bystander.cpp`: a
-  kernel32-only console program that must see plain forwarding and nothing else;
-  `musictest*.cpp`: the silent music engine tests (`docs/agent-notes/music-tests.md`).
+  `bystander.cpp`: a kernel32-only console program that must see plain forwarding and nothing
+  else. Both are shared by every mod.
+- `tools/testhost/fake_layer.cpp` — a stand-in for a driver's layer between the game and its
+  frames (NVIDIA Smooth Motion's shape): answers the host's request for a swap chain with an
+  object of its own, hands out a hidden back buffer, and shows every frame twice through the real
+  swap chain from its own thread (run 47). Nothing of NVIDIA's is used.
+- **Three builds** (the owner, 2026-11-29; `docs/agent-notes/builds.md`): `build.ps1` links `out\all`, `out\music` and `out\hud`. `worker.cpp` built with
+  `/DRMM_NO_METERS` is the music build; `src/core/worker_hud.cpp` replaces `worker.cpp` in the hud build (no music, no panel, no Present hook, no creation
+  watch, no window procedure; the meter window finds the game window itself) and `meters.cpp`/`meter_window.cpp` are rebuilt there with `/DRMM_HUD_ONLY`.
+  Each variant has its own delay-load list in gate 1 (hud: USER32, d3dcompiler_47). Releases: `music-v` tags carry `out\music`, `hud-v` tags
+  (`release-hud.yml`) carry `out\hud` and are never marked Latest (the README's music link depends on that). Tests use `out\version.dll` (all);
+  run 56c loads the hud DLL.
+- `src/meters/` — the meters mod (`docs/agent-notes/meters-research.md`): `meters.h/.cpp` start it from the
+  worker after the panel (`MetersStart`), `telemetry.h` is the reading type (`Reading`: speed, rpm fraction,
+  gear, which fields are valid) and `Channel`, a lock-free one-writer channel (sequence counter around plain
+  words; no lock, no allocation, safe for the frame thread), `demo_source` a made-up drive that is a pure
+  function of time (six gears, 40 s lap), `skin.h` + `skin_parse.cpp` + `skin_load.cpp` the skin
+  format (a folder with `skin.ini` and PNGs; every mistake is reported with its line, in plain words;
+  fatal problems stop the skin, notes do not; strict limits on sizes and memory; picture names stay
+  inside the skin's folder; `docs/agent-notes/meters-skins.md`), `third_party/stb_image_impl.c` the PNG
+  decoder (PNG only, from memory), `skin_draw.cpp` the drawing: it registers with the panel's frame as an
+  `OverlayClient` (`src/music/panel/overlay.h`: device changed, wants a frame, draw), uploads each picture to the GPU
+  once per skin and device on the frame thread, and draws dials (a needle turned about its pivot), digit atlases and
+  bars with ImGui's background draw list (behind the panel, never clickable). A skin shows only while there is a
+  reading (the demo, later the screen reader): no reading, no ImGui frame, no cost. Planned inside it: `readout` (reads the game's
+  meter from the back buffer: capture ring, digit and arc matching, calibration), `skin` (skin folder
+  loader, stb_image PNGs, drawing through the panel's ImGui frame) and a telemetry type shared by
+  the demo and the screen reader. Its tests are `tools/testhost/meters/` (`meterstest.exe`, run 48: pure logic, no GPU).
+- `src/meters/gamemem/` — reading the player's car from the game's memory (`docs/agent-notes/meters-memory.md`): `memread` (guarded reads,
+  PE sections), `car_decode` (recognises the getters' instructions: where each number lives, from the game's own code), `ue_reader` (the name
+  pool and object array found by shape in the executable's data, layout calibrated against Object/Class/Struct/Field), `car_source` (finds the
+  getters through the table of native functions, the car class through its function objects, the player's car through `IsPlayer`; the thread
+  that publishes to the channel). Everything read only; nothing here runs game code or writes. Tests: `meterstest_decode.cpp` (the real
+  instruction bytes of build `43bf8d49b58`), `meterstest_gamemem.cpp` + `fake_game.cpp` (a stand-in game: table shapes, getters with other
+  offsets, a decoy table entry, AI and player cars), run 55, and `gamecheck.cpp` (`out\gamecheck.exe`: the getter search on the installed
+  game's file; run it after every game update).
+- `src/meters/window/` — the meter window (`meter_window.cpp`, `docs/agent-notes/meters-window.md`): its own thread, its own Direct3D device and Dear ImGui
+  context (the current ImGui context is per thread since 2026-11-29, `imconfig_mod.h`; the panel sets its own at every frame), the picture rendered off screen,
+  read back and handed to `UpdateLayeredWindow` (no swap chain is made). gdi32's five functions are looked up with `GetProcAddress` (the build allows
+  kernel32 as the only static import). Hidden unless the game's window is in front and there is a reading.
+- `skins/` — the sample meter skin `normal` (since 2026-11-30 the only one; it replaced `classic` and `sport`; PNGs and `skin.ini`; each tachometer has four scales picked by `rev_limit_range`, see `meters-skins.md`), made by `tools/make-sample-skins.ps1` with System.Drawing:
+  remake them with that script, never by hand-editing the PNGs. Original art only (nothing of the game's). Runs 53-53f load
+  them at several rev limits and save screenshots (`out/screens/meters-*.png`) for the owner to look at.
+- `tools/testhost/music/` — the music player's test files: `fake_player.cpp`, a silent media
+  session the remote tests command (linked into `testhost.exe`), and `musictest*.cpp`, the silent
+  music engine tests built into `musictest.exe` (`docs/agent-notes/music-tests.md`).
 - `build/` — build and dependency scripts. No CMake, no solution file.
 
 ## Threads and what each may do
@@ -345,6 +510,7 @@ full paths of `racing-master-mod.ini` beside the DLL and the per-user `settings.
 | Game's window thread | `PanelWndProc` (subclass) | atomics, pushing the input queue, `PostCommand`, `Player::OnGameFocusChanged` (posts to the engine under its command lock, held for one `push_back`), `SetEvent` for a close, and one wait of at most 500 ms after the game's `WM_DESTROY`/`WM_ENDSESSION` for the final save | ImGui, Direct3D, files, other locks, per-message logging, any other wait |
 | Panel settings writer | `WriterThread` in `ui_settings.cpp` | read and rewrite `settings.ini` under `SettingsFileLock`, log after releasing it | anything else |
 | Any game thread | forwarding stubs | jump | anything else |
+| The thread that makes a swap chain | `HookedCreate`/`HookedCreateForHwnd` (`creation_watch.cpp`) | call the original, note the result in a fixed table, `PatchSlot` on a layer's table | log, allocate, wait (the worker writes the lines) |
 | Media (`MediaThread`, created by `Remote::Start`) | every WinRT call, session reading, commands | COM in the multithreaded apartment, waits with deadlines, logging | leave the apartment in the game (`RoUninitialize` is test host only) |
 | Windows' COM threads | media change notices | set an event and return | anything else |
 | Frame / panel code | `GetSnapshot`, `Play`, `Pause` ... | copy the snapshot, queue a command | call WinRT, wait for the media thread |
@@ -362,7 +528,14 @@ call it again while still using a reference from an earlier call.
 
 Details and the reasons: `docs/agent-notes/integration.md`.
 
-- `ModThread`: identity line, settings, stage checks, wait for the game window, `PanelStart`
+- **Other mods draw through the panel's frame** (2026-11-25): `OverlayClient` in `overlay.h` is the seam. The overlay calls
+  `ClientsDeviceChanged` (at start-up and whenever the game changes its Direct3D device, null first so a client lets go),
+  `ClientsWantFrame` (every present, in the "does the panel need a frame" decision) and `ClientsDraw` (after the panel's
+  widgets, before `ImGui::Render`). Clients are added by the worker before the frame hook (`MetersStart`) and never
+  removed (4 at most). A client draws only with the background draw list, holds no back buffer, and follows the frame
+  rules; a fault in it is the frame guard's fault. Moving the overlay out of `src/music/panel` stays deferred.
+- `ModThread`: identity line, settings, stage checks, `InstallCreationWatch` (before the game has
+  its window, so the game's own swap chain is seen as it is made), wait for the game window, `PanelStart`
   (hotkeys, shader compiler, delay-load resolution, settings writer), then `StartMusicParts`:
   with `[panel] mode=off` nothing of the music starts (one log line says so); otherwise
   `music::Player::Get().Start()` (logs the music folder's full path) and, when `source=other_app`
@@ -385,7 +558,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   (a fault in the per-frame code, an ImGui assertion, or a fault in the window procedure, which
   also closes the panel) the worker pauses the music once (nothing could control it any more) and
   says why (`PanelSwitchedOff()`; runs 36, 43, 44).
-- `src/music/link_anchor.cpp` is gone: the engine is really called now, and gate 1 still sees its
+- `src/music/link_anchor.cpp` (the engine's old folder) is gone: the engine is really called now, and gate 1 still sees its
   DLLs.
 
 ## Gotchas
@@ -403,6 +576,17 @@ Details and the reasons: `docs/agent-notes/integration.md`.
 - `__try/__except` guards the per-frame code; keep C++ objects with destructors out of
   `GuardedOnFrame` (C2712). After a fault the mod releases `FrameRefs`, writes one log line
   (exception code, module, offset) and stays off until the game restarts. It does not retry.
+- **A layer before the frames comes first** (2026-11-19, `present_hook.h`): when the creation
+  watch has handed the frame hook another program's layer, the game's presents arrive through
+  the layer's table (`HookedLayerPresent`, `viaLayer`) and the frame work runs there. A present
+  that reaches DXGI's table while such frames arrived within the last 2 s is the layer showing a
+  frame the panel is already in: `FrameWork` passes it on **before** taking `g_frameBusy`
+  (outcome "shown by the layer below"), so it can never make a game frame go without the panel.
+  A frame through the layer takes the binding over at once from a swap chain bound at DXGI's
+  table. `PresentHookFrameIsGames()` tells the panel not to take turns there. Never draw on both
+  paths, and never attach to a layer after the fact by searching memory for it: the watch at
+  creation is the only place the object is seen. The layer's hooks pass everything on until
+  `InstallPresentHook` has finished (`g_hookReady`).
 - **The mod draws on one thread only** (0.3.1): the per-frame work runs only on the thread that
   presents the bound swap chain (`g_frameThread` in `present_hook.cpp`, set when the swap chain
   is bound). Presents of that chain from any other thread go straight to the original Present,
@@ -413,10 +597,14 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   owner's game run saw 120 presents/s and the driver may present from its own thread while the
   game's render thread is using the immediate context, which is not thread-safe. The try-lock
   alone (first 0.3.1 draft) only kept the mod's own drawing apart: run 45 against it saw the game
-  thread's pipeline state changed after 60 of 2057 of its presents. Not covered: if Smooth Motion
-  wraps the swap chain so the game's own presents never reach the hook, the driver's thread is the
-  only one presenting the real chain and becomes the owner; the present probe's per-thread line
-  shows that (`present-probe.md`). The worker logs the second thread and a move once each and adds
+  thread's pipeline state changed after 60 of 2057 of its presents. Smooth Motion does wrap the
+  swap chain (the owner's probe run, 2026-11-18): the game's own presents never reach the hook,
+  NVIDIA's thread presents the real chain and becomes the owner, and the game keeps drawing on
+  its own thread. So **with `NvPresent64.dll` in the process the panel takes turns with the
+  game**: Direct3D's own lock (`ID3D11Multithread`) is switched on for the device and held from
+  the panel's first state swap until the game's state is back (`TakeTurnsWithGame`,
+  `overlay.cpp`). Never draw on another thread's presents without it; if the device has no such
+  lock the panel is not drawn. Test: the host's K6 in run 46 (`present-probe.md`). The worker logs the second thread and a move once each and adds
   the counts to the 30 s "running" line.
 - `PatchSlot` (`vtable_patch.cpp`) publishes the original pointer **before** switching the table
   entry. Every later hook goes through it; do not inline a table write elsewhere.
@@ -428,7 +616,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `d3dcompiler_47.dll` is loaded by full path from System32 first, so a missing file is a log
   line, not a delay-load fault.
 
-## Music panel (src/ui)
+## Music panel (src/music/panel)
 
 - **Owner's rules the code follows, do not "fix" them back to the design brief:** clicks outside
   the panel go to the game (the brief's "panel owns the mouse" was turned down); keyboard is only
@@ -451,10 +639,10 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   the `ErrorCallback` is mandatory with the three recovery outputs off (else ImGui asserts every
   frame, in the game only). The test host sets `ConfigErrorRecoveryEnableAssert` so mistakes fail
   tests; every panel run checks its log for `IMGUI ASSERT` and "reported a mistake".
-- **"My files" = the real music engine** (`src/music`, `media_api.h` includes its headers).
+- **"My files" = the real music engine** (`src/music/engine`, `media_api.h` includes its headers).
   The panel's own test runs give it generated tone WAVs in the run's music folder
   (`docs/agent-notes/test-host.md`, item 9); in the test host it plays through the null device.
-- **"Other app" = the real media remote** (`src/remote`), reached only through `other_app.cpp`.
+- **"Other app" = the real media remote** (`src/music/remote`), reached only through `other_app.cpp`.
   `other_app::Start()` (one log line) runs from the worker at start-up when "Other app" was the
   saved choice, and from the panel when the player picks it; nothing else starts it in the game.
   With `RACING_MASTER_MOD_TEST_REMOTE=real` in the test host it follows only the app in
@@ -481,6 +669,12 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `_TEST_FAKE_PLAYER_ID` (the fake player's app id, new for every run; see the media gotcha below),
   `_TEST_EXIT_AFTER_CLOSE=1` (the host ends its process straight after closing its window),
   `_TEST_HIDE_TEST_PLAYERS=1` (the remote hides the fake players as it does in the game, run 22b),
+  `_TEST_DEMO_TIME=<seconds>` (freezes the meters' demo drive at that moment), `_TEST_METERS_SCALE`, `_TEST_METERS_CORNER`,
+  `_TEST_METERS_MARGIN`, `_TEST_METERS_EXPECT=good|nothing` (what the host's `meters` script expects; the host reads them
+  too, to know where the skin must be),
+`_TEST_LAYER=1` (the host puts its stand-in layer into DXGI's factory table) with
+  `_TEST_CREATION_GATE=<event name>` (the mod waits up to 10 s for that event before its creation
+  watch, so the stand-in is in place first; the host sets it),
   `_TEST_PROBE_SECONDS` (the present probe's block interval) and `_TEST_SMOOTH_MOTION_DLL` (the
   DLL the Smooth Motion check looks for instead of `NvPresent64.dll`). In the test host the mod writes `%LOCALAPPDATA%\RacingMasterMod\test-layout.txt`
   (state, window rectangles, widget centres) whenever it changes; the host reads it to aim its
@@ -535,5 +729,10 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `docs/agent-notes/test-host.md`, items 12-14. Still run only one suite at a time on this PC.
 - Two engine test cases failed once or twice each on 2026-11-15 (a missing `testing::Sync`, a
   50 ms window misread at a loop restart) and were fixed in their own commits.
+- Two host checks depended on timing until 2026-11-18 and each failed once that day with unchanged
+  binaries: I13 (a drop-down click sent in one burst; it now retries like I23) and run 46's "the
+  caller is the host program" (the script ended before a probe block covering its last step was
+  written; it now waits for that block). A single odd failure of another check is worth one
+  re-run before suspecting the change under test, and a look at the script's timing after that.
 - Every panel run (25-38, 40, 41) waits after the host closes its window for the music shutdown
   lines ("music: stopped and saved"), so the panel runs take a few seconds longer than before.

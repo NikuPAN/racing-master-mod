@@ -27,7 +27,8 @@ enum class ProbeOutcome : int {
     Skipped = 3,       // another thread was inside the frame work: passed straight on
     Off = 4,           // the frame work is off for the session (after a fault), or a test present
     OtherThread = 5,   // the game's swap chain, from a thread the mod does not draw on: passed straight on
-    Count = 6,
+    UnderLayer = 6,    // reached DXGI's table while the game's frames come through a layer: passed straight on
+    Count = 7,
 };
 
 // Frame threads, only while g_probeOn. ProbeEnter returns the caller's and the thread's slots (-1
@@ -44,8 +45,10 @@ void ProbeLeave();
 void ProbeRecordPresentCount(UINT count);
 
 // Worker. `originalPresent`/`originalPresent1`: what the hook calls on; `table`: the DXGI swap
-// chain function table the hook patched (entry 8 is Present). Writes the block to mod.log.
-void ProbeReport(void* originalPresent, void* originalPresent1, void** table, unsigned long long gameFrames,
+// chain function table the hook patched (entry 8 is Present); `layerTable`: another program's layer
+// the mod is attached to as well, or null. Writes the block to mod.log.
+void ProbeReport(void* originalPresent, void* originalPresent1, void** table, void** layerTable,
+                 unsigned long long gameFrames,
                  unsigned seconds);
 
 // Test host: every present the probe recorded (0 while it is off).

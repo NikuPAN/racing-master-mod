@@ -1,22 +1,32 @@
 #include "worker.h"
 
+#include "creation_watch.h"
 #include "game_close.h"
 #include "log.h"
 #include "present_hook.h"
 #include "present_probe.h"
 #include "settings.h"
 
-#include "../music/player.h"
-#include "../remote/remote.h"
-#include "../ui/other_app.h"
-#include "../ui/overlay.h"
+#if !defined(RMM_NO_METERS)
+#include "../meters/meters.h"
+#endif
+#include "../music/engine/player.h"
+#include "../music/remote/remote.h"
+#include "../music/panel/other_app.h"
+#include "../music/panel/overlay.h"
 
 #include <cstdio>
 #include <string>
 
 namespace {
 
+volatile HWND g_gameWindow = nullptr;   // the game's window, found by the worker from the process's own windows
+
+#if defined(RMM_NO_METERS)
 constexpr char kVersion[] = "0.4.0 (music panel, music player, control of other music apps)";
+#else
+constexpr char kVersion[] = "0.4.0 (music panel, music player, control of other music apps, speedometer and tachometer skins)";
+#endif
 
 HMODULE g_self = nullptr;
 bool g_testHost = false;
@@ -212,7 +222,9 @@ unsigned ProbeIntervalSeconds() {
 
 // NVIDIA Smooth Motion (the driver's frame generation) works through NvPresent64.dll, which the
 // driver loads into the game. With it on, the owner's game run saw 120 presents a second and the
-// panel blinking as a whole. One plain line in the log, nothing on the panel. Checked once a
+// panel blinking as a whole: the driver's thread presents every frame and the mod drew there
+// while the game drew on its own thread (2026-11-18). When the DLL is seen, the panel is told to
+// take turns with the game (PanelSmoothMotionSeen) and the log gets one plain line. Checked once a
 // second from the worker (GetModuleHandleW only: this process, no other) until it is seen. In the
 // test host RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL names another DLL to look for.
 class SmoothMotionCheck {
@@ -231,8 +243,17 @@ public:
         }
         if (GetModuleHandleW(name_)) {
             logged_ = true;
-            Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded); the music panel may blink. Turn "
-                "Smooth Motion off for Racing Master in the NVIDIA app to keep the panel steady.");
+            PanelSmoothMotionSeen();
+            if (PresentHookGetLayerState().attached) {
+                Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded). The game hands its frames to "
+                    "NVIDIA's layer and the mod draws the music panel into the game's own frame before that, so the "
+                    "panel is part of every frame NVIDIA shows.");
+            } else {
+                Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded), and the mod did not see "
+                    "NVIDIA's layer being made, so the music panel is drawn on the frames NVIDIA shows and takes turns "
+                    "with the game's drawing. It may shimmer; turn Smooth Motion off for Racing Master in the NVIDIA "
+                    "app to keep it steady.");
+            }
         }
     }
 
@@ -319,6 +340,7 @@ void WatchFrames(bool musicStarted) {
     bool concurrentLogged = false;
     bool otherThreadLogged = false;
     bool threadMoveLogged = false;
+    bool layerLogged = false;
     ULONGLONG lastProbeReport = attachedAt;
     SmoothMotionCheck smoothMotion;
     smoothMotion.Tick();
@@ -371,6 +393,7 @@ void WatchFrames(bool musicStarted) {
             continue;   // only the game window is still watched, for the final save
         }
         windowLog.Tick();
+        CreationWatchLogNew();
         if (tick % 4 != 0) {
             continue;
         }
@@ -393,6 +416,13 @@ void WatchFrames(bool musicStarted) {
             threadMoveLogged = true;
             Log("the game's frames now come from another thread (the first showed none for a second); the mod draws "
                 "there from now on");
+        }
+        if (!layerLogged && PresentHookGetLayerState().drawingThere) {
+            layerLogged = true;
+            Log("the game's own frames reach the mod through another program's layer; the panel is drawn there, on "
+                "the game's render thread, and the frames that layer shows afterwards (%llu so far) are passed on "
+                "untouched",
+                counters.underLayerPresents);
         }
         if (!concurrentLogged && counters.concurrentSkips != 0) {
             concurrentLogged = true;
@@ -424,8 +454,12 @@ void WatchFrames(bool musicStarted) {
         }
         if (now - lastReport >= 30000) {
             const double seconds = static_cast<double>(now - lastReport) / 1000.0;
-            char skips[256] = "";
+            char skips[320] = "";
             int used = 0;
+            if (counters.underLayerPresents != 0) {
+                used += snprintf(skips + used, sizeof(skips) - static_cast<size_t>(used),
+                                 ", %llu shown by the layer below passed on", counters.underLayerPresents);
+            }
             if (counters.otherThreadPresents != 0) {
                 used += snprintf(skips + used, sizeof(skips) - static_cast<size_t>(used),
                                  ", %llu from a second thread passed on", counters.otherThreadPresents);
@@ -495,11 +529,42 @@ DWORD WINAPI ModThread(LPVOID) {
         remote::StartTestScriptIfAsked();
     }
 
+    // From here on every swap chain made in this process is noted (creation_watch.h): the game
+    // makes its own a few seconds from now, and with NVIDIA Smooth Motion what it is handed is the
+    // driver's stand-in, which the frame hook must know about.
+    if (g_testHost) {
+        // Test host only: its stand-in for a driver's layer must be in DXGI's factory table before
+        // the mod's watch, as a layer inside DXGI's own code would be. The host says when.
+        wchar_t gate[128] = L"";
+        const DWORD n = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);
+        const HANDLE ready = n > 0 && n < 128 ? CreateEventW(nullptr, TRUE, FALSE, gate) : nullptr;
+        if (ready) {
+            WaitForSingleObject(ready, 10000);
+            CloseHandle(ready);
+        }
+    }
+    // Does anything need the game's frames? The music panel does (it draws and takes clicks through them), and so do meters drawn through the
+    // panel's frame (display=frame). A panel that is off and meters in a window of their own need nothing from the game's present call: then
+    // nothing hooks it, nothing is patched, and the game runs as it would without the mod beside reading memory and a window of its own.
+#if defined(RMM_NO_METERS)
+    const bool metersInFrame = false;   // this build has no meters
+    if (settings.meters.enabled) {
+        Log("meters: [meters] mode=on is set, but this build (the music player only) has no speedometer or tachometer; use the hud or all build");
+    }
+#else
+    const bool metersInFrame = settings.meters.enabled && (settings.meters.display == 2 || (settings.meters.display == 0 && g_testHost));
+#endif
+    const bool needFrames = settings.ui.mode != UiModeOff || metersInFrame;
+    if (needFrames) {
+        InstallCreationWatch();
+    }
+
     // Wait until the game has its window before touching Direct3D. Poll four times a second,
     // once a second after two minutes.
     WindowSearch search = {GetCurrentProcessId(), !g_testHost, nullptr};
     for (ULONGLONG waited = 0; !search.found;) {
         EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&search));
+        CreationWatchLogNew();
         if (!search.found) {
             if (waited == 120000) {
                 Log("still waiting for the game window after 2 min");
@@ -510,6 +575,7 @@ DWORD WINAPI ModThread(LPVOID) {
         }
     }
     Log("game window found");
+    g_gameWindow = search.found;
     {
         // user32 is delay-loaded. The frame thread uses these three functions to recognise the
         // game's swap chain, so each is called once here and never resolved on the frame thread.
@@ -528,7 +594,14 @@ DWORD WINAPI ModThread(LPVOID) {
     GameCloseInit();
     PanelStart(settings.ui, g_testHost);
     const bool musicStarted = StartMusicParts(settings.ui);
+#if !defined(RMM_NO_METERS)
+    MetersStart(settings.meters, settings.ui.mode != UiModeOff);
+#endif
 
+    if (!needFrames) {
+        Log("no hook on the game's present call is installed: the music panel is off and the meters have a window of their own, so nothing needs the game's frames");
+        return 0;
+    }
     PresentHookOptions options;
     options.acceptHiddenWindow = g_testHost;
     if (g_testHost) {
@@ -555,6 +628,7 @@ DWORD WINAPI ModThread(LPVOID) {
         Log("the frame hook was not installed; the game runs unmodified");
         return 0;
     }
+    CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
     WatchFrames(musicStarted);
     return 0;
 }
@@ -563,6 +637,10 @@ DWORD WINAPI ModThread(LPVOID) {
 
 bool ModIsTestHost() {
     return g_testHost;
+}
+
+HWND ModGameWindow() {
+    return g_gameWindow;
 }
 
 void StartModThread(HMODULE self, bool testHost) {

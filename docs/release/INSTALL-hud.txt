@@ -3,36 +3,60 @@
 
 開始之前
 遊戲並不允許模組，帳號有可能被封，有時會在幾天或幾週後才發生。
-這個模組比音樂面板更貼近遊戲：它會從遊戲記憶體裡讀你那台車的時速、
-轉速和檔位（只讀，不寫入、不改遊戲程式、不連網路）。沒有人知道反作弊
-怎麼看這件事，風險可能更高。請先用分身帳號試。使用風險自負。
-它怎麼運作、為什麼我們沒辦法保證，GitHub 專案頁面的 README 有一節「儀表到底怎麼運作」，說得很清楚。
+這個模組比音樂面板更貼近遊戲：它要從遊戲記憶體裡讀你那台車的時速、轉速、
+檔位等數字（只讀，不寫入、不改遊戲程式、不連網路）。沒有人知道反作弊怎麼
+看這件事，風險可能更高。請先用分身帳號試，使用風險自負。
+它怎麼運作、為什麼我們沒辦法保證，GitHub 專案頁面的儀表說明（docs/meters.md）有一節「風險（實話）」，說得很清楚。
 
-安裝
-1. 把遊戲和啟動器完全關掉。
+第一次安裝
+1. 完全關掉遊戲和啟動器。
 2. 對《巔峰極速》捷徑按右鍵，選「開啟檔案位置」，再依序打開
    「Binaries」、「Win64」。看到 g112-Win64-Shipping 這個檔案就對了。
    （預設安裝位置：C:\Program Files (x86)\g112\Binaries\Win64）
 3. 把這個資料夾裡的 version.dll 拖進 Win64 資料夾。
    Windows 要求權限時按「繼續」。
-   如果說已經有同名檔案（例如音樂面板的 version.dll），選「取代目的地中的檔案」。
-   兩個模組不能同時用。
+   如果說已經有同名檔案（舊版，或音樂面板的 version.dll），選「取代目的地中的檔案」。
+   儀表和音樂面板不能同時用。
 4. 把這個資料夾裡的 skins 資料夾，整個複製到 %LOCALAPPDATA%\RacingMasterMod
    （貼到檔案總管的網址列就能打開；沒有這個資料夾的話，先開一次遊戲，或自己建一個）。
+   裡面有兩款外觀：normal 和 pro。
 5. 開遊戲、進比賽，右下角就會出現儀表。選車、車庫、領獎台和讀取畫面不會顯示。
 
-換外觀、位置和大小
-預設用 normal。要改的話，在 %LOCALAPPDATA%\RacingMasterMod 建一個 settings.ini：
+從舊版更新
+關掉遊戲，照上面的步驟 3 和 4 再做一次：version.dll 和 skins 資料夾都要換成新的。
+如果你的 settings.ini 寫的是 skin=sport 或 skin=classic，請改成 skin=normal 或 skin=pro。
+
+兩款外觀
+normal：左邊較小的時速表，右邊較大的轉速表（預設）。
+pro：一個合併的轉速表，檔位和時速在錶盤裡，下面有功率條、功率和扭力；
+     上方是四個輪胎的溫度；左邊是渦輪增壓表（有渦輪的車才有）和 G 力表。
+要用 pro，在 %LOCALAPPDATA%\RacingMasterMod 建一個 settings.ini：
+
+    [meters]
+    skin=pro
+
+快捷鍵（遊戲在最前面時，按住 Ctrl+Shift 再按字母）
+    S  換下一個外觀（不用重開遊戲）
+    G  顯示或隱藏 G 力表
+    B  顯示或隱藏渦輪增壓表
+    T  顯示或隱藏輪胎溫度
+    P  顯示或隱藏功率和扭力
+重開遊戲後都會回到 settings.ini 的設定。跟你其他程式的按鍵衝突的話，在 [meters] 裡寫 hotkeys=off。
+
+其他設定（都寫在 settings.ini 的 [meters] 裡，不寫就用預設）
 
     [meters]
     skin=normal
     corner=bottom-right
     scale=100
     margin=24
+    boost_unit=bar
+    hotkeys=on
 
-skin 是 skins 資料夾裡的資料夾名稱（內附的是 normal）。corner 可以是 top-left、
+skin 是 skins 資料夾裡的資料夾名稱（normal 或 pro）。corner 可以是 top-left、
 top-centre、top-right、bottom-left、bottom-centre、bottom-right。scale 是百分比
-（25 到 400），margin 是離螢幕邊緣的像素。
+（25 到 400），margin 是離螢幕邊緣的像素。boost_unit 是渦輪增壓表的單位，bar 或 psi。
+mode=off 可以完全關掉儀表。
 
 移除
 關掉遊戲，把 Win64 資料夾裡的 version.dll 刪掉就好。
@@ -40,6 +64,7 @@ top-centre、top-right、bottom-left、bottom-centre、bottom-right。scale 是�
 
 遇到問題
 遊戲要用視窗或無邊框視窗模式；獨佔全螢幕時儀表視窗可能看不到。
+遊戲更新後，儀表有可能暫時讀不到數字而不顯示，請先移除，等新版本。
 回報時請附上 %LOCALAPPDATA%\RacingMasterMod 裡的 mod.log。
 
 
@@ -49,13 +74,13 @@ Racing Master speedometer and tachometer - how to install
 BEFORE YOU START
 The game does not allow mods. Your account could be banned, sometimes days or
 weeks later. This mod is closer to the game than the music panel: it reads your
-car's speed, revs and gear from the game's memory (read only: nothing is
+car's speed, revs, gear and more from the game's memory (read only: nothing is
 written, no game code is changed, nothing goes online). Nobody knows how the
 anti-cheat sees that, so the risk may be higher. Try it on a spare account
 first. You use it at your own risk.
-How it works, and why we cannot promise anything, is explained in the README on the GitHub page ("How the meters really work").
+How it works, and why we cannot promise anything, is explained in the meters guide on the GitHub page (docs/meters.md, "Risk (the plain truth)").
 
-INSTALL
+FIRST INSTALL
 1. Close the game and its launcher completely.
 2. Right-click your Racing Master shortcut and choose "Open file location".
    Then open "Binaries", then "Win64". You are in the right folder when you
@@ -63,27 +88,55 @@ INSTALL
    (Normal install: C:\Program Files (x86)\g112\Binaries\Win64)
 3. Drag version.dll from this folder into that Win64 folder.
    Windows asks for permission: click "Continue".
-   If it says the file already exists (for example the music panel's
-   version.dll), choose "Replace the file". You cannot use both mods at once.
+   If it says the file already exists (an older version, or the music panel's
+   version.dll), choose "Replace the file". The meters and the music panel
+   cannot be used at the same time.
 4. Copy the whole "skins" folder from this folder into
    %LOCALAPPDATA%\RacingMasterMod (paste that into the File Explorer address
    bar; if the folder does not exist, start the game once or create it).
+   It holds two looks: normal and pro.
 5. Start the game and enter a race. The meters appear at the bottom right.
    They are hidden in car selection, the garage, the podium and loading screens.
 
-CHANGE THE LOOK, PLACE AND SIZE
-"normal" is used by default. To change it, create settings.ini in
-%LOCALAPPDATA%\RacingMasterMod:
+UPDATING FROM AN OLDER VERSION
+Close the game and do steps 3 and 4 above again: replace both version.dll and
+the skins folder. If your settings.ini says skin=sport or skin=classic, change
+it to skin=normal or skin=pro.
+
+THE TWO LOOKS
+normal: a smaller speedometer on the left and a bigger tachometer on the right
+        (the default).
+pro:    one combined tachometer with the gear and speed inside it, a power bar
+        with the power and torque under it, the four tyre temperatures above,
+        and on the left a boost gauge (only on a car with a turbo) and a G meter.
+To use pro, create settings.ini in %LOCALAPPDATA%\RacingMasterMod:
+
+    [meters]
+    skin=pro
+
+HOTKEYS (hold Ctrl+Shift with the game in front, then press the letter)
+    S  switch to the next look (no restart)
+    G  show or hide the G meter
+    B  show or hide the boost gauge
+    T  show or hide the tyre temperatures
+    P  show or hide the power and torque
+After a restart everything goes back to what settings.ini says. If these keys
+clash with another program, write hotkeys=off under [meters].
+
+OTHER SETTINGS (all under [meters] in settings.ini; leave out what you do not change)
 
     [meters]
     skin=normal
     corner=bottom-right
     scale=100
     margin=24
+    boost_unit=bar
+    hotkeys=on
 
-skin is the name of a folder inside "skins" (the one that comes with it is normal). corner can be
+skin is the name of a folder inside "skins" (normal or pro). corner can be
 top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right.
 scale is a percentage (25 to 400); margin is pixels from the screen edge.
+boost_unit is the boost gauge's unit, bar or psi. mode=off switches the meters off.
 
 REMOVE
 Close the game and delete version.dll from the Win64 folder. That is all.
@@ -91,5 +144,6 @@ You can delete the settings and skins in %LOCALAPPDATA%\RacingMasterMod too.
 
 PROBLEMS
 The game must run windowed or borderless; in exclusive full screen the meter
-window may not be visible. Send the file mod.log from
+window may not be visible. After a game update the meters can stay hidden until
+a new version: remove it and wait. Send the file mod.log from
 %LOCALAPPDATA%\RacingMasterMod with your report.
