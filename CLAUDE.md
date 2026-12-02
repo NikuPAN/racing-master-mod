@@ -8,7 +8,16 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 @docs/agent-notes/README.md
 
-## Current state (2026-11-25)
+## Current state (2026-12-03)
+
+- **Meters 0.3.0 (tag `hud-v0.3.0`, 2026-12-03, the owner's word: "merge and do a proper release"):** `meters/readout` merged into main
+  (with `restructure` and `fix/smooth-motion`, whose game test is still pending; the dev-build prerelease now carries them). 0.3.0 adds the `pro`
+  skin (combined tachometer, tyres, boost gauge in bar or psi, G meter to 5 G, power bar to the car's claimed maximum power, torque), the hotkeys
+  (`[meters] hotkeys`, Ctrl+Shift+S/G/B/T/P), 60 % opaque faces in both skins, and follows the game update of 2026-12-02 (G-force places from
+  `GetLateralG`, `meters-memory.md`). Release notes `docs/release/CHANGELOG-hud.md`, install text `docs/release/INSTALL-hud.txt`. The README is
+  now a landing page plus `docs/music-player.md` and `docs/meters.md`. Not yet confirmed in the real game: the retry-race fix, the hotkeys
+  themselves, electric cars' power on the grid. The owner may send a video for the meters page (upload it as a release asset after checking
+  that the player ID and name are hidden).
 
 - **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
   speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
