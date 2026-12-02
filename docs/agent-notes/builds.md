@@ -12,7 +12,7 @@ type: project
 | `out\music` | music player + panel, no meters (`worker.cpp` built with `RMM_NO_METERS`; none of `src\meters`, no stb_image) | `worker.cpp` | same six | 0.4.0 | `music-vX.Y.Z` tag, `release-music.yml`, marked Latest; also the `dev-build` prerelease of main |
 | `out\hud` | meters only: no music engine, no media remote, no panel, no Present hook, no creation watch, no window procedure | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.2.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
 
-**Why not marked Latest:** GitHub has one Latest release; the README's music download link is `releases/latest/download/racing-master-music-player.zip`. A hud release that took the label would break it.
+**Why not marked Latest:** GitHub has one Latest release; the music page's download link (`docs/music-player.md`) is `releases/latest/download/racing-master-music-player.zip`. A hud release that took the label would break it.
 
 **Only one `version.dll` fits in the game folder.** The music and hud zips replace each other. Someone who wants both needs the `all` build, which has no release yet (an open question for the owner).
 

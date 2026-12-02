@@ -1,7 +1,7 @@
 # Publishes the meters-only build (speedometer and tachometer; out\hud\version.dll) as a GitHub Release
 # titled "Speedometer and tachometer X" when a tag like hud-v0.1.0 is pushed:
 #   git tag hud-v0.1.0 && git push origin hud-v0.1.0
-# It is NOT marked Latest: the green Latest label (and so the README's releases/latest/download link)
+# It is NOT marked Latest: the green Latest label (and so the music page's releases/latest/download link, docs/music-player.md)
 # belongs to the music player's release (release-music.yml). The DLL's own version
 # (src\loader\version.rc, the RMM_HUD block) must match the tag. The zip holds version.dll, the two
 # sample skins, an install guide in both languages, the licence and the third-party notices.

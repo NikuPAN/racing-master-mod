@@ -230,7 +230,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 - **The helper window stays an ordinary top-level window** (`dxgi_probe.cpp`). The review
   offered a message-only window (not enumerable); the owner has not chosen that, and the
   "no hiding" promise argues against it. The hook works identically either way.
-- **The README is split by mod (the owner, 2026-12-01):** `README.md` is a short landing page (what the two mods are, the account-risk warning, downloads, build, licence), `docs/music-player.md` and `docs/meters.md` are one page per mod, each Chinese first and English below. A new mod gets its own page and a row in the landing table. The Chinese was rewritten from the idea (the owner found the first text unnatural); do not translate it back from the English. The meters page describes the `pro` skin, which only exists in the hud release after the owner's next game test; do not push main with it before that release is agreed.
+- **The README is split by mod (the owner, 2026-12-01):** `README.md` is a short landing page (a link per mod, the account-risk warning, build, licence; since 2026-12-03 no mod's details, downloads or screenshots, the owner's call), `docs/music-player.md` and `docs/meters.md` are one page per mod, each Chinese first and English below. A new mod gets its own page and a row in the landing table. The Chinese was rewritten from the idea (the owner found the first text unnatural); do not translate it back from the English. The meters page describes the `pro` skin, which only exists in the hud release after the owner's next game test; do not push main with it before that release is agreed.
 - The README must keep the account-risk warning at the top, in both languages. Chinese is
   written by hand as Traditional Chinese for Taiwan/HK players, never machine-translated.
   Since 0.3.2 (the owner): Traditional Chinese first, short and plain, only what players need;
@@ -286,7 +286,7 @@ still deletes that old one. `.github/workflows/release-music.yml` runs on a `mus
 build, refuse if the DLL's FileVersion is not X.Y.Z, zip `version.dll` +
 `docs/release/INSTALL-music-panel.txt` (as INSTALL.txt, both languages) + LICENSE +
 THIRD_PARTY.md as `racing-master-music-player.zip` (no version in the name on purpose: the
-README's download link is `releases/latest/download/racing-master-music-player.zip`), attach it
+music page's download link (`docs/music-player.md`) is `releases/latest/download/racing-master-music-player.zip`), attach it
 and its SHA-256 to a release titled "Music player X.Y.Z" (the owner's name for it, 2026-11-15)
 and mark it Latest. The DLSS plugin gets its own workflow and `dlss-v` tags when it exists. A
 `music-v` tag publishes a stable release: only on the owner's say-so (music-v0.3.2 was approved
@@ -462,7 +462,7 @@ names and the notes in `docs/agent-notes/local/` use those names.
   `/DRMM_NO_METERS` is the music build; `src/core/worker_hud.cpp` replaces `worker.cpp` in the hud build (no music, no panel, no Present hook, no creation
   watch, no window procedure; the meter window finds the game window itself) and `meters.cpp`/`meter_window.cpp` are rebuilt there with `/DRMM_HUD_ONLY`.
   Each variant has its own delay-load list in gate 1 (hud: USER32, d3dcompiler_47). Releases: `music-v` tags carry `out\music`, `hud-v` tags
-  (`release-hud.yml`) carry `out\hud` and are never marked Latest (the README's music link depends on that). Tests use `out\version.dll` (all);
+  (`release-hud.yml`) carry `out\hud` and are never marked Latest (the music page's download link depends on that). Tests use `out\version.dll` (all);
   run 56c loads the hud DLL.
 - `src/meters/` — the meters mod (`docs/agent-notes/meters-research.md`): `meters.h/.cpp` start it from the
   worker after the panel (`MetersStart`), `telemetry.h` is the reading type (`Reading`: speed, rpm fraction,
