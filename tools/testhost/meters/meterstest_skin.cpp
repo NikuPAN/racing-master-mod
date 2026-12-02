@@ -403,6 +403,10 @@ void TestSkinParse() {
         const Parsed autoSpeed = Parse("[skin]\nsize=600x400\n[element.d]\ntype=dial\nsource=speed\nneedle=n.png\ncentre=100,100\nmin_angle=-135\nmax_angle=135\nmax_value=auto\n");
         Check(!autoSpeed.ok && Says(autoSpeed, "max_value=auto, which only works for the tachometer in rpm"),
               "skin parse: max_value=auto is refused on the speedometer");
+        const Parsed autoPowerBar = Parse("[skin]\nsize=600x400\n[element.b]\ntype=bar\nsource=power\npicture=a.png\nat=0,0\nmax_value=auto\n");
+        Check(autoPowerBar.ok && autoPowerBar.def.elements[0].autoRange, "skin parse: a power bar may say max_value=auto (it fills to the car's maximum power)", "%s", Dump(autoPowerBar).c_str());
+        const Parsed autoSpeedBar = Parse("[skin]\nsize=600x400\n[element.b]\ntype=bar\nsource=speed\npicture=a.png\nat=0,0\nmax_value=auto\n");
+        Check(!autoSpeedBar.ok && Says(autoSpeedBar, "max_value=auto"), "skin parse: a bar on the speed may not say max_value=auto");
         const Parsed squeezed = Parse(dial + "max_value=auto\nlow_part=0.28,0.14\nlow_part_above=16000\n");
         Check(squeezed.ok && squeezed.def.elements[0].lowFraction == 0.28f && squeezed.def.elements[0].lowShare == 0.14f && squeezed.def.elements[0].lowAbove == 16000.0f &&
                   Parse(scale + "low_part=0.3,0.1\n").ok,

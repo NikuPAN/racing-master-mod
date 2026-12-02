@@ -1046,6 +1046,7 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
     if (pro.hasPower) {
         r.powerKw = pro.powerW / 1000.0f;
         r.torqueNm = pro.torqueNm;
+        r.maxPowerKw = pro.maxPowerW / 1000.0f;
         r.valid |= kHasPower;
     }
     // The car's class tells the speedometer's scale: the speedometers the owner chose for the classes: Extreme (A) 360 km/h, Performance (B) 300, Sport (C) 260 (the owner's classes,

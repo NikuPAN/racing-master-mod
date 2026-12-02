@@ -25,6 +25,9 @@ struct ProLayout {
     int32_t power = 0xF5D4;         // GetEnginePower: float, watts
     int32_t torque = 0xF5D8;        // GetEngineTorque: float, newton metres
     int32_t maxTorque = 0xF608;     // GetEngineMaxmumTorque: float, the listed maximum
+    int32_t maxPower = 0xF60C;      // GetEngineMaxmumPower: float, watts (read from the getter 2026-12-02; next to the maximum torque)
+    int32_t maxMotorPower = 0xF6A8; // GetElectricalEngineMaxmumPower: float, watts (0 on a car with no motor; equals the peak of the motor power on the electric cars captured)
+    int32_t maxMotor2Power = 0xF6F0;// GetSecondElectricalEngineMaxmumPower: float, watts (0 on all but a few cars)
     int32_t motorPower = 0xF670;    // the electric motor's live power, watts (0 on every combustion car; found in the captures 2026-12-02: the engine's power reads 0 on an electric car)
     int32_t motorTorque = 0xF674;   // the electric motor's live torque, newton metres (falls as speed rises, as an electric car's does)
     int32_t wheelBase = 0xF9B8;     // the first wheel's three tyre temperatures (float, kelvin); the next wheel is wheelStride further on
@@ -51,6 +54,7 @@ struct ProData {
     float boostLive = 0.0f;      // bar, 0 to maxBoost
     bool hasPower = false;       // powerW, torqueNm and maxTorqueNm were read
     float powerW = 0.0f;         // the engine's plus the electric motor's (one of them is 0 on all cars seen so far)
+    float maxPowerW = 0.0f;      // the car's claimed maximum power: the three above added, as the game's GetEngineHorsepower does; 0 when none was readable
     float torqueNm = 0.0f;       // the engine's, or the motor's when the car has one running
     float maxTorqueNm = 0.0f;
     bool hasTyres = false;       // all four tyres have a plausible temperature

@@ -77,6 +77,20 @@ void TestPro() {
     // A car with no turbo: type 0. The gauge's data is still read, and the reading leaves boost out.
     {
         // An electric car: the engine's power reads 0 and the motor's carries the number, above 1000 kW too.
+        // The car's claimed maximum power: the engine's, the motor's and a second motor's added; a value that is not sane is left out.
+        State claimed;
+        claimed.Fill();
+        claimed.Put<float>(claimed.layout.maxPower, 417592.0f);
+        ProData c;
+        ReadProData(&Read, &claimed, claimed.layout, &c);
+        Check(Near(c.maxPowerW, 417592.0f, 1.0f), "pro: the car's maximum power is read (417.6 kW here)", "%g", c.maxPowerW);
+        claimed.Put<float>(claimed.layout.maxMotorPower, 100000.0f);
+        claimed.Put<float>(claimed.layout.maxMotor2Power, 3.0e7f);   // not sane: left out
+        ReadProData(&Read, &claimed, claimed.layout, &c);
+        Check(Near(c.maxPowerW, 517592.0f, 1.0f), "pro: the motor's maximum power is added and a second motor's absurd value is left out", "%g", c.maxPowerW);
+        meters::gamemem::CarSample cs;
+        cs.pro = c;
+        Check(Near(meters::gamemem::ReadingFromSample(cs, 0, 1).maxPowerKw, 517.592f, 0.01f), "pro: the reading carries the maximum power in kilowatts");
         State electric;
         electric.Fill();
         electric.Put<float>(electric.layout.power, 0.0f);

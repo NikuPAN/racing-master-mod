@@ -375,9 +375,9 @@ void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, floa
     }
 }
 
-void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float value) {
+void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
     const Picture& picture = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
-    const float f = Clamp01((value - e.minValue) / (e.maxValue - e.minValue));
+    const float f = Clamp01((value - e.minValue) / (maxValue - e.minValue));
     if (f <= 0.0f) {
         return;
     }
@@ -770,7 +770,8 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (ValueOf(reading, e, &value)) DrawDigits(list, placement, e, value);
                 break;
             case ElementType::Bar:
-                if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value);
+                if (e.autoRange && !(e.source == Source::Power && reading.maxPowerKw > e.minValue)) break;   // a power bar to the car's maximum, which is not known: no fill
+                if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value, e.autoRange ? reading.maxPowerKw : e.maxValue);
                 break;
             case ElementType::Zone:
                 if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || revLimit > 0.0f) && !(e.zoneStep > 0.0f && revLimit <= 0.0f) &&

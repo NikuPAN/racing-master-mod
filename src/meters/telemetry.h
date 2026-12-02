@@ -48,6 +48,7 @@ struct Reading {
     float gForward = 0.0f;     // kHasG: g, positive forward
     float powerKw = 0.0f;      // kHasPower: the engine's live power in kilowatts
     float torqueNm = 0.0f;     // kHasPower: the engine's live torque in newton metres
+    float maxPowerKw = 0.0f;   // kHasPower: the car's own maximum power in kilowatts (engine plus electric motors), 0 when not read
     uint32_t valid = 0;
     uint64_t tickMs = 0;       // GetTickCount64 when it was measured
 };
@@ -102,7 +103,7 @@ public:
     }
 
 private:
-    static constexpr int kWords = 18;
+    static constexpr int kWords = 19;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -120,6 +121,7 @@ private:
         std::memcpy(&w[15], &r.powerKw, 4);
         std::memcpy(&w[16], &r.torqueNm, 4);
         std::memcpy(&w[17], &r.maxBoost, 4);
+        std::memcpy(&w[18], &r.maxPowerKw, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -136,6 +138,7 @@ private:
         std::memcpy(&r->powerKw, &w[15], 4);
         std::memcpy(&r->torqueNm, &w[16], 4);
         std::memcpy(&r->maxBoost, &w[17], 4);
+        std::memcpy(&r->maxPowerKw, &w[18], 4);
     }
 
     std::atomic<uint32_t> seq_{0};

@@ -821,9 +821,10 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             break;
     }
-    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits) && e.source != Source::Boost) {
+    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits) && e.source != Source::Boost && !(e.type == ElementType::Bar && e.source == Source::Power)) {
         sink->Fatal(line, "[element.%s] has max_value=auto, which only works for the tachometer in rpm (source=rpm and unit=rpm) and for the boost gauge "
-                    "(source=boost): the end of the scale then follows the car's rev limit or its maximum boost.", id8);
+                    "(source=boost): the end of the scale then follows the car's rev limit or its maximum boost. A bar on the power (type=bar, source=power) may also say it: "
+                    "it then fills to the car's own maximum power.", id8);
     }
     if (e.autoRange && (!(e.autoRound >= 1.0f) || e.autoRound > 10000.0f || e.autoExtra < 0.0f || e.autoExtra > 100000.0f)) {
         sink->Fatal(line, "[element.%s] has auto_round=%g and auto_extra=%g. auto_round is the step in rpm the rev limit is rounded to "

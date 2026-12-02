@@ -66,6 +66,7 @@ Reading DemoReading(double seconds) {
     const double before = SpeedAt(t > 0.1 ? t - 0.1 : 0.0), after = SpeedAt(t + 0.1);
     reading.gForward = static_cast<float>((after - before) / 0.2 / 3.6 / 9.81);
     reading.powerKw = static_cast<float>(420.0 * rpm * (0.35 + 0.65 * Smooth((speed + 5.0) / 40.0)));
+    reading.maxPowerKw = 420.0f;
     reading.torqueNm = reading.powerKw * 1000.0f / (std::max(rpm, 0.15f) * 8000.0f * 0.10472f);
     reading.valid |= kHasBoost | kHasTyres | kHasG | kHasPower;
     return reading;

@@ -29,6 +29,9 @@ ProLayout ProLayoutFor(int32_t shift) {
     l.power += shift;
     l.torque += shift;
     l.maxTorque += shift;
+    l.maxPower += shift;
+    l.maxMotorPower += shift;
+    l.maxMotor2Power += shift;
     l.motorPower += shift;
     l.motorTorque += shift;
     l.wheelBase += shift;
@@ -72,6 +75,14 @@ bool ReadProData(StateReadFn read, void* context, const ProLayout& layout, ProDa
             d.maxTorqueNm = maxTorque;
             any = true;
             // An electric car's engine reads 0 watts (and a constant 10 Nm); its motor's numbers are next to the electric speed. Both are read when sensible.
+            // The car's claimed maximum power: the engine's, the motor's and a second motor's, as the game's own GetEngineHorsepower adds them.
+            float maxParts[3] = {};
+            const int32_t maxOffsets[3] = {layout.maxPower, layout.maxMotorPower, layout.maxMotor2Power};
+            float maxTotal = 0.0f;
+            for (int i = 0; i < 3; ++i) {
+                if (read(context, maxOffsets[i], &maxParts[i], 4) && Finite(maxParts[i]) && maxParts[i] > 1.0f && maxParts[i] < 1.0e7f) maxTotal += maxParts[i];
+            }
+            d.maxPowerW = maxTotal;
             float motorPower = 0.0f, motorTorque = 0.0f;
             if (read(context, layout.motorPower, &motorPower, 4) && read(context, layout.motorTorque, &motorTorque, 4) && Finite(motorPower) && Finite(motorTorque) &&
                 motorPower > 1.0f && motorPower < 1.0e7f && motorTorque > -1.0e5f && motorTorque < 1.0e5f) {
