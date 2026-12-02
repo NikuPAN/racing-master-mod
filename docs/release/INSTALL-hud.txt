@@ -1,49 +1,50 @@
-《巔峰極速》儀表（時速表與轉速表）安裝方法
-========================================
+《巔峰極速》儀表（時速表與轉速表）安裝說明
+==========================================
 
 開始之前
-遊戲並不允許模組，帳號有可能被封，有時會在幾天或幾週後才發生。
-這個模組比音樂面板更貼近遊戲：它要從遊戲記憶體裡讀你那台車的時速、轉速、
-檔位等數字（只讀，不寫入、不改遊戲程式、不連網路）。沒有人知道反作弊怎麼
-看這件事，風險可能更高。請先用分身帳號試，使用風險自負。
-它怎麼運作、為什麼我們沒辦法保證，GitHub 專案頁面的儀表說明（docs/meters.md）有一節「風險（實話）」，說得很清楚。
+遊戲不允許使用模組，帳號可能被封，有時會在幾天或幾週後才發生。
+儀表需要從遊戲記憶體讀取你這台車的車速、轉速、檔位等數據（只讀取，不寫入、
+不修改遊戲程式、不連網）。反作弊會如何判定沒有人說得準，風險可能比音樂面板高。
+請先用分身帳號試用，風險自負。
+運作方式，以及我們為什麼無法保證，請看 GitHub 專案頁面的儀表說明（docs/meters.md）中「風險說明」一節。
 
 第一次安裝
-1. 完全關掉遊戲和啟動器。
-2. 對《巔峰極速》捷徑按右鍵，選「開啟檔案位置」，再依序打開
-   「Binaries」、「Win64」。看到 g112-Win64-Shipping 這個檔案就對了。
+1. 把遊戲和啟動器完全關閉。
+2. 在《巔峰極速》捷徑上按右鍵，選「開啟檔案位置」，再依序進入
+   「Binaries」、「Win64」。看到 g112-Win64-Shipping 這個檔案就表示找對了。
    （預設安裝位置：C:\Program Files (x86)\g112\Binaries\Win64）
 3. 把這個資料夾裡的 version.dll 拖進 Win64 資料夾。
-   Windows 要求權限時按「繼續」。
-   如果說已經有同名檔案（舊版，或音樂面板的 version.dll），選「取代目的地中的檔案」。
-   儀表和音樂面板不能同時用。
-4. 把這個資料夾裡的 skins 資料夾，整個複製到 %LOCALAPPDATA%\RacingMasterMod
-   （貼到檔案總管的網址列就能打開；沒有這個資料夾的話，先開一次遊戲，或自己建一個）。
+   如果 Windows 要求權限，按「繼續」。
+   如果提示已有同名檔案（舊版，或音樂面板的 version.dll），選「取代目的地中的檔案」。
+   儀表和音樂面板無法同時使用。
+4. 把這個資料夾裡的 skins 資料夾整個複製到 %LOCALAPPDATA%\RacingMasterMod
+   （把這串路徑貼到檔案總管的網址列就能開啟；如果資料夾不存在，先開一次遊戲，或自己新增一個）。
    裡面有兩款外觀：normal 和 pro。
-5. 開遊戲、進比賽，右下角就會出現儀表。選車、車庫、領獎台和讀取畫面不會顯示。
+5. 開啟遊戲並進入比賽，儀表就會出現在畫面右下角。選車、車庫、頒獎台和讀取畫面時不會顯示。
 
 從舊版更新
-關掉遊戲，照上面的步驟 3 和 4 再做一次：version.dll 和 skins 資料夾都要換成新的。
+關閉遊戲，再做一次上面的第 3、4 步：version.dll 和 skins 資料夾都要換成新的。
 如果你的 settings.ini 寫的是 skin=sport 或 skin=classic，請改成 skin=normal 或 skin=pro。
 
 兩款外觀
-normal：左邊較小的時速表，右邊較大的轉速表（預設）。
-pro：一個合併的轉速表，檔位和時速在錶盤裡，下面有功率條、功率和扭力；
-     上方是四個輪胎的溫度；左邊是渦輪增壓表（有渦輪的車才有）和 G 力表。
-要用 pro，在 %LOCALAPPDATA%\RacingMasterMod 建一個 settings.ini：
+normal：左邊是較小的時速表，右邊是較大的轉速表（預設）。
+pro：一個大型轉速表，檔位和車速顯示在錶盤裡，下方有功率條、功率和扭力；
+     上方是四個輪胎的胎溫；左邊是增壓錶（只有渦輪車才有）和 G 值錶。
+想使用 pro，請在 %LOCALAPPDATA%\RacingMasterMod 新增一個 settings.ini：
 
     [meters]
     skin=pro
 
-快捷鍵（遊戲在最前面時，按住 Ctrl+Shift 再按字母）
-    S  換下一個外觀（不用重開遊戲）
-    G  顯示或隱藏 G 力表
-    B  顯示或隱藏渦輪增壓表
-    T  顯示或隱藏輪胎溫度
-    P  顯示或隱藏功率和扭力
-重開遊戲後都會回到 settings.ini 的設定。跟你其他程式的按鍵衝突的話，在 [meters] 裡寫 hotkeys=off。
+快捷鍵（遊戲視窗在最上層時，按住 Ctrl+Shift 再按字母鍵）
+    S  切換到下一款外觀（不必重開遊戲）
+    G  顯示／隱藏 G 值錶
+    B  顯示／隱藏增壓錶
+    T  顯示／隱藏胎溫
+    P  顯示／隱藏功率和扭力
+重新開啟遊戲後，一切會恢復成 settings.ini 裡的設定。如果和其他程式的按鍵衝突，
+在 [meters] 底下加上 hotkeys=off 就能關閉。
 
-其他設定（都寫在 settings.ini 的 [meters] 裡，不寫就用預設）
+其他設定（都寫在 settings.ini 的 [meters] 底下，沒寫的就用預設值）
 
     [meters]
     skin=normal
@@ -53,19 +54,19 @@ pro：一個合併的轉速表，檔位和時速在錶盤裡，下面有功率�
     boost_unit=bar
     hotkeys=on
 
-skin 是 skins 資料夾裡的資料夾名稱（normal 或 pro）。corner 可以是 top-left、
-top-centre、top-right、bottom-left、bottom-centre、bottom-right。scale 是百分比
-（25 到 400），margin 是離螢幕邊緣的像素。boost_unit 是渦輪增壓表的單位，bar 或 psi。
-mode=off 可以完全關掉儀表。
+skin 是 skins 資料夾裡的外觀名稱（normal 或 pro）。corner 可以是 top-left、
+top-centre、top-right、bottom-left、bottom-centre 或 bottom-right。scale 是大小百分比
+（25 到 400），margin 是與螢幕邊緣的距離（像素）。boost_unit 是增壓錶的單位，bar 或 psi。
+寫 mode=off 可以完全關閉儀表。
 
 移除
-關掉遊戲，把 Win64 資料夾裡的 version.dll 刪掉就好。
-%LOCALAPPDATA%\RacingMasterMod 裡的設定和 skins 不想留也可以一起刪掉。
+關閉遊戲，刪除 Win64 資料夾裡的 version.dll 即可。
+%LOCALAPPDATA%\RacingMasterMod 裡的設定和 skins 如果不需要，也可以一併刪除。
 
-遇到問題
-遊戲要用視窗或無邊框視窗模式；獨佔全螢幕時儀表視窗可能看不到。
-遊戲更新後，儀表有可能暫時讀不到數字而不顯示，請先移除，等新版本。
-回報時請附上 %LOCALAPPDATA%\RacingMasterMod 裡的 mod.log。
+常見問題
+遊戲請使用視窗或無邊框視窗模式；在獨佔全螢幕模式下可能看不到儀表視窗。
+遊戲更新後，儀表可能暫時讀不到數據而不顯示，請先移除，等待新版本。
+回報問題時，請附上 %LOCALAPPDATA%\RacingMasterMod 裡的 mod.log。
 
 
 Racing Master speedometer and tachometer - how to install

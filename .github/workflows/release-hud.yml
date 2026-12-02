@@ -65,9 +65,9 @@ jobs:
           if ($found.Count -eq 0) { throw "docs\release\CHANGELOG-hud.md has no section for $v." }
           $section = ($found | ForEach-Object { $_.Value.Trim() }) -join "`n`n"
           $notes = @"
-          《巔峰極速》PC 版儀表（時速表與轉速表）$v。下載下面的 racing-master-hud.zip，解壓縮後照 INSTALL.txt 或 README 的步驟安裝。這個模組會讀遊戲記憶體（只讀，不寫入）。遊戲並不允許模組，我們沒辦法保證反作弊不會注意到它；建議先用分身帳號試，README 裡有完整的說明。
+          《巔峰極速》PC 版儀表（時速表與轉速表）$v。請下載下方的 racing-master-hud.zip，解壓縮後依照 INSTALL.txt 安裝。這個模組會讀取遊戲記憶體（只讀取，不寫入）。遊戲不允許使用模組，我們無法保證反作弊不會察覺；建議先用分身帳號試用，完整說明請看專案頁面的儀表說明（docs/meters.md）。
 
-          Speedometer and tachometer $v for Racing Master (PC). Download racing-master-hud.zip below, unzip it and follow INSTALL.txt or the README. This mod reads the game's memory (read only, nothing is written). The game does not allow mods and we cannot promise the anti-cheat will not notice it; we suggest trying it on a spare account first, and the README explains it all.
+          Speedometer and tachometer $v for Racing Master (PC). Download racing-master-hud.zip below, unzip it and follow INSTALL.txt. This mod reads the game's memory (read only, nothing is written). The game does not allow mods and we cannot promise the anti-cheat will not notice it; we suggest trying it on a spare account first. The meters guide on the project page (docs/meters.md) explains it all.
           "@
           $notes = $notes + "`n`n---`n`n" + $section
           gh release create '${{ github.ref_name }}' 'racing-master-hud.zip' 'racing-master-hud.zip.sha256' `
