@@ -352,7 +352,7 @@ Set-Content -Path (Join-Path $normal 'skin.ini') -Value $ini -Encoding utf8
 # numbered ticks (only on a car with a turbo, the game's own charge type), the four tyres as a two by two of rounded rectangles marked FL, FR, RL and RR (blue under 60 degrees,
 # green to 95, red above), and the G meter on the same dark face as the dials. 480 x 400 pixels.
 $pro = Join-Path $out 'pro'
-$faceAlpha = 102   # the black faces are 40 % opaque so the game shows through (the owner, 2026-12-01); the rim, ticks, numbers and needles stay solid
+$faceAlpha = 153   # the black faces are 60 % opaque (40 % see-through; the owner, 2026-12-02: 40 % opaque was too faint); the rim, ticks, numbers and needles stay solid
 Draw-SportFace (Join-Path $pro 'dial_base.png') 320 9 1 0 0.5 0.25 'x1000 r/min' 0.045 0.235 $null -1 'rpm' '' -NoMarks -FaceAlpha $faceAlpha -Labels @(
     @{ Text = 'km/h'; X = 160; Y = 240; Size = 13 }, @{ Text = 'kW'; X = 184; Y = 273; Size = 14 })
 Draw-Atlas (Join-Path $pro 'scale_digits.png') 15 28 'Segoe UI Black' (Color 255 255 255) 0.82 10
@@ -460,7 +460,7 @@ function Draw-PowerBar([string]$Path, [bool]$Fill) {
         $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, 110, 8)), (Color 255 200 70), (Color 255 90 40), 0.0)
         $g.FillPath($brush, $shape)
     } else {
-        $g.FillPath((New-Object System.Drawing.SolidBrush((Color 22 24 30 102))), $shape)
+        $g.FillPath((New-Object System.Drawing.SolidBrush((Color 22 24 30 153))), $shape)
         $g.DrawPath((New-Object System.Drawing.Pen((Color 70 74 84), 1.5)), $shape)
     }
     Save-Canvas $c $Path

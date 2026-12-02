@@ -117,7 +117,7 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
   (out to the side in a corner, forward when braking, back when accelerating); `flip_x`, `flip_y`, `smooth`, `ring_colour`. The face behind it is an ordinary picture.
 - The sample `skins/pro` (470 x 470): the combined dial (gear in the upper half, speed in three digits in the lower half, a small power bar with its figure under it, no speedometer) with a column on its left:
   a numbered boost gauge (0 to 100 percent of the car's maximum), the tyres as a two by two marked FL, FR, RL, RR (squares 42 x 63 px, 50 % larger since 2026-12-01), and the G meter on the same dark face. The demo drive makes up all of these numbers.
-  The three dark faces and the power bar's frame are 40 % opaque (the owner, 2026-12-01; `$faceAlpha` in `tools/make-sample-skins.ps1`, written with `SourceCopy` over the metal rim so the rim, ticks, numbers and needles stay solid), so the game shows through. The boost and G gauges sit against the dial's edge (10 px closer than before).
+  The three dark faces and the power bar's frame are 60 % opaque (the owner asked for "40 % opacity" on 2026-12-01 and found it too faint on 2026-12-02; `$faceAlpha` in `tools/make-sample-skins.ps1`, written with `SourceCopy` over the metal rim so the rim, ticks, numbers and needles stay solid), so the game shows through a little. The boost and G gauges sit against the dial's edge (10 px closer than before).
 
 ## What the loader checks, and says
 
