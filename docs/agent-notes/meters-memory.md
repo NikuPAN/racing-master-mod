@@ -125,3 +125,5 @@ G-force's divisor and flag** (`capture` shifting its blocks is still to do). Aft
 The ban risk of reading game memory is unknown (NEProtect watches this game; a read from inside the process is something it can see).
 The mod never writes game memory, never hooks game code, never calls game functions and never tries to hide; if the game blocks the DLL,
 stop and tell the owner (`CLAUDE.md`, "No anti-cheat bypass").
+
+**The game update of 2026-12-03 (the executable dated 01:32): back at the studied places.** `out\gamecheck.exe` on it: the engine speed at 0xF618 again, 5 of 5 getters, GetLateralG decoded at the studied places (acceleration +0x4B0, axes +0xD9A0, flag +0x453D0, divisor +0x453D4), the extras' layout moved by 0. The owner's run of 2026-12-03 17:17 logged "GetLateralG was not decoded" in the game although the same file decodes in gamecheck; with a shift of 0 the fallback reads the same places, so the G meter is right on this build, but after a future move the in-game decode must be checked (cause not found yet).
