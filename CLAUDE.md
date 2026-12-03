@@ -22,7 +22,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
-  probe `scene_probe.cpp`, `meters probe:` lines: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
+  probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
   the push (`push_power.h`: mass x growth of speed squared over 250 ms) and its torque the push over the engine's angular speed; elsewhere the engine's number.
   Also on the branch: the flight recorder follows the layout shift; the G meter really uses GetLateralG's places (the decode had been copied after the choice);
   `tools\run-host-test.ps1 -Scope meters`. **Seen in the game (2026-12-03, 21:58-22:03):** a rally stage

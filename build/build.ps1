@@ -275,8 +275,7 @@ $meterLogicSources = @(
     'src\meters\gamemem\ue_reader.cpp',
     'src\meters\gamemem\car_source.cpp',
     'src\meters\gamemem\flight_recorder.cpp',
-    'src\meters\gamemem\pro_data.cpp',
-    'src\meters\gamemem\scene_probe.cpp'
+    'src\meters\gamemem\pro_data.cpp'
 )
 $loaderObjects = Build-Objects $loaderSources @()
 $meterLogicObjects = @(Build-Objects $meterLogicSources @("/I$stbImageDir")) + @($stbImageObject)

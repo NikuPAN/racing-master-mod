@@ -383,9 +383,8 @@ void BuildFakeGame() {
     g_rallyIndex = g_next - 1;
     SetFakeRallyEvent(false);
 
-    // What the scene probe (src/meters/gamemem/scene_probe.h) looks for: the world being played in its map's package, a game mode
-    // (a class derived from GameModeBase) with its default object and its instance, an enum value with "Rally" in the name pool only, and
-    // a UI name that holds "lali" inside a word (not a match).
+    // Decoys the rally check must not take for the rally event (they were also what the removed scene probe of 2026-12-03 looked
+    // for): a world in a map package and a game mode whose names hold "Rally", and an enum value with "Rally" in the name pool only.
     uint8_t* engine = NewObject("/Script/Engine", package, nullptr);
     uint8_t* worldClass = NewObject("World", klass, engine);
     SetSuper(worldClass, object);

@@ -29,4 +29,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [builds.md](builds.md) — the three builds (all, music, hud): what each holds, the macros and files that make the difference, how each is released and why the hud release is not marked Latest
 - [meters-capture.md](meters-capture.md) — what else the game's car holds (boost, tyre temperature, G-force, suspension) from its own getters, and the `[meters] capture=1` flight recorder that captures it
 - [chinese-wording.md](chinese-wording.md) — the Chinese terms and style the docs use, and the phrasings the owner found unnatural (2026-12-03)
-- [meters-rally.md](meters-rally.md) — telling the rally event apart so the power can show the real push there: what the car's state does not hold, the log-only probe (`meters probe:` lines) and what its first game run must show
+- [meters-rally.md](meters-rally.md) — telling the rally event apart so the power can show the real push there: what the car's state does not hold, the log-only probe that found the game's `Rally_C` (removed before 0.4.0), and the game runs that confirmed it

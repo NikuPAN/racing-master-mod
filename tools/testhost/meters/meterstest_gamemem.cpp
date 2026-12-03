@@ -6,7 +6,6 @@
 
 #include "meters/gamemem/car_source.h"
 #include "meters/gamemem/memread.h"
-#include "meters/gamemem/scene_probe.h"
 #include "meters/gamemem/ue_reader.h"
 
 #include <windows.h>
@@ -100,11 +99,6 @@ void TestGameMemory() {
           "game memory: the walk over the name pool gives every narrow name with the index that leads back to it, stepping over a wide one",
           "walked=%d none=%d byte=%d blueprint=%d mismatches=%d fillers=%d count=%d", walked, walk.none, walk.byteProperty, walk.blueprint, walk.mismatches,
           walk.fillers, walk.count);
-    // The rally probe's words: "rally" anywhere in any case, "lali" (pinyin) only where a word part starts.
-    Check(ProbeWordIn("BP_RallyMode_C", 0) && ProbeWordIn("EEvent::RALLY", 0) && ProbeWordIn("TrackLaLi_01", 1) && ProbeWordIn("lali_stage", 1) &&
-              !ProbeWordIn("HorizontalAlignment", 1) && !ProbeWordIn("LocalAlignment", 1) && ProbeWordIn("WRC_Car", 2) && ProbeWordIn("DriftBoost", 3) &&
-              ProbeWordIn("DriftBoost", 4) && !ProbeWordIn("Rally", 5) && !ProbeWordIn(nullptr, 0),
-          "probe: the words match where the probe means them (\"lali\" not inside HorizontalAlignment)");
     int seen = 0;
     const bool stopped = !ue.ForEachName([](void* context, uint32_t, const char*) { return ++*static_cast<int*>(context) < 3; }, &seen);
     Check(stopped && seen == 3, "game memory: the walk over the name pool stops when asked to", "stopped=%d seen=%d", stopped, seen);

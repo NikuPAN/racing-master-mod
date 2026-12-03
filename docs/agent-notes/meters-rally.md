@@ -1,6 +1,6 @@
 ---
 name: meters-rally
-description: Telling the rally event apart, so the pro skin's power can show the real push there and the engine's power elsewhere; what the car's state does not hold, the log-only probe of 2026-12-03, and what its first game run must show
+description: Telling the rally event apart, so the pro skin's power can show the real push there and the engine's power elsewhere; what the car's state does not hold, the log-only probe of 2026-12-03 that found the game's Rally_C (removed before 0.4.0), and the game runs that confirmed it
 type: project
 ---
 
@@ -28,9 +28,12 @@ in the tuning string (+0xDBF1), and both belong to that car, not to the event (t
 17:19 and 17:27, alone on the track with pauses, may have been the rally tryout and show neither. The drift settings block (+0x45334..+0x45370,
 `GetDriftingSpeedMultiplier` +0x4536C) stayed at its defaults in every copy. So the event has to be found outside the car.
 
-## The probe (2026-12-03, `src/meters/gamemem/scene_probe.cpp`, log only)
+## The probe (2026-12-03, `src/meters/gamemem/scene_probe.cpp`, log only; removed before 0.4.0)
 
-Lines in `mod.log` that start with `meters probe:`.
+Lines in `mod.log` that start with `meters probe:`. **Removed again for the 0.4.0 release** once `Rally_C` was found and confirmed: it wrote about
+130 lines of names into every game run's log and swept the object table at every drive for nothing the skin used. It is in commit 0e11be7 if an
+event ever needs telling apart again (bring it back on a branch, never in a release). `UeReader::ForEachName`, its name pool walk, stays (tested in
+meterstest); the stand-in game keeps the world and game mode named "Rally" as decoys the rally check must not fall for.
 
 - **Once per game run, when the game's tables are found:** every name in the name pool that holds `rally`, `lali` (拉力 in pinyin, only where a word part
   starts, because `HorizontalAlignment` holds it too), `wrc`, `drift` or `boost`, with a count per word (at most 100-200 listed per word). Enum values
