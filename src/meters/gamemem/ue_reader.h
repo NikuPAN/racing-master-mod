@@ -82,6 +82,12 @@ public:
     using VisitFn = bool (*)(void* context, uintptr_t object, uint32_t index);
     bool ForEachObject(VisitFn visit, void* context) const;
 
+    // Calls visit(context, comparisonIndex, name) for every narrow name in the name pool, block by block, oldest first (wide names are
+    // stepped over). In a block the walk ends at the first entry of length 0 (the unused rest of a block) or at the end of what is readable.
+    // Reads the whole pool (a few MB): worker thread, once in a while. visit returns false to stop. Returns false if stopped.
+    using NameVisitFn = bool (*)(void* context, uint32_t comparisonIndex, const char* name);
+    bool ForEachName(NameVisitFn visit, void* context) const;
+
     // Is `object` still the live object of its slot (the array's item for its index points back to it)?
     bool StillAlive(uintptr_t object) const;
 

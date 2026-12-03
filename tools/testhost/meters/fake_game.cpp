@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <cwchar>
 #include <initializer_list>
 
 namespace mtr {
@@ -135,6 +136,17 @@ uint32_t AddName(const char* text) {
     std::memcpy(g_nameBlock + g_pool.cursor + 6, text, length);
     g_pool.cursor += static_cast<uint32_t>((6 + length + 3) & ~size_t(3));
     return index;
+}
+
+// A name that is not plain ASCII: the pool keeps it in UTF-16, bit 0 of the header set and the length counted in characters.
+void AddWideName(const wchar_t* text) {
+    const uint32_t index = g_pool.cursor / 4;
+    const size_t length = std::wcslen(text);
+    const uint16_t header = static_cast<uint16_t>((length << 1) | 1);
+    std::memcpy(g_nameBlock + g_pool.cursor, &index, 4);
+    std::memcpy(g_nameBlock + g_pool.cursor + 4, &header, 2);
+    std::memcpy(g_nameBlock + g_pool.cursor + 6, text, length * 2);
+    g_pool.cursor += static_cast<uint32_t>((6 + length * 2 + 3) & ~size_t(3));
 }
 
 uint8_t* NewObject(const char* name, uint8_t* cls, uint8_t* outer) {
@@ -285,6 +297,7 @@ void BuildFakeGame() {
     g_pool.blocks[0] = reinterpret_cast<uint64_t>(g_nameBlock);
     AddName("None");
     AddName("ByteProperty");
+    AddWideName(L"測試");   // "測試": the walk over every name must step over a wide one
 
     // The object array: one chunk.
     g_chunkTable[0] = reinterpret_cast<uint64_t>(g_chunk);

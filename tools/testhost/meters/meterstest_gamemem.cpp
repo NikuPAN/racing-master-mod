@@ -73,6 +73,36 @@ void TestGameMemory() {
     Check(carClass != 0 && blueprint != 0 && ue.IsSubclass(blueprint, carClass) && !ue.IsSubclass(carClass, blueprint),
           "game memory: a class derived from the car class is recognised as one, the base class is not taken for the derived one");
 
+    // Every name in the pool, in order, with its index; the wide name after "ByteProperty" is stepped over, not cut short at.
+    struct NameWalk {
+        const UeReader* ue;
+        int count, fillers, mismatches;
+        bool none, byteProperty, blueprint;
+        uint32_t last;
+    } walk = {&ue, 0, 0, 0, false, false, false, 0};
+    const bool walked = ue.ForEachName(
+        [](void* context, uint32_t index, const char* text) {
+            NameWalk* w = static_cast<NameWalk*>(context);
+            if (w->count == 0) w->none = index == 0 && std::strcmp(text, "None") == 0;
+            if (w->count == 1) w->byteProperty = index == 3 && std::strcmp(text, "ByteProperty") == 0;
+            if (w->count > 0 && index <= w->last) ++w->mismatches;   // indices rise
+            char again[64] = "";
+            if (!w->ue->NameString(index, again, sizeof(again)) || std::strcmp(again, text) != 0) ++w->mismatches;   // the index leads back to the name
+            w->blueprint = w->blueprint || std::strcmp(text, "FakeCar_BP_C") == 0;
+            if (std::strcmp(text, "Filler") == 0) ++w->fillers;
+            w->last = index;
+            ++w->count;
+            return true;
+        },
+        &walk);
+    Check(walked && walk.none && walk.byteProperty && walk.blueprint && walk.mismatches == 0 && walk.fillers > 5000,
+          "game memory: the walk over the name pool gives every narrow name with the index that leads back to it, stepping over a wide one",
+          "walked=%d none=%d byte=%d blueprint=%d mismatches=%d fillers=%d count=%d", walked, walk.none, walk.byteProperty, walk.blueprint, walk.mismatches,
+          walk.fillers, walk.count);
+    int seen = 0;
+    const bool stopped = !ue.ForEachName([](void* context, uint32_t, const char*) { return ++*static_cast<int*>(context) < 3; }, &seen);
+    Check(stopped && seen == 3, "game memory: the walk over the name pool stops when asked to", "stopped=%d seen=%d", stopped, seen);
+
     // Nothing to find in a region without the tables: no crash, no invention.
     UeReader empty;
     static uint8_t blank[1 << 16];

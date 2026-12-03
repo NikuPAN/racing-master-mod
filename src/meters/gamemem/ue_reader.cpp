@@ -343,6 +343,49 @@ bool UeReader::NameString(uint32_t comparisonIndex, char* out, size_t capacity) 
     return true;
 }
 
+bool UeReader::ForEachName(NameVisitFn visit, void* context) const {
+    if (namePool_ == 0) return true;
+    uint32_t currentBlock = 0, cursor = 0;
+    if (!ReadMemory(namePool_ + layout_.poolCurrentBlock, &currentBlock, 4) || !ReadMemory(namePool_ + layout_.poolCursor, &cursor, 4) || currentBlock >= 8192) {
+        return true;
+    }
+    // A comparison index is (block << 16) | (offset / entryStride), so a block spans 65536 strides.
+    const size_t blockBytes = static_cast<size_t>(layout_.entryStride) << 16;
+    constexpr size_t kPieceBytes = 0x10000;
+    std::vector<uint8_t> block(blockBytes);
+    char name[0x400 + 1];
+    for (uint32_t b = 0; b <= currentBlock; ++b) {
+        uint64_t base = 0;
+        if (!ReadMemory(namePool_ + layout_.poolBlocks + 8ull * b, &base, 8) || !LooksLikePointer(base)) continue;
+        size_t want = b == currentBlock ? (cursor < blockBytes ? cursor : blockBytes) : blockBytes;
+        // Read the block in pieces and stop at the first one that cannot be read: what came before it is still walked.
+        size_t got = 0;
+        while (got < want) {
+            const size_t piece = want - got < kPieceBytes ? want - got : kPieceBytes;
+            if (!ReadMemory(static_cast<uintptr_t>(base) + got, block.data() + got, piece)) break;
+            got += piece;
+        }
+        size_t offset = 0;
+        while (offset + layout_.entryCharsAt <= got) {
+            uint16_t header = 0;
+            std::memcpy(&header, block.data() + offset + layout_.entryHeaderAt, 2);
+            const uint32_t length = (header >> layout_.entryLenShift) & layout_.entryLenMask;
+            if (length == 0) break;
+            const bool wide = (header & 1) != 0;
+            const size_t bytes = static_cast<size_t>(length) * (wide ? 2 : 1);
+            if (offset + layout_.entryCharsAt + bytes > got) break;
+            if (!wide) {
+                std::memcpy(name, block.data() + offset + layout_.entryCharsAt, length);
+                name[length] = '\0';
+                const uint32_t index = (b << 16) | static_cast<uint32_t>(offset / layout_.entryStride);
+                if (!visit(context, index, name)) return false;
+            }
+            offset = (offset + layout_.entryCharsAt + bytes + layout_.entryStride - 1) / layout_.entryStride * layout_.entryStride;
+        }
+    }
+    return true;
+}
+
 bool UeReader::ObjectName(uintptr_t object, char* out, size_t capacity) const {
     uint32_t comparison = 0;
     if (!ReadMemory(object + layout_.objName, &comparison, 4)) return false;
