@@ -30,3 +30,4 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [meters-capture.md](meters-capture.md) — what else the game's car holds (boost, tyre temperature, G-force, suspension) from its own getters, and the `[meters] capture=1` flight recorder that captures it
 - [chinese-wording.md](chinese-wording.md) — the Chinese terms and style the docs use, and the phrasings the owner found unnatural (2026-12-03)
 - [meters-rally.md](meters-rally.md) — telling the rally event apart so the power can show the real push there: what the car's state does not hold, the log-only probe that found the game's `Rally_C` (removed before 0.4.0), and the game runs that confirmed it
+- [meters-in-frame-option.md](meters-in-frame-option.md) — the owner's decision of 2026-12-04: an opt-in `display=frame` for the meters-only build so screen sharing and recordings see the meters; the window stays the default

@@ -1,0 +1,38 @@
+---
+name: meters-in-frame-option
+description: The owner's decision of 2026-12-04 to give the meters-only build an opt-in display=frame, so screen sharing and recordings see the meters; the default stays the window
+type: decision
+---
+
+**The owner (2026-12-04):** "if I share my screen on the game on discord, or trying to record the game, other people cannot see the mod". The meter window
+(`meters-window.md`) sits above the game, so a capture of the game alone (Discord's application share, NVIDIA's game recording, OBS Game Capture)
+leaves it out; only whole-screen captures (Discord's screen share, NVIDIA Desktop capture, OBS Display Capture) show it. Offered "document it" (recommended),
+"an in-game option" or "leave it"; the owner chose **the in-game option**, as its own release after hud 0.4.0 (meters 0.5.0), and **the window stays the default**.
+
+**Why the default stays the window:** with the window the hud build has no hook at all (the meters page says so) and no Smooth Motion flicker. The frame
+route flickered with Smooth Motion in every form tried (`meters-window.md`), and the second Smooth Motion fix (`present-probe.md`) has never run in the
+real game. A player who streams or records chooses the frame route and its costs knowingly.
+
+**How to apply (the plan agreed with the owner):**
+- `[meters] display=frame` in the hud build, read at start-up. Only then does the hud worker install the creation watch (before the game window exists)
+  and the Present hook; with `window` (the default) nothing of the hook is installed, as in 0.4.0.
+- One copy of the frame code: the Smooth Motion handling and the per-frame Direct3D state swap that live in `src/music/panel/overlay.cpp` move to
+  shared code, used by the panel and by a small meters-only frame drawer (the skin drawing `meters::DrawFrame` is reused). Moving code of the music
+  player means the whole suite for those commits.
+- The hotkeys work in frame mode too (today they are polled on the meter window's thread only).
+- The meters page, both languages: "no hook at all" becomes "no hook unless `display=frame`", with the trade-off (seen by Discord's application share
+  and game recordings; more for the anti-cheat to notice; flickers with Smooth Motion on) and which captures see the window.
+- The owner's first game test answers whether the frame route flickers with Smooth Motion on this time.
+
+**Design, read from the code (2026-12-04):**
+- The core calls the panel through `src/music/panel/overlay.h` only: `PanelOnFrame` and `PanelOnFault` (present_hook.cpp), `PanelSmoothMotionSeen`
+  (the worker's Smooth Motion check), `PanelGameWindow` (meter window). The hud build gets its own implementation of that seam,
+  `src/meters/frame/meter_frame.cpp`, the way `worker_hud.cpp` stands in for `worker.cpp`: no panel, no input, no window procedure; it draws only
+  the `OverlayClient`s (the meters).
+- Shared with the panel, moved out of `overlay.cpp` into `src/core/frame_draw.*`: the device objects (ImGui DX11 backend, the 11.1 context state),
+  the back buffer's render target with the sRGB and HDR handling, `TakeTurnsWithGame` and the swap, render, clear, swap-back sequence. Also from
+  `worker.cpp`: the Smooth Motion check.
+- `worker_hud.cpp` with `display=frame`: the creation watch first, then the game window, the shader compiler and user32 resolved, `MetersStart`,
+  `InstallPresentHook`; it stays alive to poll the hotkeys every ~30 ms (switching a skin reads files, which the frame thread must not do).
+- Tests: run 56c (hud, window) keeps checking that no hook is installed; a new run draws the hud build with `display=frame` in the host and checks the
+  skin's pixels in the host's own frames, and one more with the stand-in Smooth Motion layer (run 47's).
