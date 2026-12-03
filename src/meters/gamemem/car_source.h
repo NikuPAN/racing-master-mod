@@ -129,6 +129,13 @@ public:
     void LogRacers(bool ambiguous = false);
     bool HasRevLimitGetter() const { return limit_.ok; }
 
+    // Is this drive the rally event? The game gives every car of a rally stage its rally assist configuration, an object of the class
+    // "Rally_C" (/Game/EGO/AssistConfig/Rally) whose outer is the car's vehicle object; no car of an ordinary race has one (the owner's
+    // run of 2026-12-03: 6 of 6 cars in a rally stage, 0 of 8 in a race; docs/agent-notes/meters-rally.md). A sweep of the object table:
+    // call it at the start of a drive and again later (the answer stays until the car is gone). Logs what it found, once per answer.
+    bool CheckRallyEvent();
+    bool RallyEvent() const { return car_ != 0 && rallyEvent_; }
+
 private:
     bool FindGetters(const ImageInfo& image);
     bool FindCarClass();
@@ -172,6 +179,8 @@ private:
     uintptr_t thunks_[kGetterNames] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
+    bool rallyEvent_ = false;           // CheckRallyEvent found the rally assist on a car of this drive
+    int rallyLogged_ = -1;              // the last answer logged (-1 none yet)
     uint64_t lastAliveCheckMs_ = 0;
     int candidates_ = 0;
     int badSamples_ = 0;

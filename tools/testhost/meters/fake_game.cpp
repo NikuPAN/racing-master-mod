@@ -96,6 +96,8 @@ uint8_t* g_pawnObject = nullptr;
 uint8_t* g_rivalPawn = nullptr;
 uint8_t* g_rivalVehicle = nullptr;
 uint32_t g_rivalIndex = 0;
+uint8_t* g_rallyAssist = nullptr;      // the rally assist object on the player's vehicle (SetFakeRallyEvent)
+uint32_t g_rallyIndex = 0;
 constexpr uint32_t kOwnerField = 0x98;            // where the vehicle component keeps the pawn it belongs to
 
 // ---- helpers --------------------------------------------------------------------------------------------------------
@@ -372,6 +374,15 @@ void BuildFakeGame() {
     Put64(g_rivalVehicle + kOwnerField, reinterpret_cast<uint64_t>(g_rivalPawn));
     SetFakeManagerHolds(1);
 
+    // The rally event's assist configuration: a class named as the game's (Rally_C), its default object (outer: the package, never counted), and an
+    // instance on the player's vehicle object, out of the object table until a test lists it (SetFakeRallyEvent).
+    uint8_t* rallyClass = NewObject("Rally_C", klass, fakePackage);
+    SetSuper(rallyClass, object);
+    NewObject("Default__Rally_C", rallyClass, fakePackage);
+    g_rallyAssist = NewObject("Rally_C", rallyClass, g_vehicleObject);
+    g_rallyIndex = g_next - 1;
+    SetFakeRallyEvent(false);
+
     // What the scene probe (src/meters/gamemem/scene_probe.h) looks for: the world being played in its map's package, a game mode
     // (a class derived from GameModeBase) with its default object and its instance, an enum value with "Rally" in the name pool only, and
     // a UI name that holds "lali" inside a word (not a match).
@@ -428,6 +439,10 @@ void SetFakeVehicleComponentsListed(bool listed) {
 
 void SetFakeRivalListed(bool listed) {
     Put64(g_chunk + static_cast<size_t>(g_rivalIndex) * kItemSize, listed ? reinterpret_cast<uint64_t>(g_rivalVehicle) : 0);
+}
+
+void SetFakeRallyEvent(bool rally) {
+    Put64(g_chunk + static_cast<size_t>(g_rallyIndex) * kItemSize, rally ? reinterpret_cast<uint64_t>(g_rallyAssist) : 0);
 }
 
 void SetFakeRaceFinished(bool finished) {

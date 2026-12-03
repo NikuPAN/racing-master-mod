@@ -40,6 +40,8 @@ void SetFakeManagerHolds(int mode);
 // All the vehicle components (the player's and the rival's), or only the rival's, are in or out of the object table.
 void SetFakeVehicleComponentsListed(bool listed);
 void SetFakeRivalListed(bool listed);
+// The rally event: the game's rally assist object (class Rally_C) on the player's vehicle object is in the object table or not (default not).
+void SetFakeRallyEvent(bool rally);
 // The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
 void SetFakeRaceFinished(bool finished);
 // In a game with other players on the track the IsPlayer test names every car: make the AI car say it is the player's too.

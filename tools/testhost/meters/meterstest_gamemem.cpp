@@ -146,6 +146,14 @@ void TestGameMemory() {
     Check(finder.FindCar() && finder.HasCar() && finder.RacerRoute() == 2 && finder.IdentifiedPlayer() && finder.Candidates() == 2,
           "car: of the two cars on the track the player's is the one the game's own race-progress record holds",
           "route=%d", finder.RacerRoute());
+    // The rally event: the game's rally assist (class Rally_C) on a car of the drive. Its class object and default object alone are not one.
+    const bool ordinary = !finder.CheckRallyEvent() && !finder.RallyEvent();
+    SetFakeRallyEvent(true);
+    const bool rally = finder.CheckRallyEvent() && finder.RallyEvent();
+    SetFakeRallyEvent(false);
+    const bool rallyGone = !finder.CheckRallyEvent();
+    Check(ordinary && rally && rallyGone, "car: the drive is the rally event exactly while the game's rally assist object hangs off a car on the track",
+          "ordinary=%d rally=%d gone=%d", ordinary, rally, rallyGone);
     CarSample sample;
     const bool sampled = finder.Sample(&sample);
     Check(sampled && sample.hasSpeed && sample.hasRpm && sample.hasRevLimit && sample.hasGear && Near(sample.speedKph, 100.0f, 0.1f) &&

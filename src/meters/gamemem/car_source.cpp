@@ -735,6 +735,67 @@ int CarFinder::FindByRacers() {
 
 // Every car's state and what the game's race-progress object holds, and how that relates to the cars: the evidence the choice rests on.
 // Written at the first reading and 15 s into a race (a few lines each).
+namespace {
+
+struct RallyScan {
+    const UeReader* ue;
+    const uintptr_t* racers;
+    int racerCount;
+    uintptr_t car;
+    std::unordered_map<uintptr_t, bool> isRallyClass;   // class -> its name is "Rally_C"
+    int onRacer;      // outer is one of the vehicle components on the track
+    int onVehicle;    // outer is an object named "EGOVehicle" (what the owner's log showed)
+    int onPlayer;     // outer is the player's car
+};
+
+bool RallyVisit(void* context, uintptr_t object, uint32_t) {
+    RallyScan* s = static_cast<RallyScan*>(context);
+    const uintptr_t cls = s->ue->ClassOf(object);
+    if (cls == 0) return true;
+    auto known = s->isRallyClass.find(cls);
+    if (known == s->isRallyClass.end()) {
+        char name[64];
+        known = s->isRallyClass.emplace(cls, s->ue->ObjectName(cls, name, sizeof(name)) && std::strcmp(name, "Rally_C") == 0).first;
+    }
+    if (!known->second) return true;
+    char name[64];
+    if (s->ue->ObjectName(object, name, sizeof(name)) && std::strncmp(name, "Default__", 9) == 0) return true;
+    const uintptr_t outer = s->ue->OuterOf(object);
+    if (outer == 0) return true;
+    bool racer = false;
+    for (int i = 0; i < s->racerCount; ++i) racer = racer || s->racers[i] == outer;
+    char outerName[64];
+    const bool vehicle = s->ue->ObjectName(outer, outerName, sizeof(outerName)) && std::strcmp(outerName, "EGOVehicle") == 0;
+    if (racer) ++s->onRacer;
+    if (vehicle) ++s->onVehicle;
+    if (outer == s->car) ++s->onPlayer;
+    return true;
+}
+
+}  // namespace
+
+bool CarFinder::CheckRallyEvent() {
+    if (car_ == 0) return false;
+    uintptr_t racers[24];
+    int n = CollectRacers(racers, 24);
+    if (n < 0) n = 0;
+    RallyScan scan;
+    scan.ue = &ue_;
+    scan.racers = racers;
+    scan.racerCount = n;
+    scan.car = car_;
+    scan.onRacer = scan.onVehicle = scan.onPlayer = 0;
+    ue_.ForEachObject(&RallyVisit, &scan);
+    rallyEvent_ = scan.onRacer > 0 || scan.onVehicle > 0;
+    if (rallyLogged_ != (rallyEvent_ ? 1 : 0)) {
+        rallyLogged_ = rallyEvent_ ? 1 : 0;
+        Log("meters: %s (the game's rally assist on %d of the %d car%s on the track, %d on an object named EGOVehicle, the player's car %s)",
+            rallyEvent_ ? "this drive is the rally event" : "this drive is not the rally event",
+            scan.onRacer, n, n == 1 ? "" : "s", scan.onVehicle, scan.onPlayer > 0 ? "among them" : "not among them");
+    }
+    return rallyEvent_;
+}
+
 void CarFinder::LogRacers(bool ambiguous) {
     static int reports = 0;
     static int ambiguousReports = 0;
@@ -809,6 +870,8 @@ bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
 
 bool CarFinder::FindCar() {
     car_ = 0;
+    rallyEvent_ = false;
+    rallyLogged_ = -1;
     candidates_ = 0;
     identifiedPlayer_ = false;
     vehicleKind_ = 0;
@@ -1251,11 +1314,13 @@ DWORD WINAPI CarThread(void*) {
                 // Who else is on the track right now, and again a while into the race (when the cars are moving).
                 finder->LogRacers();
                 LogScene(finder->Ue());   // log only: the world, the game mode and the rally-looking objects of this drive
+                finder->CheckRallyEvent();
                 racerLogAt = now + 15000;
             }
             if (racerLogAt != 0 && now >= racerLogAt) {
                 racerLogAt = 0;
                 finder->LogRacers();
+                finder->CheckRallyEvent();   // again once the race is under way, in case the assist came after the first reading
             }
         } else if (!finder->HasCar()) {
             if (now - lastLoss > 5000) {
