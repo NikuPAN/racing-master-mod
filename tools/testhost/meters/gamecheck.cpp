@@ -184,6 +184,12 @@ int main(int argc, char** argv) {
     } else {
         printf("%-24s name in file: %d time(s); not decoded (the G meter would use the studied build's places)\n", "GetLateralG", g.stringHits[18]);
     }
+    if (g.mass.ok) {
+        printf("%-24s name in file: %d time(s); float at +0x%X of the state (state pointer at +0x%X), kg\n", "GetCarMass", g.stringHits[19],
+               static_cast<unsigned>(g.mass.fieldDisp), static_cast<unsigned>(g.mass.coreDisp));
+    } else {
+        printf("%-24s name in file: %d time(s); not decoded (the power stays the engine's number in the rally event)\n", "GetCarMass", g.stringHits[19]);
+    }
     // The pro skin's extras: the four getters whose places the fixed layout is checked against (src/meters/gamemem/pro_data.h).
     printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeType", g.stringHits[13], g.chargeType.ok ? "int in the state" : "not decoded");
     printf("%-24s name in file: %d time(s); %s\n", "GetEngineChargeMaxBoost", g.stringHits[14], g.maxBoost.ok ? "float in the state" : "not decoded");

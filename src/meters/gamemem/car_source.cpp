@@ -19,14 +19,15 @@ namespace {
 // The first five are needed; the rest only tell what kind of car it is (how many forward gears, how fast it can go, its
 // class) and are used when the game's code for them has the shape the decoder knows.
 constexpr int kCoreNames = 5;
-constexpr int kNameCount = 19;
+constexpr int kNameCount = kGetterNames;
 const char* const kNames[kNameCount] = {"GetEngineRPM", "GetEngineRevLimitRate", "GetSpeedKPH", "GetCurrentGear", "IsPlayer",
                                          "GetTopGear", "GetMaxSpeed", "GetEstimatedTopSpeed", "GetCarClass",
                                          "GetElectricalEngineRotationRate", "GetElectricalEngineMaxRotationRate", "GetPlayerVehicle", "GetIsFinished",
-                                         "GetEngineChargeType", "GetEngineChargeMaxBoost", "GetEnginePower", "GetEngineTorque", "GetEngineMaxmumTorque", "GetLateralG"};
+                                         "GetEngineChargeType", "GetEngineChargeMaxBoost", "GetEnginePower", "GetEngineTorque", "GetEngineMaxmumTorque", "GetLateralG",
+                                         "GetCarMass"};
 enum { kRpm = 0, kLimit = 1, kSpeed = 2, kGear = 3, kPlayer = 4, kTopGear = 5, kMaxSpeed = 6, kEstTopSpeed = 7, kClass = 8,
        kElecRpm = 9, kElecMax = 10, kPlayerVehicle = 11, kFinished = 12, kChargeType = 13, kMaxBoost = 14, kPower = 15, kTorque = 16,
-       kMaxTorque = 17, kLateralG = 18 };
+       kMaxTorque = 17, kLateralG = 18, kMass = 19 };
 
 constexpr size_t kPiece = 1u << 20;
 constexpr size_t kOverlap = 64;
@@ -55,6 +56,7 @@ struct GetterScan {
     IntField chargeType;
     FloatField maxBoost, power, torque, maxTorque;
     LateralGField lateralG;
+    FloatField mass;
     uintptr_t thunks[kNameCount];
 };
 
@@ -109,6 +111,7 @@ void TryThunk(GetterScan* scan, int name, uintptr_t thunk) {
         case kTorque: scan->torque = DecodeFloatGetter(scan->reader, getter); ok = scan->torque.ok; break;
         case kMaxTorque: scan->maxTorque = DecodeFloatGetter(scan->reader, getter); ok = scan->maxTorque.ok; break;
         case kLateralG: scan->lateralG = DecodeLateralGetter(scan->reader, getter); ok = scan->lateralG.ok; break;
+        case kMass: scan->mass = DecodeFloatGetter(scan->reader, getter); ok = scan->mass.ok; break;
     }
     if (ok) scan->thunks[name] = thunk;
 }
@@ -208,6 +211,7 @@ void ScanGetters(const ImageInfo& image, Getters* out) {
     out->torque = scan.torque;
     out->maxTorque = scan.maxTorque;
     out->lateralG = scan.lateralG;
+    out->mass = scan.mass;
     for (int n = 0; n < kNameCount; ++n) {
         out->thunks[n] = scan.thunks[n];
         out->stringHits[n] = scan.stringCount[n];
@@ -240,6 +244,11 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     power_ = found.power;
     torque_ = found.torque;
     maxTorque_ = found.maxTorque;
+    // The car's mass, for the push in the rally event: used only when it is read through the same pointer as the engine speed.
+    mass_ = found.mass;
+    if (mass_.ok && rpm_.ok && mass_.coreDisp != rpm_.coreDisp) mass_.ok = false;
+    Log("meters: the game's memory: GetCarMass %s", mass_.ok ? "decoded" : "not decoded (the power stays the engine's number in every event)");
+    if (mass_.ok) Log("meters: the game's memory: the car's mass is at 0x%X in the car's state", static_cast<unsigned>(mass_.fieldDisp));
     // The pro skin's extras (boost, tyres, G-force, power): their places relative to the engine speed are known for one build. They are used only
     // when the four getters the game has for some of them sit where that layout says, moved by the same distance as the engine speed (a game update that
     // moves the whole block is followed; anything else switches the extras off).
@@ -967,6 +976,7 @@ bool CarFinder::Sample(CarSample* out) {
     // An electric car's motor has its own speed and limit; some cars leave the engine's at 0 (the owner's run, 2026-11-29).
     if (readFloat(elecRpm_, &number)) s.elecRpm = number;
     if (readFloat(elecMax_, &number)) s.elecMax = number;
+    if (readFloat(mass_, &number) && number >= 300.0f && number <= 5000.0f) s.massKg = number;
     bool finished = false;
     if (RaceFinished(&finished)) {
         s.hasFinished = true;
@@ -1235,9 +1245,9 @@ DWORD WINAPI CarThread(void*) {
                 Log("meters: first reading from the game: %.0f km/h, %.0f rpm, rev limit %.0f rpm%s, gear %d (the game's own number)",
                     static_cast<double>(sample.speedKph), static_cast<double>(sample.rpm), static_cast<double>(sample.revLimitRpm),
                     sample.hasRevLimit ? "" : " (not read)", static_cast<int>(sample.rawGear));
-                Log("meters: this car: forward gears %d, variable-gearbox flag %d, GetMaxSpeed %.1f, GetEstimatedTopSpeed %.1f (-1 = not read)",
+                Log("meters: this car: forward gears %d, variable-gearbox flag %d, GetMaxSpeed %.1f, GetEstimatedTopSpeed %.1f, mass %.0f kg (-1 = not read)",
                     static_cast<int>(sample.topGear), static_cast<int>(sample.gearboxFlag), static_cast<double>(sample.maxSpeed),
-                    static_cast<double>(sample.estTopSpeed));
+                    static_cast<double>(sample.estTopSpeed), static_cast<double>(sample.massKg));
                 // Who else is on the track right now, and again a while into the race (when the cars are moving).
                 finder->LogRacers();
                 LogScene(finder->Ue());   // log only: the world, the game mode and the rally-looking objects of this drive

@@ -32,6 +32,9 @@ namespace gamemem {
 // the engine region, and everything after it, relative to this.
 constexpr int32_t kStudiedRpmField = 0xF618;
 
+// How many of the game's native functions the getter search looks for (kNames in car_source.cpp; the last is GetCarMass, index 19).
+constexpr int kGetterNames = 20;
+
 struct CarSample {
     bool hasSpeed = false;
     bool hasRpm = false;
@@ -50,6 +53,7 @@ struct CarSample {
     float estTopSpeed = -1.0f;
     float elecRpm = -1.0f;   // the electric motor's speed and limit (rpm), -1 = not read
     float elecMax = -1.0f;
+    float massKg = -1.0f;    // GetCarMass, -1 = not read
     bool hasFinished = false;   // the game's "race finished" flag could be read
     bool finished = false;
     ProData pro;                // the pro skin's numbers (boost, tyres, G-force, power), when the extras are on for this build
@@ -81,8 +85,9 @@ struct Getters {
     IntField chargeType;                // GetEngineChargeType (the pro skin's extras; optional)
     FloatField maxBoost, power, torque, maxTorque;   // GetEngineChargeMaxBoost, GetEnginePower, GetEngineTorque, GetEngineMaxmumTorque (optional)
     LateralGField lateralG;             // GetLateralG: where the G-force's inputs live (optional)
-    uintptr_t thunks[19] = {};      // the exec thunk that decoded, by name (0 = none)
-    int stringHits[19] = {};        // how many times the function's name is in the image
+    FloatField mass;                    // GetCarMass: the car's mass in kg (optional; the push in the rally event needs it)
+    uintptr_t thunks[kGetterNames] = {};    // the exec thunk that decoded, by name (0 = none)
+    int stringHits[kGetterNames] = {};      // how many times the function's name is in the image
 };
 
 // Searches the loaded image for the game's table of native functions, finds the five getters and decodes where
@@ -148,6 +153,7 @@ private:
     FloatField elecRpm_, elecMax_;
     IntField chargeType_;
     FloatField maxBoost_, power_, torque_, maxTorque_;
+    FloatField mass_;
     bool proOn_ = false;                // the extras' places were checked against the game's own getters and may be read
     ProLayout proLayout_;
     PointerField playerVehicle_;
@@ -163,7 +169,7 @@ private:
     uintptr_t racerPointer_ = 0;
     uint64_t lastRacerCheckMs_ = 0;
     bool loggedAmbiguous_ = false;
-    uintptr_t thunks_[19] = {};      // the exec thunks that decoded, by name (kNames order)
+    uintptr_t thunks_[kGetterNames] = {};      // the exec thunks that decoded, by name (kNames order)
     uintptr_t carClass_ = 0;
     uintptr_t car_ = 0;
     uint64_t lastAliveCheckMs_ = 0;
