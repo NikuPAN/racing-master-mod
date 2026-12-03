@@ -28,6 +28,7 @@
 #include "ui_settings.h"
 
 #include "../../core/frame.h"
+#include "../../core/frame_draw.h"
 #include "../../core/log.h"
 #include "../../core/present_hook.h"
 #include "../../core/present_probe.h"
@@ -55,15 +56,12 @@ bool g_testHost = false;
 unsigned g_mode = UiModeOff;
 bool g_compilerLoaded = false;
 unsigned g_testFaultAtPanelFrame = 0;   // test host: fault between the two state swaps at this panel frame
-volatile int* volatile g_faultTarget = nullptr;
 
 // Frame thread only.
 enum class InitState { NotYet, Ready, Unavailable };
 InitState g_init = InitState::NotYet;
 std::atomic<bool> g_dead{false};          // fault or ImGui assertion: never call ImGui again
 ImGuiContext* g_imguiContext = nullptr;    // the panel's context; set as the thread's current one at every frame (it is per thread, imconfig_mod.h)
-ID3D11Device* g_device = nullptr;          // AddRef'd; compared with the swap chain's device every frame
-ID3DDeviceContextState* g_state = nullptr; // our pipeline state; holds no bindings between frames
 HWND g_window = nullptr;
 std::atomic<HWND> g_publishedWindow{nullptr};   // g_window for the worker (PanelGameWindow)
 IDXGISwapChain* g_lastSwapChain = nullptr; // compared only, never dereferenced across frames
@@ -166,54 +164,28 @@ void ApplyBaseStyle() {
 
 // ---- start-up on the frame thread ------------------------------------------------------------------
 
+// Dear ImGui's backend and our context state on the device (src/core/frame_draw.h), with the panel's own log lines.
 bool CreateDeviceObjects(ID3D11Device* device) {
-    ID3D11DeviceContext* context = nullptr;
-    device->GetImmediateContext(&context);
-    const bool initOk = ImGui_ImplDX11_Init(device, context);
-    context->Release();   // the backend keeps its own reference
-    if (!initOk) {
-        Log("panel: the drawing backend did not start; the panel is unavailable");
-        return false;
+    HRESULT hr = S_OK;
+    switch (frame_draw::CreateDeviceObjects(device, &hr)) {
+        case frame_draw::DeviceResult::Ok:
+            return true;
+        case frame_draw::DeviceResult::BackendFailed:
+            Log("panel: the drawing backend did not start; the panel is unavailable");
+            return false;
+        case frame_draw::DeviceResult::ShadersFailed:
+            Log("panel: the panel's shaders could not be prepared; the panel is unavailable");
+            return false;
+        case frame_draw::DeviceResult::NoStateSwitching:
+            Log("panel: Direct3D 11.1 state switching is not available (error 0x%08lx); the panel is unavailable",
+                static_cast<unsigned long>(hr));
+            return false;
     }
-    // Compiles the two small shaders now (login screen) rather than when the panel first opens
-    // during a race.
-    if (!ImGui_ImplDX11_CreateDeviceObjects()) {
-        Log("panel: the panel's shaders could not be prepared; the panel is unavailable");
-        ImGui_ImplDX11_Shutdown();
-        return false;
-    }
-    ID3D11Device1* device1 = nullptr;
-    HRESULT hr = device->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&device1));
-    if (SUCCEEDED(hr)) {
-        D3D_FEATURE_LEVEL level = device->GetFeatureLevel();
-        const UINT flags = (device->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED)
-                               ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED
-                               : 0;
-        hr = device1->CreateDeviceContextState(flags, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr,
-                                               &g_state);
-        device1->Release();
-    }
-    if (FAILED(hr) || !g_state) {
-        Log("panel: Direct3D 11.1 state switching is not available (error 0x%08lx); the panel is unavailable",
-            static_cast<unsigned long>(hr));
-        ImGui_ImplDX11_Shutdown();
-        return false;
-    }
-    device->AddRef();
-    g_device = device;
-    return true;
+    return false;
 }
 
 void ReleaseDeviceObjects() {
-    ImGui_ImplDX11_Shutdown();
-    if (g_state) {
-        g_state->Release();
-        g_state = nullptr;
-    }
-    if (g_device) {
-        g_device->Release();
-        g_device = nullptr;
-    }
+    frame_draw::ReleaseDeviceObjects();
 }
 
 void LogDisplayFacts(IDXGISwapChain* swapChain) {
@@ -531,17 +503,11 @@ void LogFrameFailure(const char* step, HRESULT hr, UINT width, UINT height) {
     }
 }
 
-// With NVIDIA Smooth Motion the panel draws on the driver's thread while the game keeps drawing on
-// its own, both on the device's immediate context, which is not safe from two threads at once:
-// the game's calls would land in the panel's state and the panel's draws in the game's (the
-// owner's blinking panel; the test host's K6 caught 9,379 such readings in 2 s before this).
-// Direct3D's own lock is switched on for the device (it makes each of the game's calls wait while
-// another thread holds it) and held from the panel's first state swap until the game's state is
-// back. The same way Dalamud handles Smooth Motion (goatcorp/Dalamud#2849). False when the device
-// has no such lock: the panel is then not drawn rather than drawn unsafely.
+// NVIDIA Smooth Motion: the panel takes turns with the game under Direct3D's own lock (frame_draw.h says why). False when the
+// device has no such lock: the panel is then not drawn rather than drawn unsafely.
 bool TakeTurnsWithGame(FrameRefs& refs) {
-    ID3D11Multithread* lock = nullptr;
-    if (FAILED(refs.context->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void**>(&lock)))) {
+    bool wasOn = false;
+    if (frame_draw::TakeTurnsWithGame(refs, &wasOn) == frame_draw::TurnStep::NoLock) {
         if (!g_noLockLogged) {
             g_noLockLogged = true;
             Log("panel: NVIDIA Smooth Motion is on, but Direct3D offers no lock to share the game's drawing, so the "
@@ -549,84 +515,63 @@ bool TakeTurnsWithGame(FrameRefs& refs) {
         }
         return false;
     }
-    const BOOL wasOn = lock->GetMultithreadProtected();
-    if (!wasOn) {
-        lock->SetMultithreadProtected(TRUE);
-    }
     if (!g_turnsLogged) {
         g_turnsLogged = true;
         Log("panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws (Direct3D's "
             "own lock %s)", wasOn ? "was already on" : "was off and is now on");
     }
-    lock->Enter();
-    refs.lock = lock;   // only now: ReleaseFrameRefs leaves it after a fault
     return true;
 }
 
 // Returns true when the panel was drawn.
 bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
-    HRESULT hr = swapChain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&refs.device));
-    if (FAILED(hr)) {
-        LogFrameFailure("device", hr, 0, 0);
-        return false;
-    }
-    if (refs.device->GetDeviceRemovedReason() != S_OK) {
-        return false;   // the game is recreating its device; do not touch the context
-    }
-    if (refs.device != g_device) {
-        // The game created a new device: the panel's device objects move to it.
-        Log("panel: the game changed its Direct3D device; the panel follows it");
-        ClientsDeviceChanged(nullptr);   // what the clients made on the old device goes first
-        ReleaseDeviceObjects();
-        if (!CreateDeviceObjects(refs.device)) {
-            g_init = InitState::Unavailable;
-            Shared().enabled.store(false);
+    HRESULT hr = S_OK;
+    switch (frame_draw::AcquireDevice(swapChain, refs, &hr)) {
+        case frame_draw::DeviceStep::NoDevice:
+            LogFrameFailure("device", hr, 0, 0);
             return false;
-        }
-        ClientsDeviceChanged(refs.device);
+        case frame_draw::DeviceStep::Removed:
+            return false;   // the game is recreating its device; do not touch the context
+        case frame_draw::DeviceStep::Changed:
+            // The game created a new device: the panel's device objects move to it.
+            Log("panel: the game changed its Direct3D device; the panel follows it");
+            ClientsDeviceChanged(nullptr);   // what the clients made on the old device goes first
+            ReleaseDeviceObjects();
+            if (!CreateDeviceObjects(refs.device)) {
+                g_init = InitState::Unavailable;
+                Shared().enabled.store(false);
+                return false;
+            }
+            ClientsDeviceChanged(refs.device);
+            break;
+        case frame_draw::DeviceStep::Ok:
+            break;
     }
-    hr = swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&refs.backBuffer));
-    if (FAILED(hr)) {
+    D3D11_TEXTURE2D_DESC desc = {};
+    if (!frame_draw::AcquireBackBuffer(swapChain, refs, &desc, &hr)) {
         LogFrameFailure("back buffer", hr, 0, 0);
         return false;
     }
-    D3D11_TEXTURE2D_DESC desc = {};
-    refs.backBuffer->GetDesc(&desc);
     // After many failures in a row, wait for something to change (size or device) before trying again.
     if (g_consecutiveFailures >= 120 && desc.Width == g_failedWidth && desc.Height == g_failedHeight) {
         return false;
     }
-    D3D11_RENDER_TARGET_VIEW_DESC viewDesc = {};
-    const D3D11_RENDER_TARGET_VIEW_DESC* viewDescPointer = nullptr;
-    switch (desc.Format) {
-        case DXGI_FORMAT_R16G16B16A16_FLOAT:
+    switch (frame_draw::AcquireTarget(refs, desc, &hr)) {
+        case frame_draw::TargetStep::Hdr:
             if (!g_formatLogged) {
                 g_formatLogged = true;
                 Log("panel: the game outputs HDR colour (format %u); the panel is not drawn in this mode",
                     static_cast<unsigned>(desc.Format));
             }
             return false;
-        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
-            // ImGui's colours are already display-encoded; write them through a plain view.
-            viewDesc.Format = desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? DXGI_FORMAT_R8G8B8A8_UNORM
-                                                                              : DXGI_FORMAT_B8G8R8A8_UNORM;
-            viewDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-            viewDescPointer = &viewDesc;
+        case frame_draw::TargetStep::NoTarget:
+            LogFrameFailure("render target", hr, desc.Width, desc.Height);
+            return false;
+        case frame_draw::TargetStep::NoContext:
+            LogFrameFailure("context", hr, desc.Width, desc.Height);
+            return false;
+        case frame_draw::TargetStep::Ok:
             break;
-        default:
-            break;
-    }
-    hr = refs.device->CreateRenderTargetView(refs.backBuffer, viewDescPointer, &refs.target);
-    if (FAILED(hr)) {
-        LogFrameFailure("render target", hr, desc.Width, desc.Height);
-        return false;
-    }
-    refs.device->GetImmediateContext(&refs.context);
-    hr = refs.context->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&refs.context1));
-    if (FAILED(hr)) {
-        LogFrameFailure("context", hr, desc.Width, desc.Height);
-        return false;
     }
 
     ImGuiIO& io = ImGui::GetIO();
@@ -683,21 +628,7 @@ bool DrawFrame(IDXGISwapChain* swapChain, FrameRefs& refs, bool panelOpen) {
     if (g_smoothMotion.load(std::memory_order_relaxed) && !PresentHookFrameIsGames() && !TakeTurnsWithGame(refs)) {
         return false;
     }
-    refs.context1->SwapDeviceContextState(g_state, &refs.gameState);   // the game's whole pipeline state is parked
-    if (g_testFaultAtPanelFrame != 0 && g_panelFrames == g_testFaultAtPanelFrame) {
-        *g_faultTarget = 1;   // test host only: fault while our state is swapped in
-    }
-    refs.context->OMSetRenderTargets(1, &refs.target, nullptr);
-    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());   // also uploads new glyphs
-    refs.context->ClearState();                             // our state lets go of the back buffer
-    refs.context1->SwapDeviceContextState(refs.gameState, nullptr);   // the game's state back, bit for bit
-    refs.gameState->Release();
-    refs.gameState = nullptr;
-    if (refs.lock) {
-        refs.lock->Leave();   // the game's turn again
-        refs.lock->Release();
-        refs.lock = nullptr;
-    }
+    frame_draw::RenderSwapped(refs, g_testFaultAtPanelFrame != 0 && g_panelFrames == g_testFaultAtPanelFrame);
 
     g_consecutiveFailures = 0;
     g_failureLogged = false;

@@ -295,7 +295,10 @@ $uiIncludes = @('/DIMGUI_USER_CONFIG=<imconfig_mod.h>', "/I$(Join-Path $root 'sr
 $imguiObjects = @(Build-Objects @('.deps\imgui-1.93.0\imgui.cpp', '.deps\imgui-1.93.0\imgui_draw.cpp',
                                   '.deps\imgui-1.93.0\imgui_tables.cpp', '.deps\imgui-1.93.0\imgui_widgets.cpp',
                                   '.deps\imgui-1.93.0\backends\imgui_impl_dx11.cpp') $uiIncludes)
+# src\core\frame_draw.cpp (drawing into the game's frame, shared by the panel and the meters' frame drawer) needs Dear ImGui's
+# folders, so it is built here with the panel rather than with the loader.
 $uiSources = @(
+    'src\core\frame_draw.cpp',
     'src\music\panel\imgui_errors.cpp',
     'src\music\panel\fonts.cpp',
     'src\music\panel\scale.cpp',
