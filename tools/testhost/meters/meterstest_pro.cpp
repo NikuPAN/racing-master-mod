@@ -202,6 +202,20 @@ void TestPro() {
                   Near(back.gLateral, r.gLateral, 1.0e-6f) && Near(back.gForward, r.gForward, 1.0e-6f) && Near(back.powerKw, r.powerKw, 1.0e-6f) &&
                   Near(back.torqueNm, r.torqueNm, 1.0e-6f) && back.valid == r.valid && back.tickMs == r.tickMs,
               "pro: the new numbers go through the lock-free channel unchanged");
+        // The rally event: the push replaces the engine's number, its torque is the push over the engine's angular speed; the claimed maximum stays.
+        meters::gamemem::CarSample rally = s;
+        rally.hasRpm = true;
+        rally.rpm = 6000.0f;
+        rally.hasPush = true;
+        rally.pushW = 150000.0f;
+        const meters::Reading pushed = meters::gamemem::ReadingFromSample(rally, 0, 5);
+        rally.rpm = 300.0f;
+        const meters::Reading stalled = meters::gamemem::ReadingFromSample(rally, 0, 5);
+        Check((pushed.valid & meters::kHasPower) && Near(pushed.powerKw, 150.0f, 0.01f) && Near(pushed.torqueNm, 150000.0f / (6000.0f * 0.10471976f), 0.05f) &&
+                  Near(pushed.maxPowerKw, r.maxPowerKw, 0.001f) && Near(stalled.powerKw, 150.0f, 0.01f) && stalled.torqueNm == 0.0f,
+              "pro: in the rally event the power is the push, its torque the push over the engine's angular speed (0 below 600 rpm), the claimed maximum unchanged",
+              "power %.1f torque %.1f max %.1f stalled torque %.1f", static_cast<double>(pushed.powerKw), static_cast<double>(pushed.torqueNm),
+              static_cast<double>(pushed.maxPowerKw), static_cast<double>(stalled.torqueNm));
         meters::gamemem::CarSample over;
         over.hasSpeed = true;
         over.speedKph = 10.0f;

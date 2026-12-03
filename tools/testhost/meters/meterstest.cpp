@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
     mtr::TestDemo();
     mtr::TestScale();
     mtr::TestPro();
+    mtr::TestPush();
     mtr::TestSkinParse();
     mtr::TestSkinLoad();
     mtr::TestCarDecode();

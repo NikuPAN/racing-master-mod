@@ -54,6 +54,10 @@ struct CarSample {
     float elecRpm = -1.0f;   // the electric motor's speed and limit (rpm), -1 = not read
     float elecMax = -1.0f;
     float massKg = -1.0f;    // GetCarMass, -1 = not read
+    // The rally event (CarFinder::RallyEvent) with the car's mass read: the power figure shows the push the car really gets (push_power.h), in watts,
+    // instead of the engine's number, and the torque that push over the engine's angular speed. Set by the reading thread, not by Sample.
+    bool hasPush = false;
+    float pushW = 0.0f;
     bool hasFinished = false;   // the game's "race finished" flag could be read
     bool finished = false;
     ProData pro;                // the pro skin's numbers (boost, tyres, G-force, power), when the extras are on for this build

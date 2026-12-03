@@ -504,6 +504,7 @@ $meterTestSources = @(
     'tools\testhost\meters\meterstest_demo.cpp',
     'tools\testhost\meters\meterstest_rpm_scale.cpp',
     'tools\testhost\meters\meterstest_pro.cpp',
+    'tools\testhost\meters\meterstest_push.cpp',
     'tools\testhost\meters\meterstest_png.cpp',
     'tools\testhost\meters\meterstest_skin.cpp',
     'tools\testhost\meters\meterstest_skin_load.cpp',

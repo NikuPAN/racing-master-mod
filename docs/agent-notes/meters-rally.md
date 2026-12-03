@@ -5,15 +5,17 @@ type: project
 ---
 
 **The owner's instruction (2026-12-03):** "Let's show real push numbers in rally mode, if you can ever detect rally mode, otherwise engine power."
-The real push is the car's mass times how fast its kinetic energy grows over a quarter second (`src/meters/gamemem/push_power.h`, written and tested
-but not yet wired in); the engine's power is `GetEnginePower` (state +0xF5D4), what the skin shows today. Why the two differ: `meters-capture.md`, "The
+The real push is the car's mass times how fast its kinetic energy grows over a quarter second (`src/meters/gamemem/push_power.h`, tested in
+`meterstest_push.cpp`); the engine's power is `GetEnginePower` (state +0xF5D4), what the skin shows in every other event. Why the two differ: `meters-capture.md`, "The
 power number against the real push".
 
 **Why:** the rally event's boost moves the car with up to 530 kW while the engine number reads 23-71 kW at those moments, which the owner noticed as
 "about 50-80 kW while the car went faster". In the other events the owner wants the engine number kept.
 
-**How to apply:** nothing switches to the push until a rally detector is proven in a real game run. Until then the skin shows the engine number in
-every event, and that is correct by the owner's instruction.
+**How to apply:** built on 2026-12-03 (branch `meters/rally-power`): `CarFinder::CheckRallyEvent` (below) decides, and in the rally event, with the
+car's mass read through `GetCarMass`, the power figure shows the push, the torque shows the push over the engine's angular speed (0 below 600 rpm),
+and the bar still compares with the car's claimed maximum. Every other event shows the engine's number as before. The log says which, once per
+change ("the power figure shows ..."). **Not yet seen in the game**: the owner's next rally stage and ordinary race confirm it.
 
 ## What the car's state does not hold (verified on the capture of 2026-12-03, 17:17-20:43)
 
@@ -45,9 +47,16 @@ The owner's run: one rally stage and one ordinary race on the throwaway account,
 | Only names in the pool (an enum value, a property) | the property holding the event type | find the object that has it, read its value; one more run |
 | Nothing that differs | none | ask the owner; the engine number stays |
 
-## What is ready for the switch
+## The answer of the first probe run (2026-12-03, 21:37-21:44: one rally stage, one ordinary race)
 
-`push_power.h` (`PushPower`, tested in `tools/testhost/meters/meterstest_push.cpp`, both untracked until they are wired in), the car's mass at state
-+0xD960 (`GetCarMass`, a float in kg; its getter is `48 8B 41 38 48 85 C0 75 04 0F 57 C0 C3 F3 0F 10 80 60 D9 00 00 C3` on the build of 2026-12-03
-01:32, the same shape as the other float getters without a scale), and the owner's earlier choice of the push for the power figure, its bar (over the
-claimed maximum) and the torque (push divided by the engine's angular speed).
+- **The detector:** in the rally stage every car on the track (6 of 6) held an object of the class `Rally_C` (`/Game/EGO/AssistConfig/Rally`,
+  the game's rally driving-assist configuration) whose outer is named `EGOVehicle`, with `LaunchController_Rally_C`, `SteerSpeed_Rally_C` and
+  `DriftState_Rally_C` beside it. In the ordinary race no car held one (0 of 8; they hold `DriftState_C` instead). `CheckRallyEvent` sweeps for it at
+  the first reading of a drive and again 15 s in (about 15-25 ms at 66,000-82,000 objects).
+- **Not usable:** the game mode is `RaceGameMode` in both; the rally stage's map is `/Game/gr/maps/offroad_demo/...` (no "rally" in it) and the race's
+  `/Game/gr/maps/harbin/...`; the rally UI widgets, fonts and textures stay loaded into the next race.
+- **The vocabulary:** the name pool holds only six names with "rally" (`GenerateRallyTimerPointsTransform`, `RallyBuff...` UI names); 128 with
+  "drift"; 16 with "boost" (`SetBoostingPatch`, `GetBoostEffect`, `checkUUBoosting`, `TurningBoost` and the engine's charge getters). The rally boost
+  itself was not looked for further: the push shows its effect whatever it is called.
+- **Open:** whether `Rally_C`'s outer is the same object as the vehicle component the finder reads (the log line says "the player's car among them"
+  or not), and whether other events (the Xsara WRC tryout, ice drift races) give their cars a `Rally_C` too.

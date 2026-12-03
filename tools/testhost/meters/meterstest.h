@@ -20,6 +20,7 @@ void TestTelemetry();
 void TestDemo();
 void TestScale();
 void TestPro();
+void TestPush();
 void TestSkinParse();
 void TestSkinLoad();
 void TestCarDecode();

@@ -1,5 +1,6 @@
 #include "car_source.h"
 #include "flight_recorder.h"
+#include "push_power.h"
 #include "scene_probe.h"
 
 #include "../../core/log.h"
@@ -1114,6 +1115,13 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
     if (pro.hasPower) {
         r.powerKw = pro.powerW / 1000.0f;
         r.torqueNm = pro.torqueNm;
+        if (sample.hasPush) {
+            // The rally event (the owner, 2026-12-03): the push the car really gets, and that push over the engine's angular speed as its torque. Below
+            // 600 rpm the division means nothing (a stall, the clutch in), so the torque shows 0 there.
+            r.powerKw = sample.pushW / 1000.0f;
+            const float omega = sample.rpm * 0.10471976f;   // rpm to radians per second
+            r.torqueNm = (sample.hasRpm && sample.rpm >= 600.0f) ? sample.pushW / omega : 0.0f;
+        }
         r.maxPowerKw = pro.maxPowerW / 1000.0f;
         r.valid |= kHasPower;
     }
@@ -1178,6 +1186,8 @@ DWORD WINAPI CarThread(void*) {
     uint64_t lastLoss = 0;
     uint64_t captureAt = 0;
     const bool capturing = g_state.capture && RecorderOpen();
+    PushPower push;              // the rally event's power: fed with every reading's speed
+    int pushLogged = -1;         // what the last "power shows" line said (-1 none this drive)
     for (;;) {
         const uint64_t now = NowMs();
         if (!finder->Discovered()) {
@@ -1211,6 +1221,8 @@ DWORD WINAPI CarThread(void*) {
                 }
                 if (foundCar) {
                     loggedFirst = false;
+                    push.Reset();
+                    pushLogged = -1;
                     driven.Reset();
                     pause.Reset();
                     wasPaused = false;
@@ -1295,6 +1307,18 @@ DWORD WINAPI CarThread(void*) {
             if (!loggedNoG && (sample.pro.hasTyres || sample.pro.hasPower) && !sample.pro.hasG && sample.speedKph > 20.0f) {
                 loggedNoG = true;
                 Log("meters: the G-force cannot be read for this car (its acceleration, axes, flag or divisor are not where the game's GetLateralG says, or fail the sanity checks); the G meter stays hidden");
+            }
+            push.Add(now, std::fabs(sample.speedKph));
+            if (finder->RallyEvent() && sample.massKg > 0.0f && sample.pro.hasPower) {
+                sample.hasPush = true;
+                sample.pushW = push.Watts(sample.massKg);
+            }
+            const int pushNow = finder->RallyEvent() ? (sample.hasPush ? 1 : 0) : 2;
+            if (pushNow != pushLogged) {
+                pushLogged = pushNow;
+                Log("meters: the power figure shows %s", pushNow == 1 ? "the push the car really gets (its mass and how fast it gains speed), for the rally event"
+                                                         : (pushNow == 0 ? "the engine's number: this is the rally event, but the car's mass or the engine's power could not be read"
+                                                                         : "the engine's number"));
             }
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
