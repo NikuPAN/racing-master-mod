@@ -249,15 +249,10 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
         // The G-force's inputs are read from the game's own GetLateralG when its code has the shape the decoder knows: the game update of 2026-12-02 moved the
         // state's tail (the divisor, the flag, everything after the engine) by 0x4050 bytes but left the acceleration vector and the axes where they were, so one
         // shift for every field is wrong. Without the decode the layout keeps them where the studied build has them (what that update did).
-        if (lateralG_.ok && lateralG_.coreDisp == rpm_.coreDisp) {
-            proLayout_.accel = lateralG_.accel;
-            proLayout_.axisRight = lateralG_.axis;
-            proLayout_.axisUp = lateralG_.axis + 0x10;
-            proLayout_.axisForward = lateralG_.axis + 0x20;
-            proLayout_.gDivisor = lateralG_.divisor;
-            proLayout_.gFlag = lateralG_.flag;
+        const LateralGField& lateral = found.lateralG;
+        if (ApplyLateralG(&proLayout_, lateral, rpm_.coreDisp)) {
             Log("meters: the game's memory: the G-force is read from the places GetLateralG uses (acceleration at 0x%X, axes from 0x%X, flag 0x%X, divisor 0x%X)",
-                static_cast<unsigned>(lateralG_.accel), static_cast<unsigned>(lateralG_.axis), static_cast<unsigned>(lateralG_.flag), static_cast<unsigned>(lateralG_.divisor));
+                static_cast<unsigned>(lateral.accel), static_cast<unsigned>(lateral.axis), static_cast<unsigned>(lateral.flag), static_cast<unsigned>(lateral.divisor));
         } else {
             Log("meters: the game's memory: GetLateralG was not decoded; the G-force is read from the studied build's places (flag and divisor moved by 0x%X)",
                 static_cast<unsigned>(shift));
@@ -290,7 +285,6 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
         Log("meters: the game's memory: GetPlayerVehicle was not recognised; the player's car is picked by the IsPlayer test");
     }
     for (int n = 0; n < kNameCount; ++n) thunks_[n] = found.thunks[n];
-    lateralG_ = found.lateralG;
     Log("meters: the game's memory: kind-of-car getters: GetTopGear %s, GetMaxSpeed %s, GetEstimatedTopSpeed %s, GetCarClass %s, "
         "electric motor speed %s, electric motor limit %s",
         topGear_.ok ? "decoded" : "not decoded", maxSpeed_.ok ? "decoded" : "not decoded",

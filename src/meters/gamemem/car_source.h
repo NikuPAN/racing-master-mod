@@ -146,7 +146,6 @@ private:
     FloatField elecRpm_, elecMax_;
     IntField chargeType_;
     FloatField maxBoost_, power_, torque_, maxTorque_;
-    LateralGField lateralG_;
     bool proOn_ = false;                // the extras' places were checked against the game's own getters and may be read
     ProLayout proLayout_;
     PointerField playerVehicle_;

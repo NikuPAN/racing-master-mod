@@ -42,6 +42,17 @@ ProLayout ProLayoutFor(int32_t shift) {
     return l;
 }
 
+bool ApplyLateralG(ProLayout* layout, const LateralGField& lateral, int32_t stateDisp) {
+    if (!lateral.ok || lateral.coreDisp != stateDisp) return false;
+    layout->accel = lateral.accel;
+    layout->axisRight = lateral.axis;
+    layout->axisUp = lateral.axis + 0x10;
+    layout->axisForward = lateral.axis + 0x20;
+    layout->gDivisor = lateral.divisor;
+    layout->gFlag = lateral.flag;
+    return true;
+}
+
 bool ProAnchorsMatch(const ProLayout& layout, int32_t chargeTypeDisp, int32_t maxBoostDisp, int32_t powerDisp, int32_t torqueDisp) {
     return chargeTypeDisp == layout.chargeType && maxBoostDisp == layout.maxBoost && powerDisp == layout.power && torqueDisp == layout.torque;
 }

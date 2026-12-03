@@ -161,6 +161,27 @@ void TestPro() {
         Check(meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D4, 0xF5D8) && !meters::gamemem::ProAnchorsMatch(base, 0xF2E0, 0xF2F8, 0xF5D8, 0xF5D8) &&
                   meters::gamemem::ProAnchorsMatch(meters::gamemem::ProLayoutFor(0x120), 0xF400, 0xF418, 0xF6F4, 0xF6F8),
               "pro: the extras are trusted only when the game's four getters sit where the layout puts them, moved by the same distance");
+        // The places the game's own GetLateralG reads win over the fallback, but only when it was decoded and reaches the engine speed's state block.
+        meters::gamemem::LateralGField lateral;
+        lateral.ok = true;
+        lateral.coreDisp = 0x38;
+        lateral.accel = 0x4C0;
+        lateral.axis = 0xDA00;
+        lateral.flag = 0x49420;
+        lateral.divisor = 0x49424;
+        ProLayout decoded = meters::gamemem::ProLayoutFor(0x4050);
+        const bool applied = meters::gamemem::ApplyLateralG(&decoded, lateral, 0x38);
+        Check(applied && decoded.accel == 0x4C0 && decoded.axisRight == 0xDA00 && decoded.axisUp == 0xDA10 && decoded.axisForward == 0xDA20 && decoded.gFlag == 0x49420 &&
+                  decoded.gDivisor == 0x49424 && decoded.power == 0xF5D4 + 0x4050,
+              "pro: a decoded GetLateralG puts the acceleration, the axes, the flag and the divisor where the game's code reads them, and nothing else");
+        ProLayout otherBlock = meters::gamemem::ProLayoutFor(0x4050);
+        const bool appliedOther = meters::gamemem::ApplyLateralG(&otherBlock, lateral, 0x40);
+        lateral.ok = false;
+        ProLayout notDecoded = meters::gamemem::ProLayoutFor(0x4050);
+        const bool appliedNone = meters::gamemem::ApplyLateralG(&notDecoded, lateral, 0x38);
+        Check(!appliedOther && !appliedNone && otherBlock.accel == 0x4B0 && otherBlock.gDivisor == 0x453D4 + 0x4050 && notDecoded.axisRight == 0xD9A0 &&
+                  notDecoded.gFlag == 0x453D0 + 0x4050,
+              "pro: GetLateralG not decoded, or reaching another state block, leaves the fallback places");
     }
 
     // The numbers become a Reading as the skin wants them, and survive the channel.

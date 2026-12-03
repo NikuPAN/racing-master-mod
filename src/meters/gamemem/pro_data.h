@@ -11,6 +11,8 @@
 //
 // Pure logic: the state is read through a function, so tests feed it a made-up block with the game's own offsets.
 
+#include "car_decode.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -42,6 +44,12 @@ struct ProLayout {
 
 // The layout of the game build the numbers above were found in, moved by `shift` bytes.
 ProLayout ProLayoutFor(int32_t shift);
+
+// Puts the G-force's inputs where the game's own GetLateralG reads them, when the decoder recognised it (`lateral.ok`) and it reaches the same state
+// block as the engine speed (`stateDisp`: the car object's pointer to that block). Returns whether it did; otherwise `layout` keeps ProLayoutFor's
+// places. Takes the decode as an argument on purpose: until 2026-12-03 the finder tested a member that was only filled in after this choice, so the
+// game's own places were never used (the fallback happened to read the same bytes on the builds seen so far).
+bool ApplyLateralG(ProLayout* layout, const LateralGField& lateral, int32_t stateDisp);
 
 // The four fields the game's own getters read, as the decoder found them in the running game, against where `layout` says they are: true when all four
 // match, so the rest of the layout can be trusted for this build.
