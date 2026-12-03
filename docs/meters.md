@@ -81,9 +81,23 @@ margin=24
 boost_unit=bar
 ; 快捷鍵（Ctrl+Shift+S、G、B、T、P）：on 或 off
 hotkeys=on
+; 儀表畫在哪裡：window = 另開一個透明視窗疊在遊戲上（預設），frame = 直接畫進遊戲畫面（見下方「直播和錄影」）
+display=window
 ```
 
 如果某台車的斷油轉速讀不到，轉速表就不會顯示。這時可以加上一行 `rev_limit=9000`（範圍 1000 到 40000）手動指定；有沒有發生這種情況，`mod.log` 裡會寫明。
+
+### 直播和錄影
+
+儀表預設畫在另一個透明視窗裡，所以 Discord 只分享遊戲視窗、NVIDIA 的遊戲錄影，或 OBS 的「遊戲擷取」，都拍不到它。有兩種做法：
+
+- 分享或錄製整個螢幕：Discord 改成分享「螢幕」，NVIDIA 開啟「桌面擷取」，OBS 改用「顯示器擷取」。不必改任何設定。
+- 在 `settings.ini` 的 `[meters]` 底下寫 `display=frame`，儀表就會直接畫進遊戲畫面，只分享遊戲視窗或用遊戲錄影也看得到。重新開啟遊戲後生效。
+
+使用 `display=frame` 要付出的代價：
+
+- 模組必須在遊戲的畫面輸出上設置掛鉤（hook），反作弊能察覺的東西也就多了一樣。預設的 `display=window` 完全沒有掛鉤。
+- 開著 NVIDIA Smooth Motion 時，儀表可能會閃爍。遇到這種情況，請在 NVIDIA App 裡替這款遊戲關閉 Smooth Motion，或改回 `display=window`。
 
 ### 風險說明
 
@@ -92,12 +106,12 @@ hotkeys=on
 - 遊戲沒有對外提供車速和轉速，儀表要畫出自己的錶，只能直接從遊戲記憶體讀取。
 - 讀取的內容包括你這台車的車速、轉速、檔位和車輛等級，以及 `pro` 外觀需要的功率、扭力、增壓、胎溫、G 值和車重。為了判斷是不是拉力賽，也會查看賽道上的車有沒有載入遊戲的拉力賽駕駛輔助設定。這些數字本來就存在遊戲裡，而且隨時在更新。
 - 只讀不寫：不會修改任何數值，不會改動遊戲檔案，不會連網，也不會傳送任何資料出去。
-- 儀表畫在另外開啟的透明視窗裡，疊在遊戲畫面上方，不會動到遊戲本身的畫面。
+- 預設情況下，儀表畫在另外開啟的透明視窗裡，疊在遊戲畫面上方，不會動到遊戲本身的畫面。只有設定 `display=frame` 時，儀表才會畫進遊戲的畫面。
 
 **為了盡量減少對遊戲的影響，我們刻意做到：**
 
 - 只讀取，從不寫入遊戲記憶體。
-- 不在遊戲程式裡設置掛鉤（hook），也不修改遊戲程式碼。儀表版甚至連遊戲的畫面輸出都沒有掛鉤。
+- 不修改遊戲程式碼。預設的 `display=window` 完全沒有掛鉤（hook），連遊戲的畫面輸出都沒有；只有你選擇 `display=frame` 時，才會在畫面輸出上設置一個掛鉤，把儀表畫進去。
 - 不修改遊戲檔案，不連網。
 - 不隱藏自己：沒有隱藏模組，沒有繞過或關閉反作弊，也沒有從外部把程式注入遊戲。如果遊戲封鎖了它，我們不會想辦法繞過。
 - 只在遊戲中啟動。其他程式載入它時，它什麼也不做。
@@ -116,14 +130,14 @@ hotkeys=on
 2. **如何找到數據。**啟動後，會有一條執行緒在遊戲程式的資料區中，依照結構特徵找出 Unreal Engine 4.26 的名稱表和物件表。接著透過遊戲自己註冊的函式名稱（例如 `GetEngineRPM`、`GetSpeedKPH`、`GetCurrentGear`）找到讀取這些數值的程式碼，再從那幾行機器碼判斷每個數值存放在車輛資料結構的哪個位置。這些位置不是寫死在模組裡的，只要遊戲更新沒有改變那段程式碼的寫法，儀表就還找得到。
 3. **如何讀取。**每秒大約讀取 100 次，每次都使用有保護的讀取方式（讀不到就放棄，不會讓遊戲當掉）。整個過程不會執行遊戲的任何函式，不寫入，也不修改程式碼。哪一台是你的車，是依據遊戲自己的比賽進度紀錄判斷，而不是用猜的。是不是拉力賽，則是在每次比賽開始時和 15 秒後各查一次遊戲的物件表，看賽道上的車有沒有掛著遊戲的拉力賽駕駛輔助設定（`Rally_C`）。
 4. **如何偵測快捷鍵。**儀表視窗的執行緒每次被喚醒時，只有在遊戲視窗位於最上層的情況下，才會向 Windows 查詢 Ctrl、Shift、Alt 以及 S、G、B、T、P 這幾個鍵是否被按住（`GetAsyncKeyState`）。這只是查詢按鍵狀態，並不會攔截：沒有安裝鍵盤掛鉤，按鍵照常傳給遊戲，也不會記錄你按了其他哪些鍵。設成 `hotkeys=off` 時完全不會查詢。
-5. **如何繪製。**儀表會自己開一個透明、可穿透點擊、永遠置頂的視窗，用自己的 Direct3D 裝置畫好之後，交給 Windows 疊在遊戲上方。它不建立畫面輸出（swap chain），也不掛鉤 `Present`，因此 NVIDIA Smooth Motion 不會造成閃爍。代價是儀表不在遊戲本身的畫面中，用 NVIDIA 的遊戲錄影功能錄不到。
+5. **如何繪製。**儀表會自己開一個透明、可穿透點擊、永遠置頂的視窗，用自己的 Direct3D 裝置畫好之後，交給 Windows 疊在遊戲上方。它不建立畫面輸出（swap chain），也不掛鉤 `Present`，因此 NVIDIA Smooth Motion 不會造成閃爍。代價是儀表不在遊戲本身的畫面中，用 NVIDIA 的遊戲錄影功能錄不到。設定 `display=frame` 時做法不同：遊戲每交出一格畫面（`Present`）之前，模組會先把儀表畫進那一格，畫完再把遊戲的繪圖狀態原封不動地還回去，所以錄影和 Discord 分享遊戲視窗都看得到儀表。
 6. **它沒有做的事。**沒有驅動程式、沒有從外部注入、沒有開啟遊戲的處理程序去讀寫、沒有隱藏模組或視窗、沒有碰觸反作弊的任何部分，也沒有任何網路連線。視窗和 `version.dll` 都是一般看得見的東西。
 7. **診斷模式。**在 `settings.ini` 裡設定 `[meters] capture=1`（預設關閉）後，開車時會把你這台車的部分原始記憶體內容寫入檔案，讓作者研究遊戲裡還有哪些數據。這同樣只讀取。要不要開啟由你決定，沒有開啟就完全不會執行。
 
 ### 限制
 
 - 遊戲請使用視窗或無邊框視窗模式。在獨佔全螢幕模式下，可能看不到儀表視窗。
-- 錄影時錄不到儀表。請在 NVIDIA 開啟「桌面擷取」，或改用能錄整個螢幕的軟體。
+- 預設的視窗模式下，錄影和 Discord 分享遊戲視窗都拍不到儀表，做法請見上方的「直播和錄影」。
 - 遊戲更新後，讀取記憶體的方法可能失效，儀表就不會顯示。遇到這種情況請先移除，等待新版本。
 - 回報問題時請附上 `%LOCALAPPDATA%\RacingMasterMod\mod.log`。
 
@@ -206,9 +220,23 @@ margin=24
 boost_unit=bar
 ; the hotkeys (Ctrl+Shift+S, G, B, T, P): on or off
 hotkeys=on
+; where the meters are drawn: window = a see-through window of their own over the game (the default), frame = into the game's own picture (see "Streaming and recording" below)
+display=window
 ```
 
 If a car's rev limit cannot be read, the tachometer stays hidden. A line such as `rev_limit=9000` (1000 to 40000) tells it the limit yourself, and `mod.log` says whether that case came up.
+
+### Streaming and recording
+
+By default the meters are drawn in a separate see-through window, so Discord sharing only the game's window, NVIDIA's game recording and OBS's Game Capture all miss them. Two ways round it:
+
+- Share or record the whole screen: in Discord share your screen, in the NVIDIA app turn on Desktop capture, in OBS use Display Capture. No setting to change.
+- Write `display=frame` under `[meters]` in `settings.ini`. The meters are then drawn into the game's own picture, so sharing just the game's window or recording the game shows them. It takes effect the next time the game starts.
+
+What `display=frame` costs:
+
+- The mod has to hook the game's picture output, which gives the anti-cheat one more thing it could notice. The default `display=window` has no hook at all.
+- With NVIDIA Smooth Motion on, the meters may flicker. If they do, turn Smooth Motion off for this game in the NVIDIA app, or go back to `display=window`.
 
 ### Risk (the plain truth)
 
@@ -217,12 +245,12 @@ If a car's rev limit cannot be read, the tachometer stays hidden. A line such as
 - The game does not offer speed or revs to add-ons. To draw its own dials, the mod has to read them straight from the game's memory.
 - It reads your car's speed, revs, gear and class, and for the `pro` look also the power, torque, boost, tyre temperatures, G-force and the car's mass. To tell the rally event apart it also looks at whether the cars on the track carry the game's rally driving-assist settings. The numbers are already there; the game updates them all the time.
 - It only reads. It never changes a number, never changes a game file, never goes online and never sends anything out.
-- The dials are drawn in a separate transparent window laid over the game. The game's own picture is not touched.
+- By default the dials are drawn in a separate transparent window laid over the game, and the game's own picture is not touched. Only with `display=frame` are they drawn into the game's picture.
 
 **What we deliberately did to keep the footprint small:**
 
 - Read only: nothing is ever written to the game's memory.
-- No hook inside the game's code and no change to the game's code. This build does not even hook the game's picture output.
+- No change to the game's code. With the default `display=window` there is no hook at all, not even on the game's picture output; only if you choose `display=frame` is one hook set on the picture output, to draw the dials into it.
 - No game files changed, nothing online.
 - No hiding. The mod does not hide itself, does not bypass or switch off the anti-cheat, and nothing is pushed into the game from outside. If the game blocks it, that is the end of it.
 - It only starts inside the game. When another program loads it, it does nothing but pass calls on.
@@ -241,13 +269,13 @@ If a car's rev limit cannot be read, the tachometer stays hidden. A line such as
 2. **How it finds the numbers.** After start-up a thread looks through the game executable's data for Unreal Engine 4.26's name table and object table (recognised by their shape). Then, using the function names the game registers itself (`GetEngineRPM`, `GetSpeedKPH`, `GetCurrentGear` and so on), it finds the code that fetches each number and reads those few instructions to see where in the car's data structure each number lives. The places are not hard-coded, so a game update that does not change the shape of that code is still followed.
 3. **How it reads.** About 100 times a second, with guarded reads (an unreadable address is given up on, it cannot crash the game). No game function is ever run, nothing is written, no code is patched. Which car is yours is taken from the game's own race-progress record, not guessed. Whether a drive is the rally event is decided by looking through the game's object table at the start of the drive and again 15 seconds in, for the game's rally driving-assist settings (`Rally_C`) on the cars on the track.
 4. **How the hotkeys are noticed.** Each time the meter window's thread wakes, and only while the game's window is in front, it asks Windows once whether Ctrl, Shift, Alt and the letters S, G, B, T and P are held (`GetAsyncKeyState`). That is looking, not intercepting: there is no keyboard hook, the game still receives every key, and no other key is read. With `hotkeys=off` it asks nothing.
-5. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it.
+5. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it. With `display=frame` it works the other way: just before the game hands over each frame (`Present`), the mod draws the dials into that frame and then gives the game back its drawing state exactly as it was, so recordings and Discord's sharing of the game's window show them.
 6. **What it does not do.** No driver, no injection from outside, no opening of the game's process to read or write it, no hiding of the module or window, no touching of anything of the anti-cheat's, no network connection. The window and `version.dll` are ordinary, visible things.
 7. **Diagnostic mode.** `[meters] capture=1` in `settings.ini` (off by default) writes raw windows of your own car's memory to a file while you drive, so the author can find what else the game holds. Also read only. It is your choice, and when it is off nothing of it happens.
 
 ### Limits
 
 - Run the game windowed or borderless. In exclusive full screen the meter window may not be visible.
-- Recordings do not contain the meters. Turn on NVIDIA's Desktop capture, or use a recorder that captures the whole screen.
+- In the default window mode, recordings and Discord's sharing of the game's window do not show the meters; see "Streaming and recording" above.
 - A game update can break the way the numbers are found, and the meters then stay hidden. If that happens, remove it and wait for a new version.
 - When you report a problem, attach `%LOCALAPPDATA%\RacingMasterMod\mod.log`.
