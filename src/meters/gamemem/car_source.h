@@ -28,6 +28,10 @@
 namespace meters {
 namespace gamemem {
 
+// Where GetEngineRPM read the engine speed in the build the state's layout was studied in (43bf8d49b58). The pro layout and the flight recorder place
+// the engine region, and everything after it, relative to this.
+constexpr int32_t kStudiedRpmField = 0xF618;
+
 struct CarSample {
     bool hasSpeed = false;
     bool hasRpm = false;
@@ -109,6 +113,9 @@ public:
     uintptr_t Car() const { return car_; }
     // The car's state block (the place its getters read), for the flight recorder. False when it cannot be found.
     bool StateAddress(uintptr_t* core) const { return car_ != 0 && StateOf(car_, core); }
+    // How far the state's engine region, and everything after it, sits from where the build it was studied in had it: the engine speed's place minus
+    // kStudiedRpmField (the game update of 2026-12-02 moved it by 0x4050). 0 while the engine speed's getter is not decoded.
+    int32_t LayoutShift() const { return rpm_.ok ? rpm_.fieldDisp - kStudiedRpmField : 0; }
     // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
     // `ambiguous`: called while cars exist but none can be told as the player's: a few lines every 6 seconds (up to 12 in all) say what the record holds, so a
     // retried race that stays hidden can be understood from the log.

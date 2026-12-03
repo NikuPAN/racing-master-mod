@@ -117,8 +117,10 @@ executable (exec thunk, getter `mov rcx,[rcx+0x38]` ... `jmp body`, body `cmp by
 and confirmed on a capture of that build (axes unit length in all 1326 records, lateral G -6.7 to +5.7).
 Since then: `DecodeLateralGetter` (`car_decode.cpp`) reads those four places from the game's own code, `CarFinder` uses them (log line "the G-force is read from the
 places GetLateralG uses"), and without the decode `ProLayoutFor` keeps the acceleration and the axes unmoved and shifts only the divisor and the flag. The flight
-recorder's windows are still at the studied build's places and its full-state window stops at 0x46000, so **a capture of the updated build holds none of the
-G-force's divisor and flag** (`capture` shifting its blocks is still to do). After any game update run `out\gamecheck.exe` and compare its GetLateralG line.
+recorder follows the same rule since 2026-12-03 (`RecorderWrite`'s `shift`, `CarFinder::LayoutShift`): the blocks of the engine's fields (1, 4, 8, 9, 10) are read
+at the studied place plus the shift, the others stay put, the whole-state copy grows by the shift, and the capture's header says `layout shift:` with every
+block's real base, which `tools/analyze-capture.py` reads (run 55b checks it against the stand-in game's shift of -0xE000). After any game update run
+`out\gamecheck.exe` and compare its GetLateralG line.
 
 ## Risks the owner has accepted
 

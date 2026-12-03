@@ -21,32 +21,37 @@ namespace {
 struct Block {
     uint16_t id;
     char kind;           // 'S' state block, 'C' car object, 'T' the car object's tyre array, 'A' the car object's outer object (its actor), 'U' a tyre array on the actor
-    uint32_t base;
+    bool moves;          // in the part of the state a game update moved: read at base + the layout shift
+    uint32_t base;       // in the build the windows were studied in (43bf8d49b58)
     uint32_t size;
     const char* what;
 };
 
 // Where the game's own getters read (offline, 2026-11-30; build 43bf8d49b58). Kinds S and C are displacements; T is the TArray at C+0xD0
 // (Data, Num at +8, Max at +12) of 64-byte entries, written as the 16-byte array header and then up to 8 entries.
+// The game update of 2026-12-02 moved the state's engine region and everything after it by 0x4050 bytes and left the parts before it where they were
+// (on the new build GetLateralSpeed still reads +0xD980, GetDownforcePressurePointOnRoad +0xE904, GetLateralG's vectors +0x4B0 and +0xD9A0). The windows
+// marked as moving follow the engine speed's place (CarFinder::LayoutShift); window 8, just before the engine region, is assumed to move with it.
 const Block kBlocks[] = {
-    {1, 'S', 0xF200, 0x600, "engine region of the state: GetEngineChargeMaxBoost +0xF2F8, its rpm +0xF2FC, GetTurboMisfiring +0xF578, rpm +0xF618, rev limit +0xF50C, fuel engine +0xF60C, gear +0xF7B0"},
-    {2, 'S', 0xD900, 0x140, "velocity region of the state: GetLateralSpeed reads +0xD980 and +0xD9A0"},
-    {3, 'S', 0x480, 0x60, "axis vectors of the state: GetLateralG dots +0xD9A0 with +0x4B0"},
-    {4, 'S', 0x453C0, 0x20, "GetLateralG's flag +0x453D0 and divisor +0x453D4"},
-    {5, 'S', 0xE800, 0x200, "downforce region: GetDownforcePressurePointOnRoad +0xE904"},
-    {6, 'C', 0x0, 0x100, "head of the car object (+0x38 is the state pointer)"},
-    {7, 'C', 0xF00, 0x200, "physics part of the car object: GetPhysicsAcceleration reads +0xFE4..+0xFEC"},
-    {20, 'T', 0xD0, 16 + 8 * 64, "tyre array of the car object: FCarTyreStateInfo, 64 bytes each (the first capture found no array here: +0xD0 of the car object holds pointers)"},
-    {8, 'S', 0xF000, 0x200, "state, the region before the engine region"},
-    {9, 'S', 0xF800, 0x800, "state, after the gear: more of the engine and drivetrain"},
-    {10, 'S', 0x10800, 0x100, "state around the speed at +0x10888"},
-    {11, 'A', 0x0, 0x400, "head of the car object's outer object (its actor): the GetTyreStateInfos array is expected at +0xD0 of whichever object its code was called on"},
-    {21, 'U', 0xD0, 16 + 8 * 64, "tyre array read at +0xD0 of the actor (header, then up to 8 entries of 64 bytes)"},
+    {1, 'S', true, 0xF200, 0x600, "engine region of the state: GetEngineChargeMaxBoost +0xF2F8, its rpm +0xF2FC, GetTurboMisfiring +0xF578, rpm +0xF618, rev limit +0xF50C, fuel engine +0xF60C, gear +0xF7B0"},
+    {2, 'S', false, 0xD900, 0x140, "velocity region of the state: GetLateralSpeed reads +0xD980 and +0xD9A0"},
+    {3, 'S', false, 0x480, 0x60, "axis vectors of the state: GetLateralG dots +0xD9A0 with +0x4B0"},
+    {4, 'S', true, 0x453C0, 0x20, "GetLateralG's flag +0x453D0 and divisor +0x453D4"},
+    {5, 'S', false, 0xE800, 0x200, "downforce region: GetDownforcePressurePointOnRoad +0xE904"},
+    {6, 'C', false, 0x0, 0x100, "head of the car object (+0x38 is the state pointer)"},
+    {7, 'C', false, 0xF00, 0x200, "physics part of the car object: GetPhysicsAcceleration reads +0xFE4..+0xFEC"},
+    {20, 'T', false, 0xD0, 16 + 8 * 64, "tyre array of the car object: FCarTyreStateInfo, 64 bytes each (the first capture found no array here: +0xD0 of the car object holds pointers)"},
+    {8, 'S', true, 0xF000, 0x200, "state, the region before the engine region"},
+    {9, 'S', true, 0xF800, 0x800, "state, after the gear: more of the engine and drivetrain"},
+    {10, 'S', true, 0x10800, 0x100, "state around the speed at +0x10888"},
+    {11, 'A', false, 0x0, 0x400, "head of the car object's outer object (its actor): the GetTyreStateInfos array is expected at +0xD0 of whichever object its code was called on"},
+    {21, 'U', false, 0xD0, 16 + 8 * 64, "tyre array read at +0xD0 of the actor (header, then up to 8 entries of 64 bytes)"},
 };
 // Every 16th record (every 4 seconds) also holds the whole state block, page by page (an unreadable page is zeros), for finding slow numbers such as
-// tyre temperatures by how they move over a drive. Block id 40, kind F, 0x46000 bytes from the state's start; ok is 1 when any page was readable.
+// tyre temperatures by how they move over a drive. Block id 40, kind F, from the state's start: 0x46000 bytes in the studied build, grown by the layout
+// shift (rounded up to a page) so the moved tail is still in it; ok is 1 when any page was readable.
 constexpr uint16_t kFullStateId = 40;
-constexpr uint32_t kFullStateSize = 0x46000;
+constexpr uint32_t kFullStateStudied = 0x46000;
 constexpr unsigned kFullStateEvery = 16;
 unsigned g_recordCount = 0;
 constexpr uint64_t kMaxFileBytes = 96ull * 1024 * 1024;
@@ -55,12 +60,57 @@ HANDLE g_file = INVALID_HANDLE_VALUE;
 uint64_t g_written = 0;
 bool g_full = false;
 bool g_tried = false;
+bool g_headerDone = false;
+
+uint32_t FullStateSize(int32_t shift) {
+    if (shift <= 0) return kFullStateStudied;
+    const uint64_t size = (static_cast<uint64_t>(kFullStateStudied) + static_cast<uint64_t>(shift) + 0xFFF) & ~0xFFFull;
+    return size > 0x100000 ? 0x100000 : static_cast<uint32_t>(size);   // a shift past 1 MB would be a misread, not a layout
+}
+
+// Where a window is read in this run, or -1 when the shift would put it before the block's start.
+int64_t PlaceOf(const Block& b, int32_t shift) {
+    const int64_t at = static_cast<int64_t>(b.base) + (b.moves ? shift : 0);
+    return at < 0 ? -1 : at;
+}
+
+void Hex(char* out, size_t size, int64_t value) {
+    if (value < 0) {
+        snprintf(out, size, "-0x%llX", static_cast<unsigned long long>(-value));
+    } else {
+        snprintf(out, size, "0x%llX", static_cast<unsigned long long>(value));
+    }
+}
 
 bool WriteAll(const void* data, size_t size) {
     DWORD done = 0;
     if (!WriteFile(g_file, data, static_cast<DWORD>(size), &done, nullptr) || done != size) return false;
     g_written += size;
     return true;
+}
+
+// The header: the magic, then the length of a text that lists the blocks where this run reads them, then the text.
+bool WriteHeader(int32_t shift) {
+    char shiftText[32];
+    Hex(shiftText, sizeof(shiftText), shift);
+    std::string text = "build: see mod.log\nrecord: u32 'REC1', u32 length, u64 ms, f32 speed km/h, f32 rpm, i32 gear, f32 rev limit, u32 block count, then per block "
+                       "u16 id, u16 ok, u32 length, bytes\n";
+    char line[600];
+    snprintf(line, sizeof(line), "layout shift: %s (the engine speed is at state +0x%X; the bases below are where this run reads, the studied build's place plus "
+             "this for the windows in the moved part)\n", shiftText, static_cast<unsigned>(kStudiedRpmField + shift));
+    text += line;
+    for (const Block& b : kBlocks) {
+        char base[32];
+        Hex(base, sizeof(base), PlaceOf(b, shift));
+        snprintf(line, sizeof(line), "block %u kind %c base %s size 0x%X: %s%s\n", static_cast<unsigned>(b.id), b.kind, base, static_cast<unsigned>(b.size), b.what,
+                 b.moves && shift != 0 ? " (offsets in this text are the studied build's)" : "");
+        text += line;
+    }
+    snprintf(line, sizeof(line), "block 40 kind F base 0x0 size 0x%X: the whole state block, page by page, in every 16th record (unreadable pages are zeros)\n",
+             static_cast<unsigned>(FullStateSize(shift)));
+    text += line;
+    const uint32_t length = static_cast<uint32_t>(text.size());
+    return WriteAll("RMMCAP01", 8) && WriteAll(&length, 4) && WriteAll(text.data(), text.size());
 }
 
 }  // namespace
@@ -88,20 +138,7 @@ bool RecorderOpen() {
         Log("meters: capture is on, but the file could not be made in %s (error %lu)", "the capture folder", GetLastError());
         return false;
     }
-    // The header: the magic, then the length of a text that lists the blocks, then the text.
-    std::string text = "build: see mod.log\nrecord: u32 'REC1', u32 length, u64 ms, f32 speed km/h, f32 rpm, i32 gear, f32 rev limit, u32 block count, then per block "
-                       "u16 id, u16 ok, u32 length, bytes\n";
-    for (const Block& b : kBlocks) {
-        char line[400];
-        snprintf(line, sizeof(line), "block %u kind %c base 0x%X size 0x%X: %s\n", static_cast<unsigned>(b.id), b.kind, static_cast<unsigned>(b.base),
-                 static_cast<unsigned>(b.size), b.what);
-        text += line;
-    }
-    text += "block 40 kind F base 0x0 size 0x46000: the whole state block, page by page, in every 16th record (unreadable pages are zeros)\n";
-    const uint32_t length = static_cast<uint32_t>(text.size());
-    WriteAll("RMMCAP01", 8);
-    WriteAll(&length, 4);
-    WriteAll(text.data(), text.size());
+    // The header is written with the first record, when the layout shift is known (writeHeader below).
     char path8[MAX_PATH * 3] = "";
     LogUtf8(path, path8, sizeof(path8));
     Log("meters: capture is on: four times a second while a car is driven the raw car memory the game's boost, tyre, suspension and G-force getters read "
@@ -109,8 +146,16 @@ bool RecorderOpen() {
     return true;
 }
 
-void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSample& s) {
+void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, int32_t shift, const CarSample& s) {
     if (g_file == INVALID_HANDLE_VALUE || g_full || !car || !core) return;
+    if (!g_headerDone) {
+        g_headerDone = true;
+        if (!WriteHeader(shift)) {
+            g_full = true;
+            Log("meters: the capture file could not be written to (error %lu), so nothing is recorded this run", GetLastError());
+            return;
+        }
+    }
     if (g_written >= kMaxFileBytes) {
         g_full = true;
         Log("meters: the capture file reached 96 MB, so nothing more is recorded this run");
@@ -139,7 +184,8 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
         std::vector<uint8_t> data(b.size, 0);
         bool ok = false;
         if (b.kind == 'S') {
-            ok = ReadMemory(core + b.base, data.data(), b.size);
+            const int64_t at = PlaceOf(b, shift);
+            ok = at >= 0 && ReadMemory(core + static_cast<uintptr_t>(at), data.data(), b.size);
         } else if (b.kind == 'C') {
             ok = ReadMemory(car + b.base, data.data(), b.size);
         } else if (b.kind == 'A') {
@@ -163,13 +209,14 @@ void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSampl
         put(data.data(), data.size());
     }
     if (fullState) {
-        std::vector<uint8_t> data(kFullStateSize, 0);
+        const uint32_t fullSize = FullStateSize(shift);
+        std::vector<uint8_t> data(fullSize, 0);
         bool any = false;
-        for (uint32_t page = 0; page < kFullStateSize; page += 0x1000) {
+        for (uint32_t page = 0; page < fullSize; page += 0x1000) {
             if (ReadMemory(core + page, data.data() + page, 0x1000)) any = true;
         }
         const uint16_t id = kFullStateId, flag = any ? 1 : 0;
-        const uint32_t size = kFullStateSize;
+        const uint32_t size = fullSize;
         put(&id, 2);
         put(&flag, 2);
         put(&size, 4);

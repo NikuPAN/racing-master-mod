@@ -244,7 +244,7 @@ bool CarFinder::FindGetters(const ImageInfo& image) {
     // moves the whole block is followed; anything else switches the extras off).
     proOn_ = false;
     if (rpm_.ok && chargeType_.ok && maxBoost_.ok && power_.ok && torque_.ok && maxTorque_.ok) {
-        const int32_t shift = rpm_.fieldDisp - 0xF618;
+        const int32_t shift = rpm_.fieldDisp - kStudiedRpmField;
         proLayout_ = ProLayoutFor(shift);
         // The G-force's inputs are read from the game's own GetLateralG when its code has the shape the decoder knows: the game update of 2026-12-02 moved the
         // state's tail (the divisor, the flag, everything after the engine) by 0x4050 bytes but left the acceleration vector and the axes where they were, so one
@@ -1232,7 +1232,7 @@ DWORD WINAPI CarThread(void*) {
             if (capturing && now >= captureAt) {
                 captureAt = now + 250;   // four records a second
                 uintptr_t core = 0;
-                if (finder->StateAddress(&core)) RecorderWrite(now, finder->Car(), core, sample);
+                if (finder->StateAddress(&core)) RecorderWrite(now, finder->Car(), core, finder->LayoutShift(), sample);
             }
             if (!loggedFirst) {
                 loggedFirst = true;

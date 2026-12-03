@@ -863,8 +863,11 @@ try {
     $captureFile = Get-ChildItem $captureRoot -Filter 'capture-*.bin' -ErrorAction SilentlyContinue | Select-Object -First 1
     Record 'capture: the log says the flight recorder is on and where its file is, read only' ($panelRun.Log.Contains('meters: capture is on: four times a second while a car is driven') -and $panelRun.Log.Contains('(read only; at most 96 MB)'))
     $captureBytes = if ($captureFile) { [IO.File]::ReadAllBytes($captureFile.FullName) } else { @() }
-    $captureText = if ($captureBytes.Length -gt 12) { [Text.Encoding]::ASCII.GetString($captureBytes, 0, [Math]::Min($captureBytes.Length, 1200)) } else { '' }
-    Record 'capture: the file starts with RMMCAP01 and lists its blocks (state, car object and tyre array)' ($captureText.StartsWith('RMMCAP01') -and $captureText.Contains('block 1 kind S base 0xF200') -and $captureText.Contains('block 20 kind T base 0xD0'))
+    $captureText = if ($captureBytes.Length -gt 12) { [Text.Encoding]::ASCII.GetString($captureBytes, 0, [Math]::Min($captureBytes.Length, 6000)) } else { '' }
+    Record 'capture: the file starts with RMMCAP01 and lists its blocks (state, car object and tyre array)' ($captureText.StartsWith('RMMCAP01') -and $captureText.Contains('block 20 kind T base 0xD0'))
+    # The stand-in keeps the engine speed at 0x1618, so the layout shift is -0xE000: the engine region's window moves with it (0xF200 -> 0x1200), the velocity
+    # window (a part the game update of 2026-12-02 left in place) does not, and the whole-state block keeps its studied size.
+    Record 'capture: the windows follow the layout shift (engine region at 0x1200 for the stand-in''s -0xE000, velocity region unmoved at 0xD900)' ($captureText.Contains('layout shift: -0xE000 (the engine speed is at state +0x1618') -and $captureText.Contains('block 1 kind S base 0x1200 ') -and $captureText.Contains('block 2 kind S base 0xD900 ') -and $captureText.Contains('block 40 kind F base 0x0 size 0x46000'))
     Record 'capture: the file holds more than one record (REC1)' ($captureBytes.Length -gt 3000 -and ([Text.Encoding]::ASCII.GetString($captureBytes)).Split(@('REC1'), [StringSplitOptions]::None).Count -ge 3)
     Record 'capture: nothing is reported wrong' (-not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('frame code failed') -and -not $panelRun.Log.Contains('could not be written'))
 

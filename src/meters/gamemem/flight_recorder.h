@@ -23,7 +23,9 @@ struct CarSample;
 bool RecorderOpen();
 
 // One record: the time, the decoded numbers the skin uses, and the raw windows of `car` (the car object) and `core` (its state block).
-void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, const CarSample& sample);
+// `shift` is CarFinder::LayoutShift(): the windows in the part of the state a game update moved (the engine region and after) are read that much
+// further on. The file's header, written with the first record, lists every window where it was really read and the shift itself.
+void RecorderWrite(uint64_t nowMs, uintptr_t car, uintptr_t core, int32_t shift, const CarSample& sample);
 
 }  // namespace gamemem
 }  // namespace meters

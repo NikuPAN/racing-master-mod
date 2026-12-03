@@ -48,6 +48,14 @@ def read_capture(path):
     return header, blocks, records
 
 
+def layout_shift(header):
+    """How far the state's engine region and everything after it sit from the studied build (the 'layout shift:' line; 0 in files made before it)."""
+    for line in header.splitlines():
+        if line.startswith('layout shift: '):
+            return int(line.split()[2], 16)
+    return 0
+
+
 def floats(raw):
     n = len(raw) // 4
     return struct.unpack('<%df' % n, raw[:n * 4])
@@ -105,16 +113,18 @@ def tyres(records):
             i, j, j * 4, min(good), max(good), sum(good) / len(good), good[0], good[-1]))
 
 WHEEL_BASE, WHEEL_STRIDE = 0xF9B8, 0x3C0   # found in the second capture (2026-11-30): three temperatures (kelvin) per wheel, a wheel structure every 0x3C0
+                                           # (the studied build's place; it moves with the layout shift, as the engine region does)
 
 
-def wheels(records):
-    """Tyre temperatures from the whole-state dumps: three floats in kelvin at state+0xF9B8 + wheel*0x3C0 (wheels 0 to 3: rear left, rear right, front left, front right)."""
+def wheels(records, shift):
+    """Tyre temperatures from the whole-state dumps: three floats in kelvin at state+0xF9B8 (+ the layout shift) + wheel*0x3C0 (wheels 0 to 3: rear left,
+    rear right, front left, front right)."""
     full = [r for r in records if 40 in r['blocks'] and r['blocks'][40][0]]
     print('whole-state dumps: %d' % len(full))
     if not full:
         return
     for w in range(4):
-        off = WHEEL_BASE + w * WHEEL_STRIDE
+        off = WHEEL_BASE + shift + w * WHEEL_STRIDE
         series = [struct.unpack_from('<3f', r['blocks'][40][1], off) for r in full]
         good = [s for s in series if all(sane(v) and 200 < v < 500 for v in s)]
         if not good:
@@ -136,7 +146,7 @@ def lateral(records):
         div = struct.unpack_from('<f', r['blocks'][4][1], 0x14)[0]
         if flag == 0 and div:
             out.append((r['ms'], sum(a * b for a, b in zip(v[:3], axis[:3])) / div, r['speed'], v, axis, div))
-    print('lateral G as the game computes it (vector at +0xD9A0 dot axis at +0x4B0, over +0x453D4): %d samples' % len(out))
+    print('lateral G as the game computes it (vector at +0xD9A0 dot axis at +0x4B0, over the divisor in block 4): %d samples' % len(out))
     if out:
         g = [o[1] for o in out]
         print('  min %.2f  max %.2f  mean %.3f; divisor %.3f; example vector %s axis %s' % (min(g), max(g), sum(g) / len(g), out[0][5], tuple(round(x, 3) for x in out[0][3][:3]), tuple(round(x, 3) for x in out[0][4][:3])))
@@ -172,17 +182,19 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     header, blocks, records = read_capture(sys.argv[1])
+    shift = layout_shift(header)
     want = sys.argv[2:] or ['summary', 'tyres', 'wheels', 'boost', 'lateral', 'accel', 'scan']
     if not records:
         raise SystemExit('no records')
     if 'summary' in want:
+        print('layout shift: %s0x%X' % ('-' if shift < 0 else '', abs(shift)))
         summary(header, blocks, records)
     if 'tyres' in want:
         tyres(records)
     if 'wheels' in want:
-        wheels(records)
+        wheels(records, shift)
     if 'boost' in want:
-        scan(records, 1, 'engine region of the state (+0xF200), boost and turbo are expected here', 20)
+        scan(records, 1, 'engine region of the state (+0x%X), boost and turbo are expected here' % blocks[1]['base'], 20)
     if 'lateral' in want:
         lateral(records)
     if 'accel' in want:
