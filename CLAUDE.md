@@ -16,8 +16,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   (`[meters] hotkeys`, Ctrl+Shift+S/G/B/T/P), 60 % opaque faces in both skins, and follows the game update of 2026-12-02 (G-force places from
   `GetLateralG`, `meters-memory.md`). Release notes `docs/release/CHANGELOG-hud.md`, install text `docs/release/INSTALL-hud.txt`. The README is
   now a landing page plus `docs/music-player.md` and `docs/meters.md`. Not yet confirmed in the real game: the retry-race fix, the hotkeys
-  themselves, electric cars' power on the grid. The owner may send a video for the meters page (upload it as a release asset after checking
-  that the player ID and name are hidden).
+  themselves, electric cars' power on the grid. The owner's two videos (2026-12-03) are on the meters page: a 12 s looping GIF each in
+  `docs/screenshots/meters-{pro,normal}.gif` (GitHub plays inline video only for files dragged into its web editor) and the full clips, sound
+  removed, as assets of the `hud-v0.3.0` release. Every frame was checked for the player ID and name first; do the same for any new footage.
 
 - **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
   speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The

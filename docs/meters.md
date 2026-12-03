@@ -18,7 +18,15 @@
 
 **normal**：左邊是較小的時速表，右邊是較大的轉速表。時速表的最大刻度依車輛等級而定（Sport 260、Performance 300、Extreme 360 km/h）；轉速表的最大刻度，是把這台車的斷油轉速四捨五入到千位，再加一千轉。
 
+![normal 外觀的實際行車畫面](screenshots/meters-normal.gif)
+
+（上圖是前 12 秒，循環播放。[完整影片，30 秒，無聲](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-normal.mp4)）
+
 **pro**：只有一個大型轉速表，放在最右邊，其他資訊都排在它周圍。
+
+![pro 外觀的實際行車畫面](screenshots/meters-pro.gif)
+
+（上圖是前 12 秒，循環播放。[完整影片，22 秒，無聲](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-pro.mp4)）
 
 - **錶盤**：上半部顯示檔位，下半部顯示車速。車速下方是一條功率條，再往下是目前的功率（kW）和扭力（N·m，只顯示數字）。功率條依照目前功率占這台車在遊戲中標示的最大功率的比例填滿，所以每台車都會在達到自己的最大功率時剛好填滿。
 - **胎溫**：錶盤上方的四個方塊，分別標示 FL、FR、RL、RR（左前、右前、左後、右後），方塊裡是輪胎溫度。未滿 50 度顯示藍色，50 到 79 度綠色，80 到 98 度黃色，99 度以上紅色。
@@ -134,7 +142,15 @@ The warnings on the [front page](../README.md) apply too: the game does not allo
 
 **normal**: a smaller speedometer on the left and a bigger tachometer on the right. The speedometer's top mark follows the car's class (Sport 260, Performance 300, Extreme 360 km/h). The tachometer's top mark is the car's rev limit rounded to the nearest 1000, plus 1000.
 
+![The normal look during a race](screenshots/meters-normal.gif)
+
+(The first 12 seconds, looping. [Full video, 30 seconds, no sound](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-normal.mp4).)
+
 **pro**: one combined tachometer at the far right, with everything else around it.
+
+![The pro look during a race](screenshots/meters-pro.gif)
+
+(The first 12 seconds, looping. [Full video, 22 seconds, no sound](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-pro.mp4).)
 
 - **The dial**: the gear in the upper half, the speed in the lower half. Under the speed is a power bar, and under that the power (kW) and the torque (Nm, as a number only). The bar fills by the current power over the car's own claimed maximum power, so every car reaches a full bar at its own maximum.
 - **Tyres**: four squares above the dial marked FL, FR, RL and RR (front left, front right, rear left, rear right), each showing the tyre's temperature. Blue is under 50 degrees, green 50 to 79, yellow 80 to 98, red 99 and up.
