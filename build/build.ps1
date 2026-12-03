@@ -240,6 +240,7 @@ $loaderSources = @(
     'src\core\present_hook.cpp',
     'src\core\game_close.cpp',
     'src\core\present_probe.cpp',
+    'src\core\smooth_motion.cpp',
     'src\core\worker.cpp',
     'src\music\remote\remote.cpp',
     'src\music\remote\app_names.cpp'
