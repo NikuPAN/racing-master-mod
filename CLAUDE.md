@@ -20,6 +20,13 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   `docs/screenshots/meters-{pro,normal}.gif` (GitHub plays inline video only for files dragged into its web editor) and the full clips, sound
   removed, as assets of the `hud-v0.3.0` release. Every frame was checked for the player ID and name first; do the same for any new footage.
 
+- **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
+  engine power". The car's state holds no rally signal, so a log-only probe (`src/meters/gamemem/scene_probe.cpp`, `meters probe:` lines in `mod.log`) lists the game's
+  names holding rally / lali / wrc / drift / boost once per run, and the worlds (map packages), game mode objects and matching objects at each drive. The power stays
+  the engine's number until a detector is proven; `push_power.h` and its test stay untracked until then. **Waiting on the owner:** one rally stage and one ordinary
+  race with this branch's hud build (handed over before the full suite of the last two commits ran; run it after the game is closed). Also on the branch: the flight
+  recorder follows the layout shift, and the G meter now really uses the places the game's GetLateralG reads (the decode had been copied after the choice).
+  Details: `docs/agent-notes/meters-rally.md`.
 - **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
   speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
   owner's choices: **first read the game's own meter from the finished frame** (chosen 2026-11-25 while the music

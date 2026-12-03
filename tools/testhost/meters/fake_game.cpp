@@ -372,6 +372,23 @@ void BuildFakeGame() {
     Put64(g_rivalVehicle + kOwnerField, reinterpret_cast<uint64_t>(g_rivalPawn));
     SetFakeManagerHolds(1);
 
+    // What the scene probe (src/meters/gamemem/scene_probe.h) looks for: the world being played in its map's package, a game mode
+    // (a class derived from GameModeBase) with its default object and its instance, an enum value with "Rally" in the name pool only, and
+    // a UI name that holds "lali" inside a word (not a match).
+    uint8_t* engine = NewObject("/Script/Engine", package, nullptr);
+    uint8_t* worldClass = NewObject("World", klass, engine);
+    SetSuper(worldClass, object);
+    uint8_t* mapPackage = NewObject("/Game/Maps/FakeStage_Rally", package, nullptr);
+    NewObject("FakeStage_Rally", worldClass, mapPackage);
+    uint8_t* modeBase = NewObject("GameModeBase", klass, engine);
+    SetSuper(modeBase, object);
+    uint8_t* modeClass = NewObject("BP_FakeRallyMode_C", klass, fakePackage);
+    SetSuper(modeClass, modeBase);
+    NewObject("Default__BP_FakeRallyMode_C", modeClass, fakePackage);
+    NewObject("BP_FakeRallyMode_C_0", modeClass, mapPackage);
+    AddName("EFakeEvent::Rally");
+    AddName("HorizontalAlignment");
+
     // Thousands of other objects, as in any game.
     uint8_t* filler = nullptr;
     while (g_next < kObjectCount) {

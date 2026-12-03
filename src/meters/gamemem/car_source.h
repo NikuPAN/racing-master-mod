@@ -116,6 +116,8 @@ public:
     // How far the state's engine region, and everything after it, sits from where the build it was studied in had it: the engine speed's place minus
     // kStudiedRpmField (the game update of 2026-12-02 moved it by 0x4050). 0 while the engine speed's getter is not decoded.
     int32_t LayoutShift() const { return rpm_.ok ? rpm_.fieldDisp - kStudiedRpmField : 0; }
+    // The game's tables, for the scene probe (scene_probe.h).
+    const UeReader& Ue() const { return ue_; }
     // Every vehicle component with a car state and what it says, for working out which car is the player's (a few lines each time).
     // `ambiguous`: called while cars exist but none can be told as the player's: a few lines every 6 seconds (up to 12 in all) say what the record holds, so a
     // retried race that stays hidden can be understood from the log.

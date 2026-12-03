@@ -1,5 +1,6 @@
 #include "car_source.h"
 #include "flight_recorder.h"
+#include "scene_probe.h"
 
 #include "../../core/log.h"
 
@@ -1118,6 +1119,7 @@ DWORD WINAPI CarThread(void*) {
                     }
                 } else {
                     Log("meters: the game's memory is readable; waiting for a car");
+                    LogProbeNames(finder->Ue());   // log only: what could tell a rally stage apart (docs/agent-notes/meters-rally.md)
                 }
             }
             Sleep(250);
@@ -1238,6 +1240,7 @@ DWORD WINAPI CarThread(void*) {
                     static_cast<double>(sample.estTopSpeed));
                 // Who else is on the track right now, and again a while into the race (when the cars are moving).
                 finder->LogRacers();
+                LogScene(finder->Ue());   // log only: the world, the game mode and the rally-looking objects of this drive
                 racerLogAt = now + 15000;
             }
             if (racerLogAt != 0 && now >= racerLogAt) {
