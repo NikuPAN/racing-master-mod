@@ -429,10 +429,12 @@ $builtVariants += (Copy-Variant 'music' $musicDll)
 # No music engine, no media remote, no panel, no hook on the game's present call, no creation watch, no window procedure; only the files
 # the meter window needs from the panel's folder (Dear ImGui's error policy). Direct3D, user32 and the shader compiler are all it loads.
 $hudVariantObj = Join-Path $obj 'variant-hud'
-$hudNames = @('dllmain.obj', 'proxy.obj', 'log.obj', 'settings.obj')
+# The frame hook's core files are linked too; the worker installs them only with [meters] display=frame (the default draws in a window).
+$hudNames = @('dllmain.obj', 'proxy.obj', 'log.obj', 'settings.obj', 'vtable_patch.obj', 'dxgi_probe.obj', 'creation_watch.obj',
+              'present_hook.obj', 'present_probe.obj', 'smooth_motion.obj')
 $hudLoader = @($loaderObjects | Where-Object { $hudNames -contains [IO.Path]::GetFileName($_) }) + @(Build-Objects @('src\core\worker_hud.cpp') @() $hudVariantObj)
-$hudGlue = @(Build-Objects $meterGlueSources ($uiIncludes + @('/DRMM_HUD_ONLY')) $hudVariantObj)
-$hudErrors = @($uiObjects | Where-Object { [IO.Path]::GetFileName($_) -eq 'imgui_errors.obj' })
+$hudGlue = @(Build-Objects ($meterGlueSources + @('src\meters\frame\meter_frame.cpp')) ($uiIncludes + @('/DRMM_HUD_ONLY')) $hudVariantObj)
+$hudErrors = @($uiObjects | Where-Object { @('imgui_errors.obj', 'frame_draw.obj') -contains [IO.Path]::GetFileName($_) })
 $hudResObject = Join-Path $hudVariantObj 'version.res'
 Invoke-Tool $rc @('/nologo', '/DRMM_HUD', "/fo$hudResObject", (Join-Path $root 'src\loader\version.rc'))
 $hudDelayLoads = @('USER32.dll', 'd3dcompiler_47.dll')

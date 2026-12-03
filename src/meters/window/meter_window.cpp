@@ -75,17 +75,7 @@ struct State {
 // each time the window's thread wakes, and nothing is intercepted (the game still gets the keys). Not in the test host, which never receives real keys.
 void PollHotkeys(State* s) {
     if (!s->settings.hotkeys || s->testHost) return;
-    static const int letters[5] = {'S', 'G', 'B', 'T', 'P'};
-    const bool front = s->game && GetForegroundWindow() == s->game;
-    const bool modifiers = front && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) && !(GetAsyncKeyState(VK_MENU) & 0x8000);
-    for (int i = 0; i < 5; ++i) {
-        const bool down = modifiers && (GetAsyncKeyState(letters[i]) & 0x8000);
-        if (down && !s->keyWasDown[i]) {
-            if (i == 0) MetersSwitchSkin();
-            else MetersToggleGroup(static_cast<char>(letters[i]));
-        }
-        s->keyWasDown[i] = down;
-    }
+    MetersPollHotkeys(s->game, s->keyWasDown);
 }
 
 LRESULT CALLBACK MeterWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {

@@ -20,9 +20,13 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   `docs/screenshots/meters-{pro,normal}.gif` (GitHub plays inline video only for files dragged into its web editor) and the full clips, sound
   removed, as assets of the `hud-v0.3.0` release. Every frame was checked for the player ID and name first; do the same for any new footage.
 
-- **Meters 0.4.0 (branch `meters/rally-power`, version set 2026-12-04, not pushed):** the owner chose to release the rally power as hud 0.4.0
-  (page and changelog written, the probe removed). Merge, push and the `hud-v0.4.0` tag wait for the owner's word. **Next, meters 0.5.0:** an
-  opt-in `[meters] display=frame` for the hud build so screen sharing and recordings see the meters (`docs/agent-notes/meters-in-frame-option.md`).
+- **Meters 0.4.0 released (tag `hud-v0.4.0`, 2026-12-04, the owner's word):** the rally power; main pushed. The public zip was downloaded
+  and checked (SHA-256, FileVersion 0.4.0; the music player stays Latest).
+- **Meters 0.5.0 (branch `meters/in-frame`, 2026-12-04, not pushed):** an opt-in `[meters] display=frame` for the hud build so screen sharing
+  and recordings see the meters (the owner's choice; `docs/agent-notes/meters-in-frame-option.md`). Built: `src/core/frame_draw` (the panel's
+  frame steps, shared), `src/core/smooth_motion`, `src/meters/frame/meter_frame.cpp`, the hud worker's frame path, hotkeys in both modes;
+  runs 56d-56e. Page and changelog written. **Waiting on the owner:** a game test on the throwaway account with `display=frame`, once with
+  Smooth Motion on and once off, and whether Discord's game-window share shows the meters. The version stays 0.4.0 until the release is agreed.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
@@ -262,7 +266,7 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.
                                                                    # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
                                                                    # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
                                                                    # The owner copies from out\<name>\. docs/agent-notes/builds.md.
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 73 hidden runs, 991 checks (2026-12-04), exit 0 = pass (about 25 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 75 hidden runs, 996 checks (2026-12-04), exit 0 = pass (about 25 min)
 powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1 -Scope meters  # meterstest + runs 48-56c only, for meters-only commits (see the rules)
 ```
 
@@ -377,8 +381,10 @@ demo=0               ; 1 = the skin follows a made-up drive (src/meters/demo_sou
                      ; the game's memory (the default). For skin makers; the log says it is on.
 display=auto         ; auto | window | frame. window (the game's default since 2026-11-29): the skin is drawn by a thread of its own into a transparent,
                      ; click-through window above the game window (src/meters/window): nothing goes through the game's frames, so NVIDIA Smooth Motion
-                     ; cannot flicker it. frame: drawn through the panel's frame as before (for exclusive full screen, where a window is not seen).
-                     ; The test host's default is frame.
+                     ; cannot flicker it. frame: drawn into the game's own frames (for streaming and recording, and exclusive full screen, where a
+                     ; window is not seen): through the panel's frame in the all build, through src/meters/frame in the hud build, which installs the
+                     ; creation watch and the frame hook only then (0.5.0, the owner, 2026-12-04, meters-in-frame-option.md). The test host's default
+                     ; is frame (the all build); in the hud build auto is window.
 corner=bottom-right  ; the same six places as [panel] corner (default bottom-right since 2026-11-29)
 scale=100            ; 25 to 400: the skin's size in percent of its design size
 margin=24            ; 0 to 500 pixels from the screen edges the place touches

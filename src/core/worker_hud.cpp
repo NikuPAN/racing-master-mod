@@ -1,16 +1,23 @@
 // The worker of the meters-only build (out\hud\version.dll; docs/agent-notes/builds.md). It replaces worker.cpp, so this build holds no
-// music player, no music panel, no hook on the game's present call, no creation watch and no window procedure: the game's window is
-// found among the process's own windows and the meters draw in a window of their own (src/meters/window).
+// music player, no music panel and no window procedure: the game's window is found among the process's own windows and by default
+// the meters draw in a window of their own (src/meters/window), with no hook on the game's present call and no creation watch.
+// Only with [meters] display=frame (the owner, 2026-12-04, docs/agent-notes/meters-in-frame-option.md) does it install the creation
+// watch and the frame hook of src/core, and the meters draw into the game's frames through src/meters/frame.
 //
 // It keeps what the full worker does around the same steps, in the same words: the first log line names the program that loaded the DLL,
 // the settings follow, stage 0 switches everything off, then it waits for the game window.
 
 #include "worker.h"
 
+#include "creation_watch.h"
 #include "log.h"
+#include "present_hook.h"
 #include "settings.h"
+#include "smooth_motion.h"
 
+#include "../meters/frame/meter_frame.h"
 #include "../meters/meters.h"
+#include "../music/panel/overlay.h"   // the frame seam; in this build implemented by src/meters/frame/meter_frame.cpp
 
 namespace {
 
@@ -45,6 +52,53 @@ BOOL CALLBACK FindGameWindow(HWND window, LPARAM param) {
     return FALSE;
 }
 
+// display=frame only: the worker stays for the session. About every 30 ms it looks at the hotkeys (switching a skin reads
+// files, which the frame thread must not do); once a second it checks for NVIDIA Smooth Motion and logs new swap chains; 10 s
+// after attaching it says whether the game's frames arrive. It ends when the drawing in the frames has switched itself off.
+void WatchFrames(const MeterSettings& meters) {
+    SmoothMotionCheck smoothMotion;
+    bool keyWasDown[5] = {};
+    const ULONGLONG start = GetTickCount64();
+    ULONGLONG nextSecond = 0;
+    bool tenSecondsLogged = false;
+    for (;;) {
+        const ULONGLONG now = GetTickCount64();
+        if (meters.hotkeys && !g_testHost) {
+            MetersPollHotkeys(g_gameWindow, keyWasDown);
+        }
+        if (now >= nextSecond) {
+            nextSecond = now + 1000;
+            CreationWatchLogNew();
+            if (smoothMotion.Tick(g_testHost)) {
+                if (PresentHookGetLayerState().attached) {
+                    Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded). The game hands its frames to NVIDIA's layer and the mod "
+                        "draws the meters into the game's own frame before that, so they are part of every frame NVIDIA shows.");
+                } else {
+                    Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded), and the mod did not see NVIDIA's layer being made, so "
+                        "the meters are drawn on the frames NVIDIA shows and take turns with the game's drawing. They may flicker; turn Smooth Motion "
+                        "off for Racing Master in the NVIDIA app, or write display=window under [meters].");
+                }
+            }
+            if (PresentHookSwitchedOff() || PanelSwitchedOff()) {
+                Log("meters: the drawing in the game's frames is off for this session (the line above says why); the game is unaffected");
+                return;
+            }
+        }
+        if (!tenSecondsLogged && now - start >= 10000) {
+            tenSecondsLogged = true;
+            const unsigned long long frames = PresentHookGetCounters().gameFrames;
+            if (frames > 0) {
+                Log("meters: 10 s in, %llu of the game's frames reached the meters' drawing", frames);
+            } else {
+                Log("meters: 10 s in, none of the game's frames reached the meters' drawing, so they cannot appear there. Another overlay or "
+                    "mod may be in the way (for example MSI Afterburner, ReShade or a recording tool's overlay); display=window under "
+                    "[meters] always works.");
+            }
+        }
+        Sleep(30);
+    }
+}
+
 DWORD WINAPI ModThread(LPVOID) {
     LogOpen();
 
@@ -65,10 +119,32 @@ DWORD WINAPI ModThread(LPVOID) {
         return 0;
     }
 
+    // display=frame (off by default): the meters are drawn into the game's frames. Only then is anything of the frame hook
+    // installed, starting with the creation watch, which must be there before the game makes its swap chain (so that a driver's
+    // layer such as NVIDIA Smooth Motion's is seen as it is made).
+    const bool inFrame = settings.meters.enabled && settings.meters.display == 2;
+    if (inFrame) {
+        if (g_testHost) {
+            // Test host only: its stand-in for a driver's layer must be in DXGI's factory table before the watch, as a layer inside
+            // DXGI's own code would be. The host says when (as in worker.cpp).
+            wchar_t gate[128] = L"";
+            const DWORD n = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);
+            const HANDLE ready = n > 0 && n < 128 ? CreateEventW(nullptr, TRUE, FALSE, gate) : nullptr;
+            if (ready) {
+                WaitForSingleObject(ready, 10000);
+                CloseHandle(ready);
+            }
+        }
+        InstallCreationWatch();
+    }
+
     // Poll four times a second, once a second after two minutes.
     WindowSearch search = {GetCurrentProcessId(), !g_testHost, nullptr};
     for (ULONGLONG waited = 0; !search.found;) {
         EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&search));
+        if (inFrame) {
+            CreationWatchLogNew();
+        }
         if (!search.found) {
             if (waited == 120000) {
                 Log("still waiting for the game window after 2 min");
@@ -91,8 +167,30 @@ DWORD WINAPI ModThread(LPVOID) {
     if (!g_testHost) {
         Sleep(3000);   // let the game finish creating its window before anything of ours reads it
     }
-    Log("no music, no panel and no hook on the game's present call in this build; the meters have a window of their own");
-    MetersStart(settings.meters, false);
+    if (!inFrame) {
+        Log("no music, no panel and no hook on the game's present call in this build; the meters have a window of their own");
+        MetersStart(settings.meters, false);
+        return 0;
+    }
+
+    // display=frame: the meters are drawn into the game's own frames (so screen sharing and recordings of the game see them),
+    // through the frame hook of src/core and the meters' frame drawer (src/meters/frame).
+    const bool drawerReady = MeterFrameStart(g_testHost);
+    MetersStart(settings.meters, drawerReady);
+    if (!drawerReady || !MetersRunning()) {
+        Log("no hook on the game's present call is installed: the meters are not drawn in the game's frames this session");
+        return 0;
+    }
+    Log("no music and no panel in this build; [meters] display=frame: the meters are drawn into the game's own frames, so a hook on the "
+        "game's present call is installed (with the default display=window there is none)");
+    PresentHookOptions options;
+    options.acceptHiddenWindow = g_testHost;
+    if (!InstallPresentHook(options)) {
+        Log("the frame hook was not installed; the game runs unmodified and the meters are not shown");
+        return 0;
+    }
+    CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
+    WatchFrames(settings.meters);
     return 0;
 }
 

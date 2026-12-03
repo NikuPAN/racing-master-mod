@@ -24,6 +24,12 @@ real game. A player who streams or records chooses the frame route and its costs
   and game recordings; more for the anti-cheat to notice; flickers with Smooth Motion on) and which captures see the window.
 - The owner's first game test answers whether the frame route flickers with Smooth Motion on this time.
 
+**Built (2026-12-04, branch `meters/in-frame`):** as designed below. Runs 56d (the hud DLL with `display=frame` draws the `normal` skin into
+the host's own frame, about 125,000 pixels, with the host's pipeline state unchanged after every present) and 56e (the same behind the
+stand-in layer) pass; run 56c still checks that the default installs nothing. **Not yet in the real game**: Smooth Motion on and off, and
+Discord's share of the game window. The test-host-only `test-layout.txt` the drawer writes ("open 0") only lets the host's panel-mode
+scripts start.
+
 **Design, read from the code (2026-12-04):**
 - The core calls the panel through `src/music/panel/overlay.h` only: `PanelOnFrame` and `PanelOnFault` (present_hook.cpp), `PanelSmoothMotionSeen`
   (the worker's Smooth Motion check), `PanelGameWindow` (meter window). The hud build gets its own implementation of that seam,

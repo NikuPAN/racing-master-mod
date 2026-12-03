@@ -9,9 +9,7 @@
 
 #include "../core/log.h"
 #include "../core/worker.h"
-#if !defined(RMM_HUD_ONLY)
-#include "../music/panel/overlay.h"
-#endif
+#include "../music/panel/overlay.h"   // in the hud build, implemented by the meters' own frame drawer (frame/meter_frame.cpp)
 #include "window/meter_window.h"
 
 #include <windows.h>
@@ -61,10 +59,11 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
         return;   // off by default: a feature the player did not ask for says nothing
     }
 #if defined(RMM_HUD_ONLY)
-    // The meters-only build has no panel and no hook on the game's frames: the window is the only way.
-    const bool window = true;
-    if (settings.display == 2) {
-        Log("meters: display=frame is not available in this build (it has no hook on the game's frames); the skin is drawn in its own window");
+    // The meters-only build draws in a window of its own unless display=frame asks for the game's frames; `panelOn` then says
+    // whether the meters' frame drawer started (frame/meter_frame.cpp). If it did not, the window is used and the log said why.
+    const bool window = settings.display != 2 || !panelOn;
+    if (settings.display == 2 && !panelOn) {
+        Log("meters: display=frame could not start (the line above says why), so the skin is drawn in its own window");
     }
 #else
     const bool window = settings.display == 1 || (settings.display == 0 && !ModIsTestHost());
@@ -89,7 +88,6 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
     if (window) {
         meters::DrawSetWindowMode(true);
     }
-#if !defined(RMM_HUD_ONLY)
     else {
         OverlayClient client = {};
         client.deviceChanged = &meters::DrawDeviceChanged;
@@ -100,7 +98,6 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
             return;
         }
     }
-#endif
     g_running = 1;
 
     const std::wstring skins = std::wstring(LogDirectory()) + L"\\skins";
@@ -198,6 +195,20 @@ void MetersSwitchSkin() {
     meters::DrawSetSkin(new meters::LoadedSkin(static_cast<meters::LoadedSkin&&>(skin)));
     CurrentSkin() = next;
     Log("meters: hotkey: switched to the skin \"%s\" (%u skins in the folder)", shown, static_cast<unsigned>(names.size()));
+}
+
+void MetersPollHotkeys(HWND game, bool keyWasDown[5]) {
+    static const int letters[5] = {'S', 'G', 'B', 'T', 'P'};
+    const bool front = game && GetForegroundWindow() == game;
+    const bool modifiers = front && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) && !(GetAsyncKeyState(VK_MENU) & 0x8000);
+    for (int i = 0; i < 5; ++i) {
+        const bool down = modifiers && (GetAsyncKeyState(letters[i]) & 0x8000);
+        if (down && !keyWasDown[i]) {
+            if (i == 0) MetersSwitchSkin();
+            else MetersToggleGroup(static_cast<char>(letters[i]));
+        }
+        keyWasDown[i] = down;
+    }
 }
 
 void MetersToggleGroup(char letter) {

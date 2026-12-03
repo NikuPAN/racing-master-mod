@@ -98,6 +98,10 @@
 #                                  screenshots in out\screens
 #  55. the game's memory             a stand-in game (the shapes of Unreal's name and object tables, the car's getters) holds a car; the mod's reader finds it and
 #                                  the skin shows its numbers, checked pixel by pixel like run 49 (no demo, no typed rev limit)
+#  56-56c. the meter window        display=window draws in a window of its own; with the panel off, and in the meters-only build
+#                                  (out\hud), no hook of any kind is installed
+#  56d-56e. hud with display=frame the meters-only build draws the skin into the host's own frame (its pipeline state unchanged),
+#                                  also behind the stand-in for NVIDIA Smooth Motion's layer
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -945,6 +949,37 @@ try {
     Record 'hud build: version 0.4.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.4.0' -and $hudLog.Contains('Racing Master Mod 0.4.0 (') -and $hudLog.Contains(' loaded into '))
     Record 'hud build: no music, no panel, no hook of any kind, and the log says so' ($hudLog.Contains('no music, no panel and no hook on the game''s present call in this build') -and -not $hudLog.Contains('panel:') -and -not $hudLog.Contains('music:') -and -not $hudLog.Contains('hook:') -and -not $hudLog.Contains('swap chain'))
     Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin normal and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Normal" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
+
+    # 56d and 56e. The meters-only build with display=frame (the owner, 2026-12-04, docs/agent-notes/meters-in-frame-option.md): the skin is
+    # drawn into the game's own frames, so screen sharing and recordings of the game see it. Only then does the hud build install the creation
+    # watch and the frame hook. Host mode panel, script meters (expect shot): the host reads its own frame back and counts the skin's pixels,
+    # and checks 14 pieces of its pipeline state after every present (P1). 56e puts the host's stand-in for NVIDIA Smooth Motion's layer
+    # (fake_layer.cpp, as in run 47) between the host and its frames: the skin must be drawn in the game's own frame there too.
+    foreach ($layerRun in @($false, $true)) {
+        $title = if ($layerRun) { '56e. the meters-only build with display=frame, behind a layer between the game and its frames' } else { '56d. the meters-only build with display=frame' }
+        $shotName = if ($layerRun) { 'meters-hud-frame-layer' } else { 'meters-hud-frame' }
+        $logRoot = Join-Path $work ('lad-' + ($title -replace '[^A-Za-z0-9]+', '-'))
+        $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+        New-Item -ItemType Directory -Force $skinRoot | Out-Null
+        Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+        Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000') 'utf8'
+        $frameEnv = @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $shotName }
+        if ($layerRun) {
+            $frameEnv.RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL = 'd3d11.dll'
+            $frameEnv.RACING_MASTER_MOD_TEST_LAYER = '1'
+            $frameEnv.RACING_MASTER_MOD_TEST_CREATION_GATE = 'RacingMasterMod.TestHost.Gate.' + ([guid]::NewGuid().ToString('N').Substring(0, 12))
+        }
+        $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', $shotName) ($flag + $frameEnv) $logRoot $false
+        $frameLog = Read-Log $run.Log
+        $prefix = if ($layerRun) { 'hud frame behind a layer' } else { 'hud frame' }
+        Record "$($prefix): the host's checks pass (the skin drew more than 5,000 pixels into the host's own frame; the host's pipeline state unchanged after every present)" ($run.Exit -eq 0)
+        Record "$($prefix): the log says display=frame installs the hook, the drawer starts on the frame thread, and nothing of the music or the panel is there" ($frameLog.Contains('display=frame: the meters are drawn into the game''s own frames, so a hook on the game''s present call is installed') -and $frameLog.Contains('attached to the frame presentation functions') -and $frameLog.Contains('meters: ready to draw in the game''s frames on thread') -and $frameLog.Contains('the skin is drawn through the game''s frames (display=frame)') -and -not $frameLog.Contains('panel:') -and -not $frameLog.Contains('music:') -and -not ($frameLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
+        if ($layerRun) {
+            Record "$($prefix): the mod attached to the stand-in layer and says the meters are part of every frame the layer shows" (@($run.Lines -eq "stand-in layer in DXGI's factory table: yes").Count -eq 1 -and $frameLog.Contains('watch: the mod attached to that layer (testhost.exe)') -and $frameLog.Contains('draws the meters into the game''s own frame before that'))
+        }
+        $shotFile = Join-Path $hudWork "screens\$shotName.png"
+        if (Test-Path $shotFile) { Copy-Item $shotFile (Join-Path $root "out\screens\$shotName.png") -Force }
+    }
 
 
     Write-Host ''
