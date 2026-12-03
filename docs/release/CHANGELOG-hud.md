@@ -2,6 +2,32 @@
 
 Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
+## 0.4.0 (2026-12-03)
+
+The real power in the rally event.
+
+- **In the rally event the `pro` skin's power shows what the car really gets.** Rally cars gain speed much faster than their engine's number allows, so the power read low while the car pulled hard. In the rally event the power is now worked out from the car's mass and how fast its speed grows over a quarter of a second, and the torque is that power at the engine's current revs. Every other event shows the engine's own number, as before. The power bar still fills to the car's claimed maximum power.
+- **How the rally event is recognised:** at the start of each drive, and again 15 seconds in, the mod looks for the game's rally driving-assist settings on the cars on the track. In the owner's test they were on all 6 cars of a rally stage and on none of the 8 cars of an ordinary race. The car's mass comes from the game's own `GetCarMass`.
+- **The G meter takes its places from the game's own code, as 0.3.0 meant to.** 0.3.0 still used its fallback places (they happened to be right on every build so far, so the G meter showed the right numbers); a later update that moves them is now followed.
+- For developers: the `[meters] capture=1` recorder follows the game update of 2026-12-02 (its captures held the wrong bytes after that update).
+
+Update by replacing `version.dll` (the `skins` folder is unchanged since 0.3.0).
+
+Still not verified or not working: recordings do not contain the meters (turn on NVIDIA's Desktop capture or record the whole screen); whether other events (a rally tryout, ice races) count as the rally event has not been checked; exclusive full screen has not been tried.
+
+## 0.4.0 (2026-12-03) 繁體中文
+
+拉力賽中顯示車子實際得到的功率。
+
+- **拉力賽中，`pro` 外觀的功率改為顯示車子實際得到的功率。**拉力賽裡車子加速往往比引擎本身的功率快得多，所以以前車子明明衝得很猛，功率卻顯示得很低。現在拉力賽中的功率，是依車重和每四分之一秒內車速增加的快慢算出來的；扭力則是這個功率依照當下的引擎轉速換算而來。其他賽事照舊顯示引擎的數字。功率條的滿格仍然是這台車標示的最大功率。
+- **如何判斷是不是拉力賽：**每次比賽開始時和 15 秒後，模組會各查一次賽道上的車有沒有載入遊戲的拉力賽駕駛輔助設定。作者測試時，拉力賽的 6 台車全都有，一般比賽的 8 台車都沒有。車重則是透過遊戲自己的 `GetCarMass` 讀取。
+- **G 值錶的數據位置改為真正從遊戲的程式碼中找出**，這是 0.3.0 原本就要做到的。0.3.0 其實仍在使用備用的位置（目前為止每個遊戲版本都剛好正確，所以 G 值沒有顯示錯誤）；之後的更新如果移動了這些位置，現在也找得到。
+- 給開發者：`[meters] capture=1` 的記錄功能已配合 2026 年 12 月 2 日的遊戲更新（那次更新之後，記錄到的內容是錯的）。
+
+更新時只需替換 `version.dll`（`skins` 資料夾從 0.3.0 以來沒有變動）。
+
+尚未確認或無法做到的事：錄影時錄不到儀表（請開啟 NVIDIA 的桌面擷取，或錄製整個螢幕）；其他賽事（例如拉力賽試駕、冰雪賽道）會不會被當成拉力賽，還沒有確認；尚未測試獨佔全螢幕模式。
+
 ## 0.3.0 (2026-12-02)
 
 A second skin with more data, hotkeys, and a fix for the game update of 2 December.

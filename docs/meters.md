@@ -29,6 +29,7 @@
 （上圖是前 12 秒，循環播放。[完整影片，22 秒，無聲](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-pro.mp4)）
 
 - **錶盤**：上半部顯示檔位，下半部顯示車速。車速下方是一條功率條，再往下是目前的功率（kW）和扭力（N·m，只顯示數字）。功率條依照目前功率占這台車在遊戲中標示的最大功率的比例填滿，所以每台車都會在達到自己的最大功率時剛好填滿。
+- **拉力賽的功率**：拉力賽裡，車子加速往往比引擎本身的功率快得多，所以在拉力賽中，功率改為顯示車子實際得到的功率，也就是由車重和車速增加的快慢算出來的數值；扭力則是這個功率依照當下的引擎轉速換算而來。每次開始比賽時，模組會判斷是不是拉力賽；其他賽事照舊顯示引擎的數字。功率條的滿格仍然是這台車標示的最大功率。
 - **胎溫**：錶盤上方的四個方塊，分別標示 FL、FR、RL、RR（左前、右前、左後、右後），方塊裡是輪胎溫度。未滿 50 度顯示藍色，50 到 79 度綠色，80 到 98 度黃色，99 度以上紅色。
 - **增壓錶**：位於錶盤左側，只有裝了渦輪的車才會出現。刻度固定標示五個數字：0，以及把這台車的最大增壓值平均分成四段的四個數字。單位預設為 bar，想改用 psi 請見下方設定。
 - **G 值錶**：在增壓錶下方，是一個圓形加上一個光點，光點會隨著車身受到的力移動。圓圈上標有 1、3、5 G，下方兩個數字分別是左右和前後方向的 G 值。
@@ -89,7 +90,7 @@ hotkeys=on
 **簡單來說：**
 
 - 遊戲沒有對外提供車速和轉速，儀表要畫出自己的錶，只能直接從遊戲記憶體讀取。
-- 讀取的內容包括你這台車的車速、轉速、檔位和車輛等級，以及 `pro` 外觀需要的功率、扭力、增壓、胎溫和 G 值。這些數字本來就存在遊戲裡，而且隨時在更新。
+- 讀取的內容包括你這台車的車速、轉速、檔位和車輛等級，以及 `pro` 外觀需要的功率、扭力、增壓、胎溫、G 值和車重。為了判斷是不是拉力賽，也會查看賽道上的車有沒有載入遊戲的拉力賽駕駛輔助設定。這些數字本來就存在遊戲裡，而且隨時在更新。
 - 只讀不寫：不會修改任何數值，不會改動遊戲檔案，不會連網，也不會傳送任何資料出去。
 - 儀表畫在另外開啟的透明視窗裡，疊在遊戲畫面上方，不會動到遊戲本身的畫面。
 
@@ -113,7 +114,7 @@ hotkeys=on
 
 1. **載入方式。**儀表是一個名為 `version.dll` 的檔案，放在 `g112-Win64-Shipping.exe` 旁邊。Windows 會優先載入它，而不是系統內建的 `version.dll`；它會把原本的 17 個函式原封不動轉交給系統的那一份，所以遊戲察覺不到差別。它只在這款遊戲中啟動，被其他程式載入時只負責轉交。
 2. **如何找到數據。**啟動後，會有一條執行緒在遊戲程式的資料區中，依照結構特徵找出 Unreal Engine 4.26 的名稱表和物件表。接著透過遊戲自己註冊的函式名稱（例如 `GetEngineRPM`、`GetSpeedKPH`、`GetCurrentGear`）找到讀取這些數值的程式碼，再從那幾行機器碼判斷每個數值存放在車輛資料結構的哪個位置。這些位置不是寫死在模組裡的，只要遊戲更新沒有改變那段程式碼的寫法，儀表就還找得到。
-3. **如何讀取。**每秒大約讀取 100 次，每次都使用有保護的讀取方式（讀不到就放棄，不會讓遊戲當掉）。整個過程不會執行遊戲的任何函式，不寫入，也不修改程式碼。哪一台是你的車，是依據遊戲自己的比賽進度紀錄判斷，而不是用猜的。
+3. **如何讀取。**每秒大約讀取 100 次，每次都使用有保護的讀取方式（讀不到就放棄，不會讓遊戲當掉）。整個過程不會執行遊戲的任何函式，不寫入，也不修改程式碼。哪一台是你的車，是依據遊戲自己的比賽進度紀錄判斷，而不是用猜的。是不是拉力賽，則是在每次比賽開始時和 15 秒後各查一次遊戲的物件表，看賽道上的車有沒有掛著遊戲的拉力賽駕駛輔助設定（`Rally_C`）。
 4. **如何偵測快捷鍵。**儀表視窗的執行緒每次被喚醒時，只有在遊戲視窗位於最上層的情況下，才會向 Windows 查詢 Ctrl、Shift、Alt 以及 S、G、B、T、P 這幾個鍵是否被按住（`GetAsyncKeyState`）。這只是查詢按鍵狀態，並不會攔截：沒有安裝鍵盤掛鉤，按鍵照常傳給遊戲，也不會記錄你按了其他哪些鍵。設成 `hotkeys=off` 時完全不會查詢。
 5. **如何繪製。**儀表會自己開一個透明、可穿透點擊、永遠置頂的視窗，用自己的 Direct3D 裝置畫好之後，交給 Windows 疊在遊戲上方。它不建立畫面輸出（swap chain），也不掛鉤 `Present`，因此 NVIDIA Smooth Motion 不會造成閃爍。代價是儀表不在遊戲本身的畫面中，用 NVIDIA 的遊戲錄影功能錄不到。
 6. **它沒有做的事。**沒有驅動程式、沒有從外部注入、沒有開啟遊戲的處理程序去讀寫、沒有隱藏模組或視窗、沒有碰觸反作弊的任何部分，也沒有任何網路連線。視窗和 `version.dll` 都是一般看得見的東西。
@@ -153,6 +154,7 @@ The warnings on the [front page](../README.md) apply too: the game does not allo
 (The first 12 seconds, looping. [Full video, 22 seconds, no sound](https://github.com/NikuPAN/racing-master-mod/releases/download/hud-v0.3.0/meters-pro.mp4).)
 
 - **The dial**: the gear in the upper half, the speed in the lower half. Under the speed is a power bar, and under that the power (kW) and the torque (Nm, as a number only). The bar fills by the current power over the car's own claimed maximum power, so every car reaches a full bar at its own maximum.
+- **Power in the rally event**: rally cars often gain speed much faster than their engine's power allows, so in the rally event the power shows what the car really gets, worked out from its mass and how fast its speed grows, and the torque is that power at the engine's current revs. The mod checks at the start of each drive whether it is the rally event; every other event shows the engine's own number. The bar still fills to the car's claimed maximum power.
 - **Tyres**: four squares above the dial marked FL, FR, RL and RR (front left, front right, rear left, rear right), each showing the tyre's temperature. Blue is under 50 degrees, green 50 to 79, yellow 80 to 98, red 99 and up.
 - **Boost gauge**: left of the dial, shown only on a car with a turbo. It always has five numbers: 0, then the car's maximum boost in four equal steps. The unit is bar unless you change it to psi in the settings below.
 - **G meter**: under the boost gauge, a circle with a dot that moves with the force on the car. Rings mark 1, 3 and 5 G, and the two numbers below are sideways and forward G.
@@ -213,7 +215,7 @@ If a car's rev limit cannot be read, the tachometer stays hidden. A line such as
 **In plain words:**
 
 - The game does not offer speed or revs to add-ons. To draw its own dials, the mod has to read them straight from the game's memory.
-- It reads your car's speed, revs, gear and class, and for the `pro` look also the power, torque, boost, tyre temperatures and G-force. The numbers are already there; the game updates them all the time.
+- It reads your car's speed, revs, gear and class, and for the `pro` look also the power, torque, boost, tyre temperatures, G-force and the car's mass. To tell the rally event apart it also looks at whether the cars on the track carry the game's rally driving-assist settings. The numbers are already there; the game updates them all the time.
 - It only reads. It never changes a number, never changes a game file, never goes online and never sends anything out.
 - The dials are drawn in a separate transparent window laid over the game. The game's own picture is not touched.
 
@@ -237,7 +239,7 @@ If a car's rev limit cannot be read, the tachometer stays hidden. A line such as
 
 1. **How it loads.** The mod is a file called `version.dll` placed next to `g112-Win64-Shipping.exe`. Windows loads it instead of the system's `version.dll`; it forwards the original 17 functions unchanged to the real one, so the game cannot tell the difference. It only starts inside this game's process; in any other program it only forwards.
 2. **How it finds the numbers.** After start-up a thread looks through the game executable's data for Unreal Engine 4.26's name table and object table (recognised by their shape). Then, using the function names the game registers itself (`GetEngineRPM`, `GetSpeedKPH`, `GetCurrentGear` and so on), it finds the code that fetches each number and reads those few instructions to see where in the car's data structure each number lives. The places are not hard-coded, so a game update that does not change the shape of that code is still followed.
-3. **How it reads.** About 100 times a second, with guarded reads (an unreadable address is given up on, it cannot crash the game). No game function is ever run, nothing is written, no code is patched. Which car is yours is taken from the game's own race-progress record, not guessed.
+3. **How it reads.** About 100 times a second, with guarded reads (an unreadable address is given up on, it cannot crash the game). No game function is ever run, nothing is written, no code is patched. Which car is yours is taken from the game's own race-progress record, not guessed. Whether a drive is the rally event is decided by looking through the game's object table at the start of the drive and again 15 seconds in, for the game's rally driving-assist settings (`Rally_C`) on the cars on the track.
 4. **How the hotkeys are noticed.** Each time the meter window's thread wakes, and only while the game's window is in front, it asks Windows once whether Ctrl, Shift, Alt and the letters S, G, B, T and P are held (`GetAsyncKeyState`). That is looking, not intercepting: there is no keyboard hook, the game still receives every key, and no other key is read. With `hotkeys=off` it asks nothing.
 5. **How it draws.** The meters open a transparent, click-through, always-on-top window of their own, draw into it with their own Direct3D device and hand the picture to Windows to lay over the game. It creates no swap chain and hooks no `Present`, so NVIDIA Smooth Motion cannot make it flicker. The price is that it is not in the game's own picture output: NVIDIA's game recording will not contain it.
 6. **What it does not do.** No driver, no injection from outside, no opening of the game's process to read or write it, no hiding of the module or window, no touching of anything of the anti-cheat's, no network connection. The window and `version.dll` are ordinary, visible things.
