@@ -101,8 +101,12 @@
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
-# Usage:  powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1
+# Usage:  powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1 [-Scope all|meters]
+# -Scope meters (the owner, 2026-12-03): only meterstest.exe and the meters runs (48-56c), for a commit that changes nothing outside
+# src\meters, tools\testhost\meters and skins. The whole suite (the default) runs before any merge, push or release, and for every other commit.
 # Exit code 0 = every check passed; 3 = not started because the game is running.
+
+param([ValidateSet('all', 'meters')][string]$Scope = 'all')
 
 $ErrorActionPreference = 'Stop'
 
@@ -278,6 +282,7 @@ function Invoke-PanelRun([string]$Title, [string]$Script, [string]$Name, [hashta
 $gameFirstFrame = 'first frame: 2558x1360, format 24, buffers 2, swap effect 4, windowed 1, samples 1'
 
 try {
+  if ($Scope -eq 'all') {
     # 1. Game layout, mod active. The product has no marker; Invoke-Run turns on the test-only
     # detection square (RACING_MASTER_MOD_TEST_MARKER) so the hook tests can read it.
     $run = Invoke-Run '1. game layout, mod active (T1-T6)' (Join-Path $work 'testhost.exe') @('game', $work, '8') $flag (Join-Path $work 'lad-active')
@@ -526,6 +531,8 @@ try {
     Record 'media hidden: the log says once that the test player is ignored, and it is not among the apps found' ($run.Exit -eq 0 -and ([regex]::Matches($run.Text, 'music apps: ignoring ' + [regex]::Escape($run.Id) + ', a silent player of the mod''s own developer test')).Count -eq 1 -and $appsLine -and -not $appsLine.Contains($run.Id))
     Record 'media hidden: the picked test player never appears, play finds no app, nothing reaches it' ($run.Text.Contains('the test player did not appear') -and $run.Text -match 'step 1 "play": no session' -and $run.Text.Contains('step 2 "read": state: waiting for the app;') -and $run.Received -eq 'nothing')
 
+  }
+
     # --- meters --------------------------------------------------------------------------------------
     # 48. The meters mod's own test program: the lock-free reading channel and the demo drive. No window,
     # no GPU, no game; it links the same objects as version.dll.
@@ -536,6 +543,7 @@ try {
     }
     Record 'meters: the test program ran to the end and reported its total, nothing failed' (@($run.Lines -match '^meterstest: \d+ passed, 0 failed').Count -eq 1 -and $run.Exit -eq 0)
 
+  if ($Scope -eq 'all') {
     # --- music engine ---------------------------------------------------------------------------------
     # 23. The engine's own test program: no sound device (manual and null output only), no window,
     # the file dialog configured but never shown. It links the same objects as version.dll.
@@ -767,6 +775,8 @@ try {
     Record 'layer: the probe names the layer''s object as one the mod is attached to' ($layer -match '(?i)present probe: swap chain [0-9a-f]+, \d+ presents: its function table is in testhost\.exe \(another program''s layer, which the mod is attached to as well\), and its Present entry points into version\.dll')
     Record 'layer: the Smooth Motion line says the panel is in the game''s own frame, and the mod takes no turns' ($layer.Contains('The game hands its frames to NVIDIA''s layer and the mod draws the music panel into the game''s own frame') -and -not $layer.Contains('takes turns with the game while it draws') -and -not $layer.Contains('frame code failed'))
 
+  }
+
     # --- meters through the panel's frame (runs 49-55) ----------------------------------------------------
     # The pixel test skin (tools\testhost\meters\test_skin.h, written by meterstest.exe --write-test-skin)
     # is drawn from the demo drive frozen at one moment; the host reads the frame back and checks the
@@ -945,6 +955,7 @@ try {
     foreach ($n in $notes) { Write-Host "  NOTE  $n" }
     $failed = @($results | Where-Object { -not $_.Ok }).Count
     Write-Host ''
+    if ($Scope -ne 'all') { Write-Host "Scope: $Scope only (the music, panel, loader and media runs were not run; the whole suite runs before a merge, push or release)" }
     Write-Host ("$($results.Count - $failed) of $($results.Count) checks passed" + $(if ($failed) { "; $failed FAILED" } else { '' }) + $(if ($skipped.Count) { "; $($skipped.Count) skipped (listed above with the reason)" } else { '' }))
 } finally {
     Remove-Item Env:\RACING_MASTER_MOD_TEST_HOST -ErrorAction SilentlyContinue

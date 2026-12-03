@@ -203,6 +203,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   the code section (`0001:`) after each build, with the per-file hash in unnamed-namespace
   names (`?A0x` and eight hex digits) blanked: same symbols, same addresses. Read-only data
   may shift when a source path inside a message changes length.
+  **Meters-only commits (the owner, 2026-12-03):** a commit that changes nothing outside
+  `src\meters`, `tools\testhost\meters`, `skins` and docs runs `tools\run-host-test.ps1 -Scope meters`
+  (meterstest and runs 48-56c) instead of the whole suite. The whole suite still runs before any
+  merge, push or release, and for any commit that touches the loader, `src\core`, the music
+  player, the test host itself or the build. Reason: three small meters commits each re-ran the
+  music, panel and media runs (about 25 minutes each) that no meters change can affect.
 
 - **No anti-cheat bypass, ever.** No hiding the module, no unhooking the game's checks, no
   injector that opens the game process from outside. If the game blocks the DLL, stop and
@@ -253,7 +259,8 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.
                                                                    # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
                                                                    # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
                                                                    # The owner copies from out\<name>\. docs/agent-notes/builds.md.
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 63 hidden runs, 747 checks (2026-11-28), exit 0 = pass (about 5 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 73 hidden runs, 970 checks (2026-12-03), exit 0 = pass (about 25 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1 -Scope meters  # meterstest + runs 48-56c only, for meters-only commits (see the rules)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
