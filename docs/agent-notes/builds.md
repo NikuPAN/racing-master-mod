@@ -10,7 +10,7 @@ type: project
 |---|---|---|---|---|---|
 | `out\all` (also `out\version.dll`, what every test uses) | music player + panel + meters | `worker.cpp` | USER32, ole32, SHELL32, MFPlat, MFReadWrite, d3dcompiler_47 | 0.4.0 | not released; for the owner's own tests |
 | `out\music` | music player + panel, no meters (`worker.cpp` built with `RMM_NO_METERS`; none of `src\meters`, no stb_image) | `worker.cpp` | same six | 0.4.0 | `music-vX.Y.Z` tag, `release-music.yml`, marked Latest; also the `dev-build` prerelease of main |
-| `out\hud` | meters only: no music engine, no media remote, no panel, no Present hook, no creation watch, no window procedure | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.2.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
+| `out\hud` | meters only: no music engine, no media remote, no panel, no Present hook, no creation watch, no window procedure | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.3.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
 
 **Why not marked Latest:** GitHub has one Latest release; the music page's download link (`docs/music-player.md`) is `releases/latest/download/racing-master-music-player.zip`. A hud release that took the label would break it.
 
@@ -29,3 +29,4 @@ type: project
 - A tag release checks `out\music\version.dll` (music) or `out\hud\version.dll` (hud) against the tag's version.
 - Objects of a variant live in `out\obj\variant-<name>`; PDB and map next to them, never next to the DLL in `out\<name>`.
 - A hud release needs a section for its version in `docs/release/CHANGELOG-hud.md` (English and Traditional Chinese); `release-hud.yml` fails without it, puts the section in the release notes and the whole file in the zip.
+- A text-only fix to a published zip (install text, changelog) may be repacked in place on the owner's word: keep every other entry byte for byte, swap the texts from main, upload the zip and a new `.sha256` with `gh release upload --clobber`, then download both from the public link and compare. Done once: `hud-v0.3.0` on 2026-12-03 (the rewritten Chinese of `INSTALL.txt` and `CHANGELOG.md`; same DLL and skins), so that zip is not what the tag's workflow builds.
