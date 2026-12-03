@@ -20,6 +20,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   `docs/screenshots/meters-{pro,normal}.gif` (GitHub plays inline video only for files dragged into its web editor) and the full clips, sound
   removed, as assets of the `hud-v0.3.0` release. Every frame was checked for the player ID and name first; do the same for any new footage.
 
+- **Meters 0.4.0 (branch `meters/rally-power`, version set 2026-12-04, not pushed):** the owner chose to release the rally power as hud 0.4.0
+  (page and changelog written, the probe removed). Merge, push and the `hud-v0.4.0` tag wait for the owner's word. **Next, meters 0.5.0:** an
+  opt-in `[meters] display=frame` for the hud build so screen sharing and recordings see the meters (`docs/agent-notes/meters-in-frame-option.md`).
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
@@ -259,7 +262,7 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.
                                                                    # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
                                                                    # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
                                                                    # The owner copies from out\<name>\. docs/agent-notes/builds.md.
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 73 hidden runs, 970 checks (2026-12-03), exit 0 = pass (about 25 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 73 hidden runs, 991 checks (2026-12-04), exit 0 = pass (about 25 min)
 powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1 -Scope meters  # meterstest + runs 48-56c only, for meters-only commits (see the rules)
 ```
 
