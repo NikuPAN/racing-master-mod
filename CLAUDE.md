@@ -25,8 +25,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   probe `scene_probe.cpp`, `meters probe:` lines: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
   the push (`push_power.h`: mass x growth of speed squared over 250 ms) and its torque the push over the engine's angular speed; elsewhere the engine's number.
   Also on the branch: the flight recorder follows the layout shift; the G meter really uses GetLateralG's places (the decode had been copied after the choice);
-  `tools\run-host-test.ps1 -Scope meters`. **Waiting on the owner:** a rally stage and an ordinary race with this build (log lines "this drive is the rally event",
-  "the power figure shows"). Before merging: the whole suite (the last full run was before the probe commit). Details: `docs/agent-notes/meters-rally.md`.
+  `tools\run-host-test.ps1 -Scope meters`. **Seen in the game (2026-12-03, 21:58-22:03):** a rally stage
+  (6 of 6 cars, 1188 kg, the push shown; the owner: "the number looks okay") and a drive alone on the track (892 kg, not rally, engine number). Before merging: the whole suite (the last full run was before the probe commit). Details: `docs/agent-notes/meters-rally.md`.
 - **Meters mod, in progress (branch `meters/readout`, from `fix/smooth-motion`, 2026-11-25):** custom
   speedometer and tachometer skins, `src/meters/`, the second mod in the same `version.dll`. The
   owner's choices: **first read the game's own meter from the finished frame** (chosen 2026-11-25 while the music

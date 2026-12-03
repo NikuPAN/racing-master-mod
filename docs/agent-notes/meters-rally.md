@@ -15,7 +15,10 @@ power number against the real push".
 **How to apply:** built on 2026-12-03 (branch `meters/rally-power`): `CarFinder::CheckRallyEvent` (below) decides, and in the rally event, with the
 car's mass read through `GetCarMass`, the power figure shows the push, the torque shows the push over the engine's angular speed (0 below 600 rpm),
 and the bar still compares with the car's claimed maximum. Every other event shows the engine's number as before. The log says which, once per
-change ("the power figure shows ..."). **Not yet seen in the game**: the owner's next rally stage and ordinary race confirm it.
+change ("the power figure shows ..."). **Seen in the game (2026-12-03, 21:58-22:03):** in a rally stage `GetCarMass` decoded at 0xD960, the car
+read 1188 kg, "this drive is the rally event (... 6 of the 6 cars ..., the player's car among them)" and then "the power figure shows the push the car
+really gets"; the owner: "the number looks okay". A second drive, alone on the track at 892 kg, read "not the rally event (0 of the 1 car)" and kept the
+engine number. The first "the power figure shows the engine's number" line of a rally drive comes a few milliseconds before the sweep decides; expected.
 
 ## What the car's state does not hold (verified on the capture of 2026-12-03, 17:17-20:43)
 
