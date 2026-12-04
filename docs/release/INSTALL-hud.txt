@@ -53,10 +53,14 @@ pro：一個大型轉速表，檔位和車速顯示在錶盤裡，下方有功�
     margin=24
     boost_unit=bar
     hotkeys=on
+    display=window
 
 skin 是 skins 資料夾裡的外觀名稱（normal 或 pro）。corner 可以是 top-left、
 top-centre、top-right、bottom-left、bottom-centre 或 bottom-right。scale 是大小百分比
 （25 到 400），margin 是與螢幕邊緣的距離（像素）。boost_unit 是增壓錶的單位，bar 或 psi。
+display 決定儀表畫在哪裡：window（預設）畫在疊在遊戲上方的透明視窗裡；frame 直接畫進
+遊戲畫面，Discord 只分享遊戲視窗或用遊戲錄影時也看得到，但開著 NVIDIA Smooth Motion 時
+可能會閃爍。改完要重新開啟遊戲才會生效。
 寫 mode=off 可以完全關閉儀表。
 
 移除
@@ -133,11 +137,16 @@ OTHER SETTINGS (all under [meters] in settings.ini; leave out what you do not ch
     margin=24
     boost_unit=bar
     hotkeys=on
+    display=window
 
 skin is the name of a folder inside "skins" (normal or pro). corner can be
 top-left, top-centre, top-right, bottom-left, bottom-centre or bottom-right.
 scale is a percentage (25 to 400); margin is pixels from the screen edge.
-boost_unit is the boost gauge's unit, bar or psi. mode=off switches the meters off.
+boost_unit is the boost gauge's unit, bar or psi. display is where the meters
+are drawn: window (the default) is a see-through window over the game; frame
+draws them into the game's own picture, so sharing only the game's window in
+Discord or recording the game shows them, but with NVIDIA Smooth Motion on they
+may flicker. Restart the game after changing it. mode=off switches the meters off.
 
 REMOVE
 Close the game and delete version.dll from the Win64 folder. That is all.
