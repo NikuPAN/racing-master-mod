@@ -544,7 +544,6 @@ zone_step=500
 lit_colour=FF2D2D
 lit_radius=96
 lit_thickness=14
-lit_glow=6
 lit_blink=8
 low_part=0.28,0.14
 low_part_above=16000

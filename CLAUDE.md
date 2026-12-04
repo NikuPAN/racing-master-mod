@@ -31,7 +31,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   line shows every game frame drawn (3600 of 3600): the blink is Smooth Motion's in-between frames, which the mod cannot reach within the
   rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the pro tachometer, second round after the
   owner's look: dashed yellow line on the rim 1000 rpm before the red zone, glowing arcs inside the dial in line with the zones (yellow steady
-  and lit from there up, red flashing 8 times a second; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
+  and lit from there up, red flashing 8 times a second without the glow, the owner's call after the game; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
   redline). **Waiting on the owner:** a game test of the new shift lights and one race with Smooth Motion off. The version stays 0.4.0 until
   the release is agreed; the whole suite runs before the merge.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
