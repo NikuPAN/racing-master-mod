@@ -61,6 +61,9 @@ void WatchFrames(const MeterSettings& meters) {
     const ULONGLONG start = GetTickCount64();
     ULONGLONG nextSecond = 0;
     bool tenSecondsLogged = false;
+    ULONGLONG nextReport = start + 30000;
+    PresentHookCounters lastHook = PresentHookGetCounters();
+    MeterFrameCounts lastDraw = MeterFrameGetCounts();
     for (;;) {
         const ULONGLONG now = GetTickCount64();
         if (meters.hotkeys && !g_testHost) {
@@ -83,6 +86,22 @@ void WatchFrames(const MeterSettings& meters) {
                 Log("meters: the drawing in the game's frames is off for this session (the line above says why); the game is unaffected");
                 return;
             }
+        }
+        // Every 30 s: what happened to the game's frames, so a blink can be traced (the owner's run of 2026-12-04: the whole gauge
+        // blinked while the car stood still). Frames passed on untouched by the hook and frames the drawer could not draw both lack the meters.
+        if (now >= nextReport) {
+            nextReport = now + 30000;
+            const PresentHookCounters hook = PresentHookGetCounters();
+            const MeterFrameCounts draw = MeterFrameGetCounts();
+            Log("meters: in the last 30 s, %llu of the game's frames: the meters drawn into %llu, nothing to show in %llu, not drawn (a drawing step failed) "
+                "in %llu; passed on by the hook without the meters: %llu from a second thread, %llu while another was drawing, %llu shown by the layer below; "
+                "%llu reads found the reading mid-write and showed the last one",
+                hook.gameFrames - lastHook.gameFrames, draw.drawn - lastDraw.drawn, draw.nothingToShow - lastDraw.nothingToShow,
+                draw.notDrawn - lastDraw.notDrawn, hook.otherThreadPresents - lastHook.otherThreadPresents,
+                hook.concurrentSkips - lastHook.concurrentSkips, hook.underLayerPresents - lastHook.underLayerPresents,
+                draw.busyReads - lastDraw.busyReads);
+            lastHook = hook;
+            lastDraw = draw;
         }
         if (!tenSecondsLogged && now - start >= 10000) {
             tenSecondsLogged = true;

@@ -30,6 +30,15 @@ stand-in layer) pass; run 56c still checks that the default installs nothing. **
 Discord's share of the game window. The test-host-only `test-layout.txt` the drawer writes ("open 0") only lets the host's panel-mode
 scripts start.
 
+**First game test (2026-12-04, 20:46-21:02, throwaway account, Smooth Motion on, `display=frame`):** the creation watch did not see NVIDIA's
+layer made (the take-turns route under Direct3D's lock was used), no fault. The owner: "no flickering" at first; later "a bit of flickering,
+not as serious as before, you can notice when the car is not driving", and on asking: the whole gauge blinks off and on. The reading thread
+never hid the skin in those stretches (no "not being driven" or pause lines), so whole frames went without the meters. **Suspected (not
+verified):** the channel's reader gave up when the reading thread (below normal priority) was interrupted mid-write, so that frame drew
+nothing; a moving picture hides one missing frame, a still one does not. Fixed by `Channel::ReadState` and `ResolveReading` (telemetry.h: a
+busy read shows the last reading). The hud worker now writes a line every 30 s with what happened to the game's frames (drawn, nothing to
+show, not drawn, passed on by the hook for each reason, busy reads), so the next run tells whether any frames still go without the meters.
+
 **Design, read from the code (2026-12-04):**
 - The core calls the panel through `src/music/panel/overlay.h` only: `PanelOnFrame` and `PanelOnFault` (present_hook.cpp), `PanelSmoothMotionSeen`
   (the worker's Smooth Motion check), `PanelGameWindow` (meter window). The hud build gets its own implementation of that seam,

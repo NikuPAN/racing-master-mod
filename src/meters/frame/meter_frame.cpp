@@ -1,5 +1,7 @@
 #include "meter_frame.h"
 
+#include "../skin_draw.h"
+
 #include "imgui_errors.h"
 #include "overlay.h"   // src/music/panel/overlay.h: the frame seam the core calls; this file is its meters-only implementation
 
@@ -41,6 +43,7 @@ bool g_noLockLogged = false;
 std::atomic<bool> g_dead{false};           // a fault or an ImGui assertion: never call ImGui again
 std::atomic<bool> g_smoothMotion{false};   // NVIDIA Smooth Motion seen by the worker
 std::atomic<HWND> g_window{nullptr};       // the swap chain's output window
+std::atomic<unsigned long long> g_drawn{0}, g_nothingToShow{0}, g_notDrawn{0};   // MeterFrameGetCounts
 
 // The meters (OverlayClient). Added by the worker before the frame hook exists, read by the frame thread after it: no lock.
 constexpr int kMaxClients = 4;
@@ -288,10 +291,15 @@ bool PanelOnFrame(IDXGISwapChain* swapChain, UINT presentFlags, FrameRefs& refs)
             return false;
         }
     }
-    if (g_init != InitState::Ready || !ClientsWantFrame(GetTickCount64())) {
+    if (g_init != InitState::Ready) {
+        return false;
+    }
+    if (!ClientsWantFrame(GetTickCount64())) {
+        g_nothingToShow.fetch_add(1, std::memory_order_relaxed);
         return false;   // no reading (menus, loading screens): no ImGui frame, no cost
     }
     const bool drawn = DrawFrame(swapChain, refs);
+    (drawn ? g_drawn : g_notDrawn).fetch_add(1, std::memory_order_relaxed);
     ReleaseFrameRefs(refs);
     if (ImGuiAssertTripped()) {
         PanelOnFault();   // after the frame completed, so the state swap above finished normally
@@ -313,6 +321,15 @@ HWND PanelGameWindow() {
 
 bool PanelSwitchedOff() {
     return g_dead.load(std::memory_order_relaxed);
+}
+
+MeterFrameCounts MeterFrameGetCounts() {
+    MeterFrameCounts c;
+    c.drawn = g_drawn.load(std::memory_order_relaxed);
+    c.nothingToShow = g_nothingToShow.load(std::memory_order_relaxed);
+    c.notDrawn = g_notDrawn.load(std::memory_order_relaxed);
+    c.busyReads = meters::DrawBusyReads();
+    return c;
 }
 
 bool OverlayAddClient(const OverlayClient& client) {

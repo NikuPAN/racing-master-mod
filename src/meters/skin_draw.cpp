@@ -146,6 +146,7 @@ void TakeMailbox() {
 
 // ---- reading what to show -----------------------------------------------------------------------------
 
+std::atomic<unsigned long long> g_busyReads{0};   // reads that found the reading thread mid-write (DrawBusyReads)
 LastReading g_lastReading;   // what the last read gave, for a read that finds the reading thread mid-write (one drawing thread at a time)
 
 bool CurrentReading(Reading* out) {
@@ -162,7 +163,9 @@ bool CurrentReading(Reading* out) {
     }
     if (!g_channel) return false;
     Reading fresh;
-    return ResolveReading(g_channel->ReadState(&fresh), fresh, &g_lastReading, out);   // a busy channel shows the last reading (telemetry.h)
+    const Channel::ReadResult result = g_channel->ReadState(&fresh);
+    if (result == Channel::ReadResult::Busy) g_busyReads.fetch_add(1, std::memory_order_relaxed);
+    return ResolveReading(result, fresh, &g_lastReading, out);   // a busy channel shows the last reading (telemetry.h)
 }
 
 // ---- drawing --------------------------------------------------------------------------------------------
@@ -683,6 +686,10 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
     g_settings = settings;
     g_channel = channel;
     g_fixedDemoSeconds = fixedDemoSeconds;
+}
+
+unsigned long long DrawBusyReads() {
+    return g_busyReads.load(std::memory_order_relaxed);
 }
 
 uint32_t DrawHiddenGroups() {

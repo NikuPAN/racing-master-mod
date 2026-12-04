@@ -30,6 +30,8 @@ void DrawSetSkin(LoadedSkin* skin);
 
 // The groups of the skin the player hid with the hotkeys: the reading's valid bits (kHasG, kHasBoost, kHasTyres, kHasPower). An element that requires
 // one of them is not drawn. Called on the thread that draws (the meter window's), so a plain variable.
+// Any thread: how many reads so far found the reading thread in the middle of a write (the last reading was shown instead).
+unsigned long long DrawBusyReads();
 uint32_t DrawHiddenGroups();
 void DrawSetHiddenGroups(uint32_t bits);
 
