@@ -9,10 +9,10 @@ The meters can be drawn into the game's own picture, for streaming and recording
 - **New setting `display=frame` under `[meters]`.** The meters are then drawn straight into the game's picture, so Discord sharing only the game's window, NVIDIA's game recording and OBS's Game Capture show them. The default stays `display=window`: a see-through window of its own over the game, which those captures miss (sharing or recording the whole screen shows it).
 - **What `display=frame` costs:** the mod hooks the game's picture output (the default has no hook at all), and with NVIDIA Smooth Motion on the meters may flicker. The meters page explains both.
 - The hotkeys (Ctrl+Shift+S, G, B, T, P) work with either setting.
-- **Shift lights on the `pro` tachometer.** A dashed yellow line on the rim marks the last 1000 rpm before the red zone. When the revs reach it, a glowing yellow arc lights up inside the dial, in line with that line, and stays lit from there up; at the red zone a solid red arc lights up beside it and flashes. Both are brighter than the numbers on the dial. Skin makers get the keys for this (`zone_before`, `dash`, `lit_colour`, `lit_radius`, `lit_thickness`, `lit_glow`, `lit_above`, `lit_blink`).
+- **Shift lights on the tachometer, in both skins (`normal` and `pro`).** A dashed yellow line on the rim marks the last 1000 rpm before the red zone. When the revs reach it, a glowing yellow arc lights up inside the dial, in line with that line, and stays lit from there up; at the red zone a solid red arc lights up beside it and flashes. Both are brighter than the numbers on the dial. Skin makers get the keys for this (`zone_before`, `dash`, `lit_colour`, `lit_radius`, `lit_thickness`, `lit_glow`, `lit_above`, `lit_blink`).
 - **Fixed:** after restarting a race from the pause menu, the gauge stayed hidden until you left the race. It now follows the new car.
 
-Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
+Update by replacing `version.dll` and copying the `skins` folder again (both skins changed).
 
 Still not verified in the real game: a restart after which the game drives a new car (in the tests so far it kept the same one, and the gauge came back); exclusive full screen has not been tried.
 
@@ -23,10 +23,10 @@ Still not verified in the real game: a restart after which the game drives a new
 - **`[meters]` 新增設定 `display=frame`。**設定後，儀表會直接畫進遊戲畫面，Discord 只分享遊戲視窗、NVIDIA 的遊戲錄影，以及 OBS 的「遊戲擷取」都看得到。預設仍是 `display=window`：儀表畫在疊在遊戲上的透明視窗裡，上述幾種擷取方式拍不到（分享或錄製整個螢幕則看得到）。
 - **使用 `display=frame` 的代價：**模組必須在遊戲的畫面輸出上設置掛鉤（預設完全沒有掛鉤），而且開著 NVIDIA Smooth Motion 時儀表可能會閃爍。儀表說明頁裡有詳細解釋。
 - 兩種設定下，快捷鍵（Ctrl+Shift+S、G、B、T、P）都能使用。
-- **`pro` 外觀的轉速表加上換檔燈。**錶圈上紅區前 1000 轉的位置多了一段黃色虛線。轉速一進入這段，錶盤內側對應的位置就會亮起一道帶光暈的黃色光弧，轉速再往上也不會熄；碰到紅區時，旁邊再亮起一道紅色光弧，快速閃爍。兩道光弧都比錶上的數字亮。製作外觀的人也可以用這幾個設定做出同樣效果（`zone_before`、`dash`、`lit_colour`、`lit_radius`、`lit_thickness`、`lit_glow`、`lit_above`、`lit_blink`）。
+- **轉速表加上換檔燈（`normal` 和 `pro` 兩款外觀都有）。**錶圈上紅區前 1000 轉的位置多了一段黃色虛線。轉速一進入這段，錶盤內側對應的位置就會亮起一道帶光暈的黃色光弧，轉速再往上也不會熄；碰到紅區時，旁邊再亮起一道紅色光弧，快速閃爍。兩道光弧都比錶上的數字亮。製作外觀的人也可以用這幾個設定做出同樣效果（`zone_before`、`dash`、`lit_colour`、`lit_radius`、`lit_thickness`、`lit_glow`、`lit_above`、`lit_blink`）。
 - **修正：**從暫停選單重新開始比賽後，儀表會一直消失，要退出比賽才會回來。現在會改讀新的那台車。
 
-更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。
+更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（兩款外觀都有變動）。
 
 尚未在實際遊戲中確認的事：重新開始比賽後遊戲換了一台車的情況（目前測試時遊戲都沿用同一台車，儀表也有回來）；尚未測試獨佔全螢幕模式。
 

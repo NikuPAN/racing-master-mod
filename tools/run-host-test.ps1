@@ -819,17 +819,18 @@ try {
     # to out\screens with the panel's. Its tachometer's ticks and numbers are made for the range the car gets (round the rev limit to the nearest 1000, add 1000; above 16000 the first stretch is squeezed):
     # 6500 gives a gauge to 8000, 7500 to 9000, exactly 9000 to 10000, 13000 to 14000, 17000 to 19000 (numbers every 2000) and 22000 to 23000.
     $sampleCases = @(
-        @{ Skin = 'normal'; Limit = 6500;  Label = '53';  Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-6500' },
-        @{ Skin = 'normal'; Limit = 7500;  Label = '53b'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-7500' },
-        @{ Skin = 'normal'; Limit = 9000;  Label = '53c'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-9000' },
-        @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-13000' },
-        @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-17000' },
-        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '11 elements, 11 pictures'; Shot = 'meters-normal-22000' },
+        @{ Skin = 'normal'; Limit = 6500;  Label = '53';  Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-6500' },
+        @{ Skin = 'normal'; Limit = 7500;  Label = '53b'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-7500' },
+        @{ Skin = 'normal'; Limit = 9000;  Label = '53c'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-9000' },
+        @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-13000' },
+        @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-17000' },
+        @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-22000' },
         @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-9000' },
         @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-17000' },
         @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
         @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' })
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' },
+        @{ Skin = 'normal'; Limit = 9000;  Label = '53l'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-redline'; DemoRpm = '1.0' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"

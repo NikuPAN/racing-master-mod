@@ -94,7 +94,8 @@ it that many times a second (0 steady, at most 30), from the tick clock (from th
 agrees. `lit_*` keys without `lit_colour` are refused, since nothing would light. The pro skin, second round (the owner: "not blinking on the
 ring but drawing an arc like my initial design", brighter than the text): `rpm_warn` dashed yellow on the rim, lit `FFE23A` at radius 96,
 14 px, glow 6, steady, `lit_above=1`; `rpm_zone` lit `FF2D2D` at radius 96, 14 px, flashing 8 times a second, no glow (the owner, after seeing it in the game: "remove the outer border of the arc when on red zone rpm"). The first round (lit on
-the rim, 10 px) was replaced. The test host's `RACING_MASTER_MOD_TEST_DEMO_RPM=<fraction>` holds the demo's rpm (run 53k: the redline).
+the rim, 10 px) was replaced. The `normal` skin has the same two elements since 2026-12-04 (the owner: "make normal skin
+has the new rpm effect too"); its tachometer has the pro's geometry (radius 152, a 320 px scale), only the centre differs (394,175). The test host's `RACING_MASTER_MOD_TEST_DEMO_RPM=<fraction>` holds the demo's rpm (run 53k: the redline).
 
 ## The scale element and the automatic range (2026-11-30)
 

@@ -29,8 +29,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   shows the gauge. A race restarted from the pause menu once kept the old car (fixed: `PlayerCarChanged`, `meters-memory.md`; the second
   restart reused the car and the gauge came back). The whole gauge still blinks now and then with Smooth Motion on although the 30 s frames
   line shows every game frame drawn (3600 of 3600): the blink is Smooth Motion's in-between frames, which the mod cannot reach within the
-  rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the pro tachometer, second round after the
-  owner's look: dashed yellow line on the rim 1000 rpm before the red zone, glowing arcs inside the dial in line with the zones (yellow steady
+  rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the tachometer of both skins (normal since 2026-12-04, the owner's
+  request), second round after the owner's look: dashed yellow line on the rim 1000 rpm before the red zone, glowing arcs inside the dial in line with the zones (yellow steady
   and lit from there up, red flashing 8 times a second without the glow, the owner's call after the game; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
   redline). **Waiting on the owner:** a game test of the new shift lights and one race with Smooth Motion off. The version stays 0.4.0 until
   the release is agreed; the whole suite runs before the merge.
