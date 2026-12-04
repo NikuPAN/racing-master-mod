@@ -39,6 +39,15 @@ nothing; a moving picture hides one missing frame, a still one does not. Fixed b
 busy read shows the last reading). The hud worker now writes a line every 30 s with what happened to the game's frames (drawn, nothing to
 show, not drawn, passed on by the hook for each reason, busy reads), so the next run tells whether any frames still go without the meters.
 
+**Second game test (2026-12-04, around 21:30-21:45, Smooth Motion on):** the owner: "Flickering still the same, randomly happens"; Discord's
+share of the game window shows the gauge. The 30 s lines while driving: every game frame had the meters drawn (3600 of 3600), nothing passed
+on, 0 busy reads. So the busy-read guess above was **wrong** (the fix stays: it is correct and costs nothing), and the blink happens after the
+mod has drawn: almost certainly Smooth Motion's generated in-between frames, made by NVIDIA's layer from frames the mod cannot reach (the
+creation watch never saw the layer, and finding it by searching memory is ruled out). What remains for a player who sees it: Smooth Motion
+off while streaming, or `display=window`. To confirm the cause: one race with Smooth Motion off and `display=frame` (asked of the owner).
+A pause-menu restart in this test reused the same car and the gauge came back; the case of the first test (the old car left behind, flagged
+finished) is handled by `PlayerCarChanged` but has not been seen again.
+
 **Design, read from the code (2026-12-04):**
 - The core calls the panel through `src/music/panel/overlay.h` only: `PanelOnFrame` and `PanelOnFault` (present_hook.cpp), `PanelSmoothMotionSeen`
   (the worker's Smooth Motion check), `PanelGameWindow` (meter window). The hud build gets its own implementation of that seam,

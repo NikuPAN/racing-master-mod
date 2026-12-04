@@ -25,13 +25,15 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 - **Meters 0.5.0 (branch `meters/in-frame`, 2026-12-04, not pushed):** an opt-in `[meters] display=frame` for the hud build so screen sharing
   and recordings see the meters (the owner's choice; `docs/agent-notes/meters-in-frame-option.md`). Built: `src/core/frame_draw` (the panel's
   frame steps, shared), `src/core/smooth_motion`, `src/meters/frame/meter_frame.cpp`, the hud worker's frame path, hotkeys in both modes;
-  runs 56d-56e. Page and changelog written. **First game test (2026-12-04, Smooth Motion on):** drawn, no fault; two findings fixed on the
-  branch: a race restarted from the pause menu kept the old car (`PlayerCarChanged`, `meters-memory.md`), and the whole gauge blinked while the
-  car stood still (suspected busy channel reads, `ResolveReading`; a 30 s frames line in the hud log now shows it, `meters-in-frame-option.md`).
-  Also added at the owner's request: shift lights on the pro tachometer (dashed yellow band 1000 rpm before the red zone, lit yellow arc,
-  red zone filled and flashing 8 times a second; `zone_before`, `dash`, `lit_*` in `meters-skins.md`). **Waiting on the owner:** the next game
-  test (restart from the pause menu, a standstill, the shift lights; Smooth Motion off once; Discord's game-window share). The version stays
-  0.4.0 until the release is agreed.
+  runs 56d-56e. Page and changelog written. **Two game tests (2026-12-04, Smooth Motion on):** drawn, no fault, Discord's game-window share
+  shows the gauge. A race restarted from the pause menu once kept the old car (fixed: `PlayerCarChanged`, `meters-memory.md`; the second
+  restart reused the car and the gauge came back). The whole gauge still blinks now and then with Smooth Motion on although the 30 s frames
+  line shows every game frame drawn (3600 of 3600): the blink is Smooth Motion's in-between frames, which the mod cannot reach within the
+  rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the pro tachometer, second round after the
+  owner's look: dashed yellow line on the rim 1000 rpm before the red zone, glowing arcs inside the dial in line with the zones (yellow steady
+  and lit from there up, red flashing 8 times a second; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
+  redline). **Waiting on the owner:** a game test of the new shift lights and one race with Smooth Motion off. The version stays 0.4.0 until
+  the release is agreed; the whole suite runs before the merge.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
