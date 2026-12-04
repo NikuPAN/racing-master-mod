@@ -79,8 +79,11 @@ public:
         Publish(empty);
     }
 
-    // Any thread. False when nothing valid has been published (never, or cleared since).
-    bool Read(Reading* out) const {
+    enum class ReadResult { Valid, Empty, Busy };
+
+    // Any thread. Valid: `out` holds the latest reading. Empty: nothing valid has been published (never, or cleared since). Busy: the
+    // writer was in the middle of writing at every attempt (a writer of low priority interrupted halfway); `out` is untouched.
+    ReadResult ReadState(Reading* out) const {
         for (int attempt = 0; attempt < 8; ++attempt) {
             const uint32_t before = seq_.load(std::memory_order_acquire);
             if (before & 1u) {
@@ -96,11 +99,15 @@ public:
             }
             Reading reading;
             Unpack(words, &reading);
+            if (published_.load(std::memory_order_relaxed) == 0 || reading.valid == 0) return ReadResult::Empty;
             *out = reading;
-            return published_.load(std::memory_order_relaxed) != 0 && reading.valid != 0;
+            return ReadResult::Valid;
         }
-        return false;   // the writer was busy every time: the caller draws the next frame
+        return ReadResult::Busy;
     }
+
+    // Any thread. False when nothing valid has been published (never, or cleared since), or the writer was busy.
+    bool Read(Reading* out) const { return ReadState(out) == ReadResult::Valid; }
 
 private:
     static constexpr int kWords = 19;
@@ -145,5 +152,32 @@ private:
     std::atomic<uint32_t> published_{0};
     std::atomic<uint32_t> words_[kWords] = {};
 };
+
+// What a drawing thread shows for one read of the channel. A valid reading is shown and kept; an empty channel hides the skin and
+// forgets what was kept; a busy one shows the reading kept, so no frame goes without the skin. Drawn into the game's own frames
+// (display=frame) a frame without the skin is a blink: the owner's run of 2026-12-04 saw the whole gauge blink while the car stood still,
+// and the reading thread runs below normal priority, so it can be interrupted in the middle of a write. One drawing thread per `last`.
+struct LastReading {
+    Reading reading;
+    bool have = false;
+};
+
+inline bool ResolveReading(Channel::ReadResult result, const Reading& fresh, LastReading* last, Reading* out) {
+    switch (result) {
+        case Channel::ReadResult::Valid:
+            last->reading = fresh;
+            last->have = true;
+            *out = fresh;
+            return true;
+        case Channel::ReadResult::Busy:
+            if (!last->have) return false;
+            *out = last->reading;
+            return true;
+        case Channel::ReadResult::Empty:
+            break;
+    }
+    last->have = false;
+    return false;
+}
 
 }  // namespace meters

@@ -146,6 +146,8 @@ void TakeMailbox() {
 
 // ---- reading what to show -----------------------------------------------------------------------------
 
+LastReading g_lastReading;   // what the last read gave, for a read that finds the reading thread mid-write (one drawing thread at a time)
+
 bool CurrentReading(Reading* out) {
     if (g_settings.demo) {
         double seconds = g_fixedDemoSeconds;
@@ -158,7 +160,9 @@ bool CurrentReading(Reading* out) {
         *out = DemoReading(seconds);
         return true;
     }
-    return g_channel && g_channel->Read(out);
+    if (!g_channel) return false;
+    Reading fresh;
+    return ResolveReading(g_channel->ReadState(&fresh), fresh, &g_lastReading, out);   // a busy channel shows the last reading (telemetry.h)
 }
 
 // ---- drawing --------------------------------------------------------------------------------------------

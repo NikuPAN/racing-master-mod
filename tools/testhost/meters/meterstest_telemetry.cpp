@@ -72,6 +72,29 @@ void TestTelemetry() {
     channel.Publish(r);
     Check(channel.Read(&seen) && seen.gear == -1, "telemetry: publishing after a clear works again");
 
+    // A drawing thread that finds the writer mid-write shows the last reading instead of nothing (a frame without the skin is a blink when
+    // it is drawn into the game's frames); an empty channel still hides it.
+    {
+        meters::LastReading last;
+        meters::Reading fresh, shown;
+        fresh.speedKph = 96.0f;
+        fresh.valid = meters::kHasSpeed;
+        const bool none = !meters::ResolveReading(meters::Channel::ReadResult::Busy, fresh, &last, &shown);
+        const bool valid = meters::ResolveReading(meters::Channel::ReadResult::Valid, fresh, &last, &shown) && shown.speedKph == 96.0f;
+        meters::Reading garbage;
+        garbage.speedKph = -1.0f;
+        shown = garbage;
+        const bool busy = meters::ResolveReading(meters::Channel::ReadResult::Busy, garbage, &last, &shown) && shown.speedKph == 96.0f;
+        const bool empty = !meters::ResolveReading(meters::Channel::ReadResult::Empty, garbage, &last, &shown);
+        const bool after = !meters::ResolveReading(meters::Channel::ReadResult::Busy, garbage, &last, &shown);
+        Check(none && valid && busy && empty && after,
+              "telemetry: a read that finds the writer busy shows the last reading; with none kept, or after the channel was cleared, nothing",
+              "%d %d %d %d %d", none, valid, busy, empty, after);
+        meters::Channel fresh2;
+        meters::Reading seen2;
+        Check(fresh2.ReadState(&seen2) == meters::Channel::ReadResult::Empty, "telemetry: a channel with nothing published reads as empty, not busy");
+    }
+
     // One writer thread against this reader for 300 ms: every reading seen must be one whole reading.
     meters::Channel shared;
     StressJob job;
