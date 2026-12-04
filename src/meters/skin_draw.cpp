@@ -28,6 +28,7 @@ constexpr float kPi = 3.14159265358979f;
 std::atomic<LoadedSkin*> g_mailbox{nullptr};   // a skin waiting for the frame thread
 MeterSettings g_settings;                      // written before the frame hook exists, read-only after
 const Channel* g_channel = nullptr;            // the same
+float g_demoRpm = -1.0f;                       // test host: the demo drive's rpm fraction held at this (DrawSetDemoRpm); negative = the drive's own
 double g_fixedDemoSeconds = -1.0;              // the same
 float g_smoothed[kMaxElements] = {};            // each smoothed dial's value as drawn (draw thread only)
 float g_smoothed2[kMaxElements] = {};           // a G dot's second coordinate
@@ -159,6 +160,7 @@ bool CurrentReading(Reading* out) {
             seconds = static_cast<double>(GetTickCount64() - g_demoStart) / 1000.0;
         }
         *out = DemoReading(seconds);
+        if (g_demoRpm >= 0.0f) out->rpmFraction = g_demoRpm;
         return true;
     }
     if (!g_channel) return false;
@@ -464,10 +466,11 @@ void StrokeArc(ImDrawList* list, ImVec2 centre, float r, float a0, float a1, ImU
     }
 }
 
-// lit_blink: on for the first half of each flash.
+// lit_blink: on for the first half of each flash. With the demo frozen at one moment (test host) the flash is frozen there too.
 bool BlinkOn(float hz) {
     if (!(hz > 0.0f)) return true;
-    const double halves = static_cast<double>(GetTickCount64()) * static_cast<double>(hz) * 2.0 / 1000.0;
+    const double ms = g_fixedDemoSeconds >= 0.0 ? g_fixedDemoSeconds * 1000.0 : static_cast<double>(GetTickCount64());
+    const double halves = ms * static_cast<double>(hz) * 2.0 / 1000.0;
     return (static_cast<unsigned long long>(halves) & 1ull) == 0;
 }
 
@@ -508,11 +511,20 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
         StrokeArc(list, At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA),
                   e.thickness * p.scale, e.dashOn * p.scale, e.dashOff * p.scale);
     }
-    // Lit while the rpm is inside the band; a band that runs to the scale's end, from its start upward.
-    if (e.hasLit && rpm >= from && (rpm < to || to >= maxValue) && BlinkOn(e.litBlinkHz)) {
-        const float middle = (e.radius - e.litThickness * 0.5f) * p.scale;
-        StrokeArc(list, At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), IM_COL32(e.litR, e.litG, e.litB, e.litA),
-                  e.litThickness * p.scale, 0.0f, 0.0f);
+    // Lit while the rpm is inside the band; a band that runs to the scale's end, or with lit_above, from its start upward. The halo first:
+    // two wider arcs of the same colour, faint, so the lit arc reads as a light next to the white numbers.
+    if (e.hasLit && rpm >= from && (rpm < to || to >= maxValue || e.litAbove) && BlinkOn(e.litBlinkHz)) {
+        const float middle = (e.litRadius - e.litThickness * 0.5f) * p.scale;
+        const ImVec2 centre = At(p, e.centreX, e.centreY);
+        const float lo = std::min(a0, a1), hi = std::max(a0, a1);
+        if (e.litGlow > 0.0f) {
+            const float spread = e.litGlow / std::max(middle / p.scale, 1.0f);   // the halo also reaches a little past both ends
+            StrokeArc(list, centre, middle, lo - spread, hi + spread, IM_COL32(e.litR, e.litG, e.litB, e.litA * 22 / 100),
+                      (e.litThickness + 2.0f * e.litGlow) * p.scale, 0.0f, 0.0f);
+            StrokeArc(list, centre, middle, lo - spread * 0.5f, hi + spread * 0.5f, IM_COL32(e.litR, e.litG, e.litB, e.litA * 40 / 100),
+                      (e.litThickness + e.litGlow) * p.scale, 0.0f, 0.0f);
+        }
+        StrokeArc(list, centre, middle, lo, hi, IM_COL32(e.litR, e.litG, e.litB, e.litA), e.litThickness * p.scale, 0.0f, 0.0f);
     }
     if (e.pictureIndex >= 0) {
         float s0, s1;
@@ -724,6 +736,10 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
 
 unsigned long long DrawBusyReads() {
     return g_busyReads.load(std::memory_order_relaxed);
+}
+
+void DrawSetDemoRpm(float fraction) {
+    g_demoRpm = fraction;
 }
 
 uint32_t DrawHiddenGroups() {

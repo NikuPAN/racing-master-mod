@@ -41,7 +41,7 @@ max_angle=135
 | `dial` | speed, rpm | `source`, `needle`, `min_angle`, `max_angle`, speed: `max_value`; with a `face`: `at`; without: `centre` | `face`, `pivot`, `centre`, `min_value`, `unit` |
 | `digits` | speed, gear | `source`, `atlas`, `cell=WxH`, `at` | `digits` (1 to 6, default 3 for speed and 1 for gear), `leading_zeros=0/1`, `align=centre` (default right), `spacing`, `unit` |
 | `bar` | speed, rpm | `source`, `picture`, `at`, speed or rpm in rpm: `max_value` | `min_value`, `direction=right/up`, `unit` |
-| `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000), `zone_from` (fixed start, rpm), `zone_step`, `zone_snap`, `zone_arc`, `picture`/`at`, `zone_before`, `dash`, `lit_colour`, `lit_thickness`, `lit_blink` |
+| `zone` | rpm (with `unit=rpm`) | `source=rpm`, `unit=rpm`, `centre`, `radius`, `thickness`, `max_value`, both angles | `min_value`, `colour` (default red `EB463C`), `zone_width` (default 1000), `zone_from` (fixed start, rpm), `zone_step`, `zone_snap`, `zone_arc`, `picture`/`at`, `zone_before`, `dash`, `lit_colour`, `lit_radius`, `lit_thickness`, `lit_glow`, `lit_above`, `lit_blink` |
 
 The **atlas** is one row of equal cells: `0123456789`, or for the gear `0123456789NR` (12 cells) or `0123456789NRDV` (14 cells: D is a car with one forward gear, an electric car; V a variable gearbox; with 12 cells nothing is drawn for D and V).
 Digits are right-aligned. The gear is shown as its number, `N` for neutral and `R` for reverse.
@@ -81,16 +81,20 @@ It must be below `max_value`. Without it the zone follows the rev limit as descr
 **`zone_step=500`** (2026-11-29, the owner's answer) is what the samples use now: the zone starts at the multiple of that many rpm just below the car's own rev
 limit and runs to the end of the dial (7300 rpm on a 0-9000 dial: 7000 to 9000; never narrower than one step). The faces carry no red of their own.
 A zone may also carry a `picture` and an `at` (the same place as the dial's face): the picture is drawn only inside the zone's sector (a fan of triangles from `centre`, textured with the picture), after the arc. The samples give each zone a `rpm_red_<scale>.png`, the same numbers and ticks in red (a little fatter than the white ones so their edges cover them), so the numbers and ticks inside the band turn red (the owner's request, 2026-11-29).
-`zone_snap=1000` (2026-11-29, after the owner saw a "7" half white and half red at a 7000 rpm limit) moves the picture's sector start half a step before the first multiple of that step at or above the zone's start, so a number or tick at the start lies wholly inside the sector and the one before it wholly outside: 7000 on a 0-9000 dial with a step of 1000 starts at 6500. `zone_arc=0` leaves the coloured arc out, so a second zone element can carry only a picture with a step of its own. The samples use two pictures per scale: the red ticks (snap = the tick step, so no tick is cut) in the zone that draws the arc, and the red numbers (snap = the label step) in a second zone with `zone_arc=0`. The speed
+`zone_snap=1000` (2026-11-29, after the owner saw a "7" half white and half red at a 7000 rpm limit) moves the picture's sector start half a step before the first multiple of that step at or above the zone's start, so a number or tick at the start lies wholly inside the sector and the one before it wholly outside: 7000 on a 0-9000 dial with a step of 1000 starts at 6500. `zone_arc=0` leaves the coloured arc out, so a second zone element can carry only a picture with a step of its own. The samples use two pictures per scale: the red ticks (snap = the tick step, so no tick is cut) in the zone that draws the arc, and the red numbers (snap = the label step) in a second zone with `zone_arc=0`. The speed digits (`align=centre` on a digits element puts the shown digits in the middle of their places; the samples use it, 2026-11-29) drop the fraction as the game's own number does (154.9 shows 154).
+
 **Shift-light effects (the owner, 2026-12-04):** `zone_before=1000` turns a zone into the band of that many rpm just below where it would
 otherwise start, so with the red zone's own keys (`zone_step=500`) it ends exactly where the red zone begins: a warning band. `dash=9,6` draws
-the arc dashed (dash, then gap, in skin pixels along the arc, 1 to 200 each). `lit_colour=FFD23C` lights the zone while the car's rpm is inside
-it: a solid arc `lit_thickness` pixels wide (default `thickness`; its outer edge at `radius`, so it grows inward over the tick ends), drawn
-before the zone's picture so red numbers stay on top; a zone that runs to the end of the scale (the red zone) is lit from its start upward.
-`lit_blink=8` flashes it that many times a second (0 steady, at most 30), from the tick clock, so every frame of a flash agrees. The pro skin
-uses all of them: `rpm_warn` (yellow `FFD23C`, dashed 9,6, lit 10 px, steady) and `rpm_zone` (lit red 10 px, flashing 8 times a second;
-the owner chose the rim over arcs beside the hub, and flashing over steady). `lit_*` keys without `lit_colour` are refused, since nothing would light.
-digits (`align=centre` on a digits element puts the shown digits in the middle of their places; the samples use it, 2026-11-29) drop the fraction as the game's own number does (154.9 shows 154).
+the arc dashed (dash, then gap, in skin pixels along the arc, 1 to 200 each). `lit_colour=FFE23A` lights the zone while the car's rpm is inside
+it: a solid arc `lit_thickness` pixels wide (default `thickness`) whose outer edge is at `lit_radius` (default `radius`; a smaller one puts the
+arc inside the dial, in line with the zone), drawn before the zone's picture so red numbers stay on top. A zone that runs to the end of the scale
+(the red zone) is lit from its start upward; `lit_above=1` keeps any zone lit above its band too (the yellow one stays on in the red zone).
+`lit_glow=6` draws a soft halo of that many pixels on each side (two wider, fainter arcs under the solid one; 0 to 50). `lit_blink=8` flashes
+it that many times a second (0 steady, at most 30), from the tick clock (from the frozen demo time in the test host), so every frame of a flash
+agrees. `lit_*` keys without `lit_colour` are refused, since nothing would light. The pro skin, second round (the owner: "not blinking on the
+ring but drawing an arc like my initial design", brighter than the text): `rpm_warn` dashed yellow on the rim, lit `FFE23A` at radius 96,
+14 px, glow 6, steady, `lit_above=1`; `rpm_zone` lit `FF2D2D` at radius 96, 14 px, glow 6, flashing 8 times a second. The first round (lit on
+the rim, 10 px) was replaced. The test host's `RACING_MASTER_MOD_TEST_DEMO_RPM=<fraction>` holds the demo's rpm (run 53k: the redline).
 
 ## The scale element and the automatic range (2026-11-30)
 

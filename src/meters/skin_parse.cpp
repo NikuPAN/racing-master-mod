@@ -244,7 +244,7 @@ const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
                                  "auto_round", "auto_extra", "low_part", "low_part_above", "zone_before", "dash", "lit_colour", "lit_color",
-                                 "lit_thickness", "lit_blink"};
+                                 "lit_thickness", "lit_blink", "lit_radius", "lit_glow", "lit_above"};
 const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "warm", "hot", "cold_colour", "ok_colour", "warm_colour", "hot_colour", "radius"};
 const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "rings", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
@@ -475,6 +475,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             TakeNumber(k, &e.litThickness, "10", sink);
         } else if (k.key == "lit_blink") {
             TakeNumber(k, &e.litBlinkHz, "8", sink);
+        } else if (k.key == "lit_radius") {
+            TakeNumber(k, &e.litRadius, "95", sink);
+        } else if (k.key == "lit_glow") {
+            TakeNumber(k, &e.litGlow, "6", sink);
+        } else if (k.key == "lit_above") {
+            if (k.value == "0" || k.value == "1") e.litAbove = k.value == "1";
+            else sink->Fatal(k.line, "\"lit_above=%s\" is not 0 or 1. Write lit_above=1 to keep the arc lit when the rpm is above the zone too.", Shown(k.value).c_str());
         } else if (k.key == "colour" || k.key == "color") {
             if (!ParseColour(k.value, &e.colourR, &e.colourG, &e.colourB, &e.colourA)) {
                 sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=EB463C (red, "
@@ -839,13 +846,22 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                             "to 10000, for example zone_before=1000.", id8, e.zoneBefore);
             }
             if (e.litThickness == 0.0f) e.litThickness = e.thickness;
-            if ((e.litThickness != e.thickness || e.litBlinkHz != 0.0f) && !e.hasLit) {
-                sink->Fatal(line, "[element.%s] has lit_thickness or lit_blink but no lit_colour, so nothing would light up. Add for example "
-                            "lit_colour=FFD23C.", id8);
+            if ((e.litThickness != e.thickness || e.litBlinkHz != 0.0f || e.litRadius != 0.0f || e.litGlow != 0.0f || e.litAbove) && !e.hasLit) {
+                sink->Fatal(line, "[element.%s] has lit_thickness, lit_blink, lit_radius, lit_glow or lit_above but no lit_colour, so nothing would light "
+                            "up. Add for example lit_colour=FFD23C.", id8);
             }
-            if (e.hasLit && radiusSeen && (!(e.litThickness > 0.0f) || e.litThickness > e.radius * 2.0f)) {
-                sink->Fatal(line, "[element.%s] has lit_thickness=%g. It must be above 0 and no more than twice the radius, for example "
+            if (e.litRadius == 0.0f) e.litRadius = e.radius;
+            if (e.hasLit && (!(e.litRadius > 0.0f) || e.litRadius > 2000.0f)) {
+                sink->Fatal(line, "[element.%s] has lit_radius=%g. It is where the lit arc's outer edge is, in pixels from the centre, above 0 and at most "
+                            "2000, for example lit_radius=95.", id8, e.litRadius);
+            }
+            if (e.hasLit && radiusSeen && (!(e.litThickness > 0.0f) || e.litThickness > e.litRadius * 2.0f)) {
+                sink->Fatal(line, "[element.%s] has lit_thickness=%g. It must be above 0 and no more than twice the lit arc's radius, for example "
                             "lit_thickness=10.", id8, e.litThickness);
+            }
+            if (!(e.litGlow >= 0.0f) || e.litGlow > 50.0f) {
+                sink->Fatal(line, "[element.%s] has lit_glow=%g. It is how wide the halo around the lit arc is, in pixels from 0 (none) to 50, for "
+                            "example lit_glow=6.", id8, e.litGlow);
             }
             if (!(e.litBlinkHz >= 0.0f) || e.litBlinkHz > 30.0f) {
                 sink->Fatal(line, "[element.%s] has lit_blink=%g. It is how many times a second the lit arc flashes, from 0 (steady) to 30, for "

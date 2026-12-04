@@ -82,6 +82,11 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
         if (n > 0 && n < 32) fixedDemo = _wtof(text);
     }
     meters::DrawConfigure(settings, &GameChannel(), fixedDemo);
+    if (ModIsTestHost()) {
+        wchar_t text[32] = L"";
+        const DWORD n = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_DEMO_RPM", text, 32);
+        if (n > 0 && n < 32) meters::DrawSetDemoRpm(static_cast<float>(_wtof(text)));
+    }
 
     // A window of its own is the default in the game (the skin flickered with NVIDIA Smooth Motion when drawn into the game's frames); the
     // test host's runs draw through the panel's frame unless a test asks for the window.

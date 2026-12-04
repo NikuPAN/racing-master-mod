@@ -23,6 +23,9 @@ namespace meters {
 // (read from the screen; null until that exists). `fixedDemoSeconds` >= 0 freezes the demo drive at
 // that moment (test host only); negative = the real clock.
 void DrawConfigure(const MeterSettings& settings, const Channel* channel, double fixedDemoSeconds);
+// Worker, test host only, before the frame hook: hold the demo drive's rpm at this fraction of the rev limit (the drive itself never
+// reaches the red zone). Negative = the drive's own.
+void DrawSetDemoRpm(float fraction);
 
 // Worker, any time: hands over a loaded skin (the drawing owns it from here and deletes it when it
 // is replaced). A skin not yet taken by the frame thread is deleted by this call.

@@ -127,12 +127,16 @@ struct SkinElement {
     // `dash=10,7`: the arc is dashed, dashes and gaps of that many skin pixels along the arc. 0 = a solid arc.
     float dashOn = 0.0f, dashOff = 0.0f;
     // `lit_colour=FFD23C` (the owner, 2026-12-04): while the car's rpm is inside the zone, a solid arc in this colour, `lit_thickness` pixels
-    // wide (default: `thickness`; its outer edge at `radius`), is drawn over it, flashing `lit_blink` times a second (0 = steady). A zone
-    // that runs to the end of the scale is lit from its start upward.
+    // wide (default: `thickness`), over the zone's angles with its outer edge at `lit_radius` (default: `radius`, over the zone itself; the
+    // owner's second look wanted it inside the dial, as his sketch had it), flashing `lit_blink` times a second (0 = steady), with a halo
+    // `lit_glow` pixels wide around it (0 = none). A zone that runs to the end of the scale, or one with `lit_above=1`, stays lit above it.
     bool hasLit = false;
     uint8_t litR = 0, litG = 0, litB = 0, litA = 255;
     float litThickness = 0.0f;
     float litBlinkHz = 0.0f;
+    float litRadius = 0.0f;
+    float litGlow = 0.0f;
+    bool litAbove = false;
     // A zone may also name a `picture` (with `at`, the same place and size as the dial's face): it is drawn only inside the zone's
     // sector, so a picture of the face's numbers and ticks in the zone's colour turns the ones beyond the zone's start red
     // (the owner, 2026-11-29). The picture is drawn after the zone's arc.

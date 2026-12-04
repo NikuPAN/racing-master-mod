@@ -588,6 +588,19 @@ void TestSkinParse() {
         Check(!badDash.ok && Says(badDash, "dash=0,6"), "skin parse: a dash of no length is refused with an example");
         const Parsed fastBlink = Parse(zone + "lit_colour=EB463C\nlit_blink=60\n");
         Check(!fastBlink.ok && Says(fastBlink, "lit_blink=60"), "skin parse: a flash faster than 30 a second is refused");
+        // The owner's second look: the lit arcs inside the dial, glowing, the yellow one staying lit above its band.
+        const Parsed inner = Parse(zone + "lit_colour=FFE23A\nlit_radius=96\nlit_thickness=14\nlit_glow=6\nlit_above=1\n");
+        Check(inner.ok && inner.def.elements[0].litRadius == 96.0f && inner.def.elements[0].litGlow == 6.0f && inner.def.elements[0].litAbove,
+              "skin parse: lit_radius, lit_glow and lit_above are read", "%s", Dump(inner).c_str());
+        Check(litDefault.def.elements[0].litRadius == litDefault.def.elements[0].radius && litDefault.def.elements[0].litGlow == 0.0f &&
+                  !litDefault.def.elements[0].litAbove,
+              "skin parse: without them the lit arc lies over the zone, with no halo, lit only inside the zone");
+        const Parsed aboveAlone = Parse(zone + "lit_above=1\n");
+        Check(!aboveAlone.ok && Says(aboveAlone, "no lit_colour"), "skin parse: lit_above without lit_colour is refused");
+        const Parsed bigGlow = Parse(zone + "lit_colour=FFE23A\nlit_glow=80\n");
+        Check(!bigGlow.ok && Says(bigGlow, "lit_glow=80"), "skin parse: a halo wider than 50 pixels is refused");
+        const Parsed badAbove = Parse(zone + "lit_colour=FFE23A\nlit_above=yes\n");
+        Check(!badAbove.ok && Says(badAbove, "lit_above=yes"), "skin parse: lit_above takes 0 or 1");
         const Parsed badBefore = Parse(zone + "zone_before=-1\n");
         Check(!badBefore.ok && Says(badBefore, "zone_before=-1"), "skin parse: a negative zone_before is refused");
     }

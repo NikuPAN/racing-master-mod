@@ -698,7 +698,7 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   `_TEST_FAKE_PLAYER_ID` (the fake player's app id, new for every run; see the media gotcha below),
   `_TEST_EXIT_AFTER_CLOSE=1` (the host ends its process straight after closing its window),
   `_TEST_HIDE_TEST_PLAYERS=1` (the remote hides the fake players as it does in the game, run 22b),
-  `_TEST_DEMO_TIME=<seconds>` (freezes the meters' demo drive at that moment), `_TEST_METERS_SCALE`, `_TEST_METERS_CORNER`,
+  `_TEST_DEMO_TIME=<seconds>` (freezes the meters' demo drive at that moment), `_TEST_DEMO_RPM=<fraction>` (holds its rpm, run 53k), `_TEST_METERS_SCALE`, `_TEST_METERS_CORNER`,
   `_TEST_METERS_MARGIN`, `_TEST_METERS_EXPECT=good|nothing` (what the host's `meters` script expects; the host reads them
   too, to know where the skin must be),
 `_TEST_LAYER=1` (the host puts its stand-in layer into DXGI's factory table) with
