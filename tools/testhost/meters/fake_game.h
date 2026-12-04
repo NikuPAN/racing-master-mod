@@ -44,6 +44,11 @@ void SetFakeRivalListed(bool listed);
 void SetFakeRallyEvent(bool rally);
 // The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
 void SetFakeRaceFinished(bool finished);
+// A race restarted from the pause menu (the owner's run of 2026-12-04): the player gets a new vehicle component with a car state of its own (on
+// the grid: 0 km/h, 1000 rpm, gear 1) while the old one stays in the object table. 0 = no restart; 1 = the same pawn now holds only the new
+// component (the old one still points at the pawn); 2 = a second race-progress object holds a new pawn with the new component, the first
+// still holds the old pawn. The old component's race-finished flag is SetFakeRaceFinished's.
+void SetFakeRestart(int mode);
 // In a game with other players on the track the IsPlayer test names every car: make the AI car say it is the player's too.
 void SetFakeAiLooksLikePlayer(bool looks);
 

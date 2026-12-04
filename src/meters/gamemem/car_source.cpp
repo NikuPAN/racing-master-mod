@@ -671,6 +671,16 @@ int CarFinder::RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n,
     if (matches == 1) return which;
     if (matches == 0) return -1;
     if (exact == 1) return exactAt;
+    // Several relate, none equal: the one the held object holds itself. A race restarted from the pause menu leaves the old component
+    // still pointing at the same pawn, but the pawn holds only its new one (the owner's run of 2026-12-04).
+    int heldBy = 0, heldAt = -1;
+    for (int i = 0; i < n; ++i) {
+        if (how[i] & 4) {
+            ++heldBy;
+            heldAt = i;
+        }
+    }
+    if (heldBy == 1) return heldAt;
     return -2;
 }
 
@@ -684,27 +694,9 @@ int CarFinder::FindByRacers() {
     if (n == 0) return 2;    // no car with a state now (menus, a screen after the race)
     racerManager_ = 0;
     racerPointer_ = 0;
-    int chosen = -1;
-    const char* why = "";
-    if (managerClass_ != 0 && playerVehicle_.ok) {
-        ManagerScan scan = {};
-        scan.ue = &ue_;
-        scan.managerClass = managerClass_;
-        ue_.ForEachObject(&ManagerVisit, &scan);
-        for (int i = 0; i < scan.count && chosen < 0; ++i) {
-            uint64_t vehicle = 0;
-            if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &vehicle, 8) || vehicle == 0 || !LooksLikePointer(vehicle)) continue;
-            int how[24], offset[24];
-            const int r = RelateToRacers(static_cast<uintptr_t>(vehicle), racers, n, how, offset);
-            if (r >= 0) {
-                chosen = r;
-                racerManager_ = scan.found[i];
-                racerPointer_ = static_cast<uintptr_t>(vehicle);
-                why = how[r] & 1 ? "the vehicle the game's race-progress object holds" :
-                      (how[r] & 2 ? "the car of the vehicle the game's race-progress object holds" : "the car owned by the vehicle the game's race-progress object holds");
-            }
-        }
-    }
+    uintptr_t manager = 0, vehicle = 0;
+    int how = 0;
+    const int chosen = ChooseByManagers(racers, n, &manager, &vehicle, &how);
     // A car the record does not name is never taken, a lone car included: the garage's showcase car is a lone car (owner's run, 2026-11-29: the
     // gauge showed while he picked a car), and the races seen so far, time attack with a shadow rival among them, all name theirs.
     if (chosen < 0) {
@@ -716,25 +708,102 @@ int CarFinder::FindByRacers() {
         return 2;
     }
     loggedAmbiguous_ = false;
+    return TakeRacer(racers[chosen], manager, vehicle, how, n) ? 1 : 2;
+}
+
+// Which car the game's race-progress objects name: its index in `racers`, or -1 for none. `manager` and `vehicle` say which object named it
+// and what it held, `how` how that relates to the car (RelateToRacers' bits). When several such objects name different cars (a restart that
+// made a new one while the old one lingers) the car whose race-finished flag is off is taken, if they all agree on one; otherwise the first.
+int CarFinder::ChooseByManagers(const uintptr_t* racers, int n, uintptr_t* manager, uintptr_t* vehicle, int* how) const {
+    *manager = 0;
+    *vehicle = 0;
+    *how = 0;
+    if (managerClass_ == 0 || !playerVehicle_.ok) return -1;
+    ManagerScan scan = {};
+    scan.ue = &ue_;
+    scan.managerClass = managerClass_;
+    ue_.ForEachObject(&ManagerVisit, &scan);
+    int chosen[8], bits[8];
+    uintptr_t managers[8], vehicles[8];
+    int k = 0;
+    for (int i = 0; i < scan.count; ++i) {
+        uint64_t held = 0;
+        if (!ReadMemory(scan.found[i] + playerVehicle_.disp, &held, 8) || held == 0 || !LooksLikePointer(held)) continue;
+        int relation[24], offset[24];
+        const int r = RelateToRacers(static_cast<uintptr_t>(held), racers, n, relation, offset);
+        if (r < 0) continue;
+        chosen[k] = r;
+        bits[k] = relation[r];
+        managers[k] = scan.found[i];
+        vehicles[k] = static_cast<uintptr_t>(held);
+        ++k;
+    }
+    if (k == 0) return -1;
+    int pick = 0;
+    bool differ = false;
+    for (int j = 1; j < k; ++j) differ = differ || chosen[j] != chosen[0];
+    if (differ && finished_.ok) {
+        int openRacer = -1, openAt = -1;
+        bool agree = true;
+        for (int j = 0; j < k; ++j) {
+            uint8_t finished = 1;
+            if (!ReadMemory(racers[chosen[j]] + finished_.disp, &finished, 1) || finished != 0) continue;
+            if (openRacer < 0) {
+                openRacer = chosen[j];
+                openAt = j;
+            } else if (chosen[j] != openRacer) {
+                agree = false;
+            }
+        }
+        if (openRacer >= 0 && agree) pick = openAt;
+    }
+    *manager = managers[pick];
+    *vehicle = vehicles[pick];
+    *how = bits[pick];
+    return chosen[pick];
+}
+
+// Makes `component` the car read: what FindCar does once a car is chosen (the class text, the state dump, the race-finished flag's object).
+bool CarFinder::TakeRacer(uintptr_t component, uintptr_t manager, uintptr_t vehicle, int how, int n) {
     uint64_t statePointer = 0;
-    if (!ReadMemory(racers[chosen] + actorStateDisp_, &statePointer, 8)) return 2;
-    car_ = racers[chosen];
+    if (!ReadMemory(component + actorStateDisp_, &statePointer, 8)) return false;
+    racerManager_ = manager;
+    racerPointer_ = vehicle;
+    car_ = component;
     vehicleKind_ = 1;
     racerRoute_ = 2;
     candidates_ = n;
-    identifiedPlayer_ = racerManager_ != 0;
+    identifiedPlayer_ = manager != 0;
+    const char* why = how & 1 ? "the vehicle the game's race-progress object holds" :
+                      (how & 2 ? "the car of the vehicle the game's race-progress object holds" : "the car owned by the vehicle the game's race-progress object holds");
     Log("meters: the player's car is %s (%d car%s on the track)", why, n, n == 1 ? "" : "s");
-    ReadClassText(static_cast<uintptr_t>(statePointer), racers[chosen]);
+    ReadClassText(static_cast<uintptr_t>(statePointer), component);
     LogStateDump(static_cast<uintptr_t>(statePointer));
     FindFinishObject(static_cast<uintptr_t>(statePointer));
     lastAliveCheckMs_ = NowMs();
     lastRacerCheckMs_ = lastAliveCheckMs_;
     badSamples_ = 0;
-    return 1;
+    return true;
+}
+
+bool CarFinder::PlayerCarChanged() {
+    if (car_ == 0 || racerRoute_ != 2) return false;
+    uintptr_t racers[24];
+    const int n = CollectRacers(racers, 24);
+    if (n <= 0) return false;
+    uintptr_t manager = 0, vehicle = 0;
+    int how = 0;
+    const int chosen = ChooseByManagers(racers, n, &manager, &vehicle, &how);
+    if (chosen < 0 || racers[chosen] == car_) return false;
+    Log("meters: the game now leads to another car as yours (a race restarted from the pause menu leaves the old one behind); reading the new one");
+    car_ = 0;   // if the new one cannot be taken, the reading thread looks again from scratch
+    rallyEvent_ = false;
+    rallyLogged_ = -1;
+    return TakeRacer(racers[chosen], manager, vehicle, how, n);
 }
 
 // Every car's state and what the game's race-progress object holds, and how that relates to the cars: the evidence the choice rests on.
-// Written at the first reading and 15 s into a race (a few lines each).
+// Written at the first reading, 15 s into a race and 5 s after the skin hid (a few lines each).
 namespace {
 
 struct RallyScan {
@@ -804,7 +873,7 @@ void CarFinder::LogRacers(bool ambiguous) {
         const uint64_t now = NowMs();
         if (ambiguousReports >= 12 || now - lastAmbiguousMs < 6000) return;
         lastAmbiguousMs = now;
-    } else if (reports >= 12) {
+    } else if (reports >= 24) {   // three blocks a drive: the first reading, 15 s in, 5 s after the skin hid
         return;
     }
     uintptr_t racers[24];
@@ -1187,6 +1256,22 @@ DWORD WINAPI CarThread(void*) {
     const bool capturing = g_state.capture && RecorderOpen();
     PushPower push;              // the rally event's power: fed with every reading's speed
     int pushLogged = -1;         // what the last "power shows" line said (-1 none this drive)
+    uint64_t recheckAt = 0;      // while the skin is hidden: when to ask again whether the game moved the player to another car
+    uint64_t hiddenSince = 0;    // since when the skin has been hidden with a car chosen (0 = shown)
+    bool hiddenRacersLogged = false;
+    // A new drive: a car was chosen (the first, or a new one after a restart). What was learnt about the last one goes.
+    auto newDrive = [&]() {
+        loggedFirst = false;
+        push.Reset();
+        pushLogged = -1;
+        driven.Reset();
+        pause.Reset();
+        wasPaused = false;
+        finishArmed = false;
+        lastFinished = false;
+        hiddenSince = 0;
+        hiddenRacersLogged = false;
+    };
     for (;;) {
         const uint64_t now = NowMs();
         if (!finder->Discovered()) {
@@ -1218,14 +1303,7 @@ DWORD WINAPI CarThread(void*) {
                         searchReports == 6 ? " (the next failed searches are not logged)" : "");
                 }
                 if (foundCar) {
-                    loggedFirst = false;
-                    push.Reset();
-                    pushLogged = -1;
-                    driven.Reset();
-                    pause.Reset();
-                    wasPaused = false;
-                    finishArmed = false;
-                    lastFinished = false;
+                    newDrive();
                     Log("meters: found %s (%d car%s in memory)", finder->IdentifiedPlayer() ? "the player's car" : "a car, taken as the player's",
                         finder->Candidates(), finder->Candidates() == 1 ? "" : "s");
                 } else {
@@ -1283,9 +1361,28 @@ DWORD WINAPI CarThread(void*) {
                         static_cast<double>(sample.elecMax), static_cast<double>(sample.speedKph));
                 }
                 channel->Clear();
+                // A race restarted from the pause menu leaves the old car alive (frozen, marked finished) and gives the player a new one: while
+                // hidden, ask once a second whether the game now leads to another car (the owner's run of 2026-12-04: hidden until he left the race).
+                if (hiddenSince == 0) hiddenSince = now;
+                if (now >= recheckAt) {
+                    recheckAt = now + 1000;
+                    if (finder->PlayerCarChanged()) {
+                        newDrive();
+                        loggedIdle = false;
+                        Log("meters: found the player's car again (%d car%s in memory)", finder->Candidates(), finder->Candidates() == 1 ? "" : "s");
+                        Sleep(50);
+                        continue;
+                    }
+                }
+                // What the cars and the race-progress object say after 5 s hidden, once per drive: the evidence if a restart is still not followed.
+                if (!hiddenRacersLogged && now - hiddenSince >= 5000) {
+                    hiddenRacersLogged = true;
+                    finder->LogRacers();
+                }
                 Sleep(50);
                 continue;
             }
+            hiddenSince = 0;
             loggedIdle = false;
             // For learning what each kind of car reports (a car with one gear, a variable gearbox): the first changes of
             // the game's own gear number, with the car's forward gear count.

@@ -138,6 +138,12 @@ public:
     bool CheckRallyEvent();
     bool RallyEvent() const { return car_ != 0 && rallyEvent_; }
 
+    // While the skin is hidden (the race over, the game paused, the car not driven): has the game moved the player to another car? A race
+    // restarted from the pause menu (the owner's run of 2026-12-04) marks the old attempt finished and gives the player a new car, while the
+    // old car's component stays in memory, frozen, for over a minute; the race-progress object then leads to the new one. True when it
+    // does: the new car is then the one read, as if FindCar had chosen it. A sweep of the object table; call it about once a second.
+    bool PlayerCarChanged();
+
 private:
     bool FindGetters(const ImageInfo& image);
     bool FindCarClass();
@@ -145,6 +151,8 @@ private:
     void FindFinishObject(uintptr_t core);
     void FindFinishClass();
     int FindByRacers();
+    int ChooseByManagers(const uintptr_t* racers, int n, uintptr_t* manager, uintptr_t* vehicle, int* how) const;
+    bool TakeRacer(uintptr_t component, uintptr_t manager, uintptr_t vehicle, int how, int n);
     int CollectRacers(uintptr_t* out, int max) const;
     int RelateToRacers(uintptr_t pointer, const uintptr_t* racers, int n, int* how, int* offset) const;
     bool PlausibleState(uintptr_t core) const;

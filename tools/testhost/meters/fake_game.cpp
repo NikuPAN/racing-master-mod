@@ -61,7 +61,7 @@ alignas(16) uint64_t g_chunkTable[1];
 alignas(16) uint8_t g_chunk[kChunkItems * kItemSize];
 alignas(16) uint8_t g_objects[kObjectCount][kObjectSize];
 
-alignas(16) uint8_t g_core[2][kCoreSize];
+alignas(16) uint8_t g_core[3][kCoreSize];   // the AI car, the player's car, the player's new car after a restart (SetFakeRestart)
 alignas(16) uint8_t g_p1[2][0x900];
 alignas(16) uint8_t g_p2[2][0x300];
 alignas(16) uint8_t g_p3[2][0x6B0];
@@ -99,6 +99,12 @@ uint32_t g_rivalIndex = 0;
 uint8_t* g_rallyAssist = nullptr;      // the rally assist object on the player's vehicle (SetFakeRallyEvent)
 uint32_t g_rallyIndex = 0;
 constexpr uint32_t kOwnerField = 0x98;            // where the vehicle component keeps the pawn it belongs to
+constexpr uint32_t kPawnHoldsField = 0x100;       // where a pawn keeps its vehicle component (the two point at each other, as in the game)
+uint8_t* g_newVehicle = nullptr;       // the player's new vehicle component after a restart from the pause menu (SetFakeRestart)
+uint32_t g_newVehicleIndex = 0;
+uint8_t* g_newPawn = nullptr;          // the new pawn of SetFakeRestart(2)
+uint8_t* g_secondManager = nullptr;    // the second race-progress object of SetFakeRestart(2)
+uint32_t g_secondManagerIndex = 0;
 
 // ---- helpers --------------------------------------------------------------------------------------------------------
 
@@ -372,7 +378,19 @@ void BuildFakeGame() {
     g_rivalIndex = g_next - 1;
     Put64(g_rivalVehicle + kActorCoreDisp, reinterpret_cast<uint64_t>(g_core[0]));
     Put64(g_rivalVehicle + kOwnerField, reinterpret_cast<uint64_t>(g_rivalPawn));
+    Put64(g_pawnObject + kPawnHoldsField, reinterpret_cast<uint64_t>(g_vehicleObject));
+    // (The rival's pawn holds nothing: it sits right after the player's in this table, inside the 0x1000 bytes read from a held pawn.)
     SetFakeManagerHolds(1);
+    // A race restarted from the pause menu: the player's new vehicle component with a car state of its own, a new pawn and a second
+    // race-progress object; out of the object table until SetFakeRestart lists them.
+    g_newVehicle = NewObject("FakeVehicleRetry", vehicleClass, fakePackage);
+    g_newVehicleIndex = g_next - 1;
+    Put64(g_newVehicle + kActorCoreDisp, reinterpret_cast<uint64_t>(g_core[2]));
+    g_newPawn = NewObject("FakePawn_2", fakePawnClass, fakePackage);
+    g_secondManager = NewObject("FakeRaceManager_1", managerClass, fakePackage);
+    g_secondManagerIndex = g_next - 1;
+    Put64(g_secondManager + kManagerField, reinterpret_cast<uint64_t>(g_newPawn));
+    SetFakeRestart(0);
 
     // The rally event's assist configuration: a class named as the game's (Rally_C), its default object (outer: the package, never counted), and an
     // instance on the player's vehicle object, out of the object table until a test lists it (SetFakeRallyEvent).
@@ -418,6 +436,11 @@ void BuildFakeGame() {
     me.revLimitRpm = 9000.0f;
     me.rawGear = 0;
     WriteCar(1, me);
+    FakeCar grid;   // the new car of a restart, on the starting grid
+    grid.rpm = 1000.0f;
+    grid.revLimitRpm = 9000.0f;
+    grid.rawGear = 1;
+    WriteCar(2, grid);
 }
 
 void SetFakePlayerCar(const FakeCar& car) { WriteCar(1, car); }
@@ -455,6 +478,17 @@ void SetFakeManagerHolds(int mode) {
     if (mode == 2) held = g_pawnObject;
     if (mode == 3) held = g_rivalVehicle;
     Put64(g_managerObject + kManagerField, reinterpret_cast<uint64_t>(held));
+}
+
+void SetFakeRestart(int mode) {
+    const bool listed = mode != 0;
+    Put64(g_chunk + static_cast<size_t>(g_newVehicleIndex) * kItemSize, listed ? reinterpret_cast<uint64_t>(g_newVehicle) : 0);
+    Put64(g_chunk + static_cast<size_t>(g_secondManagerIndex) * kItemSize, mode == 2 ? reinterpret_cast<uint64_t>(g_secondManager) : 0);
+    uint8_t* newOwner = mode == 2 ? g_newPawn : g_pawnObject;
+    Put64(g_newVehicle + kOwnerField, listed ? reinterpret_cast<uint64_t>(newOwner) : 0);
+    Put64(g_newPawn + kPawnHoldsField, mode == 2 ? reinterpret_cast<uint64_t>(g_newVehicle) : 0);
+    // Mode 1: the old pawn now holds only its new component; the old component still points at the pawn.
+    Put64(g_pawnObject + kPawnHoldsField, reinterpret_cast<uint64_t>(mode == 1 ? g_newVehicle : g_vehicleObject));
 }
 
 void SetFakeAiLooksLikePlayer(bool looks) {

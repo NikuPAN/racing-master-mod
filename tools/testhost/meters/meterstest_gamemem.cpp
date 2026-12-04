@@ -231,6 +231,40 @@ void TestGameMemory() {
     SetFakeManagerHolds(1);
     SetFakeAiLooksLikePlayer(false);
 
+    // ---- a race restarted from the pause menu (the owner's run of 2026-12-04) ----
+    // The game marked the old attempt finished and gave the player a new car, while the old car's component stayed in memory, frozen, for over
+    // a minute: the reading stayed on it and the skin stayed hidden until he left the race.
+    SetFakeManagerHolds(2);   // the record holds the pawn, which holds its component (bits 6, as in the game)
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f) && !finder.PlayerCarChanged(),
+          "restart: before any restart the record leads to the player's car and nothing has changed");
+    SetFakeRaceFinished(true);
+    Check(!finder.PlayerCarChanged(), "restart: a race that is simply over keeps its car (the finished flag alone changes nothing)");
+    SetFakeRestart(1);   // the same pawn now holds a new component; the old one still points at the pawn
+    Check(finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f), "restart: the old car's component is still alive, so by itself the reading stays on it");
+    Check(finder.PlayerCarChanged() && finder.Sample(&sample) && Near(sample.rpm, 1000.0f, 1.0f) && Near(sample.speedKph, 0.0f, 0.1f) && sample.hasFinished &&
+              !sample.finished,
+          "restart: the new car the pawn holds is found (on the grid: 1000 rpm, 0 km/h, its race not finished)", "rpm=%g", static_cast<double>(sample.rpm));
+    Check(!finder.PlayerCarChanged(), "restart: once on the new car, nothing changes again");
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 1000.0f, 1.0f),
+          "restart: a fresh search takes the component the pawn holds, not the old one that still points at the pawn");
+    SetFakeRestart(0);
+    SetFakeRaceFinished(false);
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f), "restart: back on the player's first car");
+    SetFakeRaceFinished(true);
+    SetFakeRestart(2);   // a second race-progress object with a new pawn and component; the first still holds the old pawn
+    Check(finder.PlayerCarChanged() && finder.Sample(&sample) && Near(sample.rpm, 1000.0f, 1.0f),
+          "restart: with two race-progress objects naming different cars, the one whose race is not finished is taken");
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 1000.0f, 1.0f), "restart: a fresh search makes the same choice");
+    SetFakeRestart(0);
+    SetFakeRaceFinished(false);
+    SetFakeManagerHolds(1);
+    finder.Lose();
+    Check(finder.FindCar() && finder.Sample(&sample) && Near(sample.rpm, 7345.0f, 1.0f), "restart: the stand-in game is back as before");
+
     // ---- from a sample to what the skins draw ----
     CarSample s;
     s.hasSpeed = s.hasRpm = s.hasRevLimit = s.hasGear = true;
