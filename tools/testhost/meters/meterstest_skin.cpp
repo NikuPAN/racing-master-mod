@@ -573,6 +573,23 @@ void TestSkinParse() {
         Check(!noPlace.ok && Says(noPlace, "a place for its picture"), "skin parse: a zone's picture needs a place");
         const Parsed sameAngle = Parse(zone + "max_angle=-135\n");
         Check(!sameAngle.ok && Says(sameAngle, "must differ"), "skin parse: a zone's equal angles are refused");
+        // The owner's effects of 2026-12-04: a dashed yellow band before the red zone, lit while the rpm is in it; the red zone lit and flashing.
+        const Parsed warn = Parse(zone + "zone_step=500\nzone_before=1000\ndash=9,6\nlit_colour=FFD23C\nlit_thickness=10\nlit_blink=8\n");
+        const SkinElement& w = warn.def.elements.empty() ? SkinElement() : warn.def.elements[0];
+        Check(warn.ok && w.zoneBefore == 1000.0f && w.dashOn == 9.0f && w.dashOff == 6.0f && w.hasLit && w.litR == 0xFF && w.litG == 0xD2 && w.litB == 0x3C &&
+                  w.litThickness == 10.0f && w.litBlinkHz == 8.0f,
+              "skin parse: zone_before, dash, lit_colour, lit_thickness and lit_blink are read", "%s", Dump(warn).c_str());
+        const Parsed litDefault = Parse(zone + "lit_colour=EB463C\n");
+        Check(litDefault.ok && litDefault.def.elements[0].litThickness == litDefault.def.elements[0].thickness && litDefault.def.elements[0].litBlinkHz == 0.0f,
+              "skin parse: a lit arc is as thick as the zone and steady unless told otherwise");
+        const Parsed blinkAlone = Parse(zone + "lit_blink=8\n");
+        Check(!blinkAlone.ok && Says(blinkAlone, "no lit_colour"), "skin parse: lit_blink without lit_colour is refused (nothing would light up)");
+        const Parsed badDash = Parse(zone + "dash=0,6\n");
+        Check(!badDash.ok && Says(badDash, "dash=0,6"), "skin parse: a dash of no length is refused with an example");
+        const Parsed fastBlink = Parse(zone + "lit_colour=EB463C\nlit_blink=60\n");
+        Check(!fastBlink.ok && Says(fastBlink, "lit_blink=60"), "skin parse: a flash faster than 30 a second is refused");
+        const Parsed badBefore = Parse(zone + "zone_before=-1\n");
+        Check(!badBefore.ok && Says(badBefore, "zone_before=-1"), "skin parse: a negative zone_before is refused");
     }
 
     // Structure.

@@ -448,7 +448,31 @@ void DrawSector(ImDrawList* list, const Placement& p, ImTextureID texture, float
 
 // The coloured end of a tachometer: an arc from `zoneWidth` rpm below the rev limit to the limit, on the scale of
 // the dial it sits over (same value range and angles). Stroked along the middle of its thickness.
-void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit, float maxValue) {
+// An arc from angle a0 to a1 (radians, a0 < a1) at radius r, solid or dashed (`on` and `off` in screen pixels along the arc).
+void StrokeArc(ImDrawList* list, ImVec2 centre, float r, float a0, float a1, ImU32 colour, float width, float on, float off) {
+    if (!(on > 0.0f) || !(off > 0.0f) || !(r > 0.0f)) {
+        list->PathArcTo(centre, r, a0, a1, 48);
+        list->PathStroke(colour, width, ImDrawFlags_None);
+        return;
+    }
+    const float onAngle = on / r, step = (on + off) / r;
+    int dashes = 0;
+    for (float t = a0; t < a1 && dashes < 400; t += step, ++dashes) {
+        const float end = std::min(t + onAngle, a1);
+        list->PathArcTo(centre, r, t, end, 4);
+        list->PathStroke(colour, width, ImDrawFlags_None);
+    }
+}
+
+// lit_blink: on for the first half of each flash.
+bool BlinkOn(float hz) {
+    if (!(hz > 0.0f)) return true;
+    const double halves = static_cast<double>(GetTickCount64()) * static_cast<double>(hz) * 2.0 / 1000.0;
+    return (static_cast<unsigned long long>(halves) & 1ull) == 0;
+}
+
+// `rpm`: the car's revolutions now, negative when not known (then nothing is lit).
+void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit, float maxValue, float rpm) {
     // zone_step: from the multiple of that step just below the car's rev limit to the end of the scale (never narrower than one
     // step). zone_from: a fixed band up to the end of the scale. Otherwise the last zoneWidth rpm below the rev limit.
     float from, to;
@@ -462,6 +486,10 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     } else {
         from = std::max(limit - e.zoneWidth, e.minValue);
         to = std::min(limit, maxValue);
+    }
+    if (e.zoneBefore > 0.0f) {   // the band just below: a warning before the red zone
+        to = from;
+        from = std::max(from - e.zoneBefore, e.minValue);
     }
     if (!(to > from)) {
         return;
@@ -477,8 +505,14 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
     const float a0 = angleOf(from), a1 = angleOf(to);
     if (e.zoneArc) {
         const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
-        list->PathArcTo(At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), 48);
-        list->PathStroke(IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA), e.thickness * p.scale, ImDrawFlags_None);
+        StrokeArc(list, At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA),
+                  e.thickness * p.scale, e.dashOn * p.scale, e.dashOff * p.scale);
+    }
+    // Lit while the rpm is inside the band; a band that runs to the scale's end, from its start upward.
+    if (e.hasLit && rpm >= from && (rpm < to || to >= maxValue) && BlinkOn(e.litBlinkHz)) {
+        const float middle = (e.radius - e.litThickness * 0.5f) * p.scale;
+        StrokeArc(list, At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), IM_COL32(e.litR, e.litG, e.litB, e.litA),
+                  e.litThickness * p.scale, 0.0f, 0.0f);
     }
     if (e.pictureIndex >= 0) {
         float s0, s1;
@@ -787,7 +821,9 @@ void DrawFrame(float displayWidth, float displayHeight) {
             case ElementType::Zone:
                 if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || revLimit > 0.0f) && !(e.zoneStep > 0.0f && revLimit <= 0.0f) &&
                     !(e.autoRange && !(revLimit > 0.0f))) {
-                    DrawZone(list, placement, e, revLimit, e.autoRange ? AutoRpmMax(revLimit, e.autoRound, e.autoExtra) : e.maxValue);
+                    float rpm = -1.0f;
+                    if (!ValueOf(reading, e, &rpm)) rpm = -1.0f;
+                    DrawZone(list, placement, e, revLimit, e.autoRange ? AutoRpmMax(revLimit, e.autoRound, e.autoExtra) : e.maxValue, rpm);
                 }
                 break;
             case ElementType::Scale:

@@ -507,6 +507,25 @@ colour=EB463C
 low_part=0.28,0.14
 low_part_above=16000
 
+[element.rpm_warn]
+type=zone
+source=rpm
+unit=rpm
+centre=310,310
+radius=152
+thickness=5
+max_value=auto
+min_angle=-135
+max_angle=135
+colour=FFD23C
+zone_step=500
+zone_before=1000
+dash=9,6
+lit_colour=FFD23C
+lit_thickness=10
+low_part=0.28,0.14
+low_part_above=16000
+
 [element.rpm_zone]
 type=zone
 source=rpm
@@ -519,6 +538,9 @@ min_angle=-135
 max_angle=135
 colour=EB463C
 zone_step=500
+lit_colour=EB463C
+lit_thickness=10
+lit_blink=8
 low_part=0.28,0.14
 low_part_above=16000
 

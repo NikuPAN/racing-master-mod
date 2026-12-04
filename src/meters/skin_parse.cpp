@@ -243,7 +243,8 @@ const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cel
 const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
-                                 "auto_round", "auto_extra", "low_part", "low_part_above"};
+                                 "auto_round", "auto_extra", "low_part", "low_part_above", "zone_before", "dash", "lit_colour", "lit_color",
+                                 "lit_thickness", "lit_blink"};
 const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "warm", "hot", "cold_colour", "ok_colour", "warm_colour", "hot_colour", "radius"};
 const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "rings", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
@@ -455,6 +456,25 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else sink->Fatal(k.line, "\"zone_arc=%s\" is not 0 or 1. Write zone_arc=0 to draw only the zone's picture.", Shown(k.value).c_str());
         } else if (k.key == "zone_width") {
             TakeNumber(k, &e.zoneWidth, "1000", sink);
+        } else if (k.key == "zone_before") {
+            TakeNumber(k, &e.zoneBefore, "1000", sink);
+        } else if (k.key == "dash") {
+            if (!ParsePair(k.value, &e.dashOn, &e.dashOff) || !(e.dashOn >= 1.0f) || !(e.dashOff >= 1.0f) || e.dashOn > 200.0f || e.dashOff > 200.0f) {
+                sink->Fatal(k.line, "\"dash=%s\" is not two lengths in pixels from 1 to 200: the dash, then the gap. Write for example dash=10,7.",
+                            Shown(k.value).c_str());
+                e.dashOn = e.dashOff = 0.0f;
+            }
+        } else if (k.key == "lit_colour" || k.key == "lit_color") {
+            if (ParseColour(k.value, &e.litR, &e.litG, &e.litB, &e.litA)) {
+                e.hasLit = true;
+            } else {
+                sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=FFD23C (red, green, blue), or eight "
+                            "with the see-through amount last.", k.key.c_str(), Shown(k.value).c_str(), k.key.c_str());
+            }
+        } else if (k.key == "lit_thickness") {
+            TakeNumber(k, &e.litThickness, "10", sink);
+        } else if (k.key == "lit_blink") {
+            TakeNumber(k, &e.litBlinkHz, "8", sink);
         } else if (k.key == "colour" || k.key == "color") {
             if (!ParseColour(k.value, &e.colourR, &e.colourG, &e.colourB, &e.colourA)) {
                 sink->Fatal(k.line, "\"%s=%s\" is not a colour. Write six hexadecimal digits, for example %s=EB463C (red, "
@@ -813,6 +833,23 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             if (!(e.zoneWidth > 0.0f) || e.zoneWidth > 10000.0f) {
                 sink->Fatal(line, "[element.%s] has zone_width=%g. It is the length of the zone in rpm, from 1 to 10000, for "
                             "example zone_width=1000.", id8, e.zoneWidth);
+            }
+            if (e.zoneBefore != 0.0f && (!(e.zoneBefore >= 1.0f) || e.zoneBefore > 10000.0f)) {
+                sink->Fatal(line, "[element.%s] has zone_before=%g. It is the length in rpm of the band just below where the zone would start, from 1 "
+                            "to 10000, for example zone_before=1000.", id8, e.zoneBefore);
+            }
+            if (e.litThickness == 0.0f) e.litThickness = e.thickness;
+            if ((e.litThickness != e.thickness || e.litBlinkHz != 0.0f) && !e.hasLit) {
+                sink->Fatal(line, "[element.%s] has lit_thickness or lit_blink but no lit_colour, so nothing would light up. Add for example "
+                            "lit_colour=FFD23C.", id8);
+            }
+            if (e.hasLit && radiusSeen && (!(e.litThickness > 0.0f) || e.litThickness > e.radius * 2.0f)) {
+                sink->Fatal(line, "[element.%s] has lit_thickness=%g. It must be above 0 and no more than twice the radius, for example "
+                            "lit_thickness=10.", id8, e.litThickness);
+            }
+            if (!(e.litBlinkHz >= 0.0f) || e.litBlinkHz > 30.0f) {
+                sink->Fatal(line, "[element.%s] has lit_blink=%g. It is how many times a second the lit arc flashes, from 0 (steady) to 30, for "
+                            "example lit_blink=8.", id8, e.litBlinkHz);
             }
             if (minAngleSeen && maxAngleSeen && (e.minAngle == e.maxAngle || std::fabs(e.minAngle) > 720.0f ||
                                                  std::fabs(e.maxAngle) > 720.0f)) {
