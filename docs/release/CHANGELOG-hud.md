@@ -9,10 +9,13 @@ The meters can be drawn into the game's own picture, for streaming and recording
 - **New setting `display=frame` under `[meters]`.** The meters are then drawn straight into the game's picture, so Discord sharing only the game's window, NVIDIA's game recording and OBS's Game Capture show them. The default stays `display=window`: a see-through window of its own over the game, which those captures miss (sharing or recording the whole screen shows it).
 - **What `display=frame` costs:** the mod hooks the game's picture output (the default has no hook at all), and with NVIDIA Smooth Motion on the meters may flicker. The meters page explains both.
 - The hotkeys (Ctrl+Shift+S, G, B, T, P) work with either setting.
+- **Shift lights on the `pro` tachometer.** A dashed yellow band now marks the last 1000 rpm before the red zone. While the revs are in it, it lights up as a solid yellow arc; at the red zone, the red zone fills in solid and flashes. Skin makers get the keys for this (`zone_before`, `dash`, `lit_colour`, `lit_thickness`, `lit_blink`).
+- **Fixed:** after restarting a race from the pause menu, the gauge stayed hidden until you left the race. It now follows the new car.
+- **Fixed (expected):** with `display=frame` the whole gauge could blink for a moment while the car stood still.
 
-Update by replacing `version.dll` (the `skins` folder is unchanged since 0.3.0).
+Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
 
-Still not verified: `display=frame` with NVIDIA Smooth Motion in the real game; exclusive full screen has not been tried.
+Still not verified: the restart fix and the blink fix in the real game; exclusive full screen has not been tried.
 
 ## 0.5.0 (2026-12-04) 繁體中文
 
@@ -21,10 +24,13 @@ Still not verified: `display=frame` with NVIDIA Smooth Motion in the real game; 
 - **`[meters]` 新增設定 `display=frame`。**設定後，儀表會直接畫進遊戲畫面，Discord 只分享遊戲視窗、NVIDIA 的遊戲錄影，以及 OBS 的「遊戲擷取」都看得到。預設仍是 `display=window`：儀表畫在疊在遊戲上的透明視窗裡，上述幾種擷取方式拍不到（分享或錄製整個螢幕則看得到）。
 - **使用 `display=frame` 的代價：**模組必須在遊戲的畫面輸出上設置掛鉤（預設完全沒有掛鉤），而且開著 NVIDIA Smooth Motion 時儀表可能會閃爍。儀表說明頁裡有詳細解釋。
 - 兩種設定下，快捷鍵（Ctrl+Shift+S、G、B、T、P）都能使用。
+- **`pro` 外觀的轉速表加上換檔燈。**紅區前 1000 轉多了一段黃色虛線；轉速進入這段時，虛線會變成一道實心黃弧；轉速碰到紅區時，紅區會整段填滿並快速閃爍。製作外觀的人也可以用這幾個設定做出同樣效果（`zone_before`、`dash`、`lit_colour`、`lit_thickness`、`lit_blink`）。
+- **修正：**從暫停選單重新開始比賽後，儀表會一直消失，要退出比賽才會回來。現在會改讀新的那台車。
+- **修正（預計）：**使用 `display=frame` 時，車子停著不動，整個儀表偶爾會閃一下。
 
-更新時只需替換 `version.dll`（`skins` 資料夾從 0.3.0 以來沒有變動）。
+更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。
 
-尚未確認的事：`display=frame` 在開著 NVIDIA Smooth Motion 的實際遊戲中的表現；尚未測試獨佔全螢幕模式。
+尚未確認的事：重新開始比賽與閃爍這兩項修正在實際遊戲中的表現；尚未測試獨佔全螢幕模式。
 
 ## 0.4.0 (2026-12-03)
 
