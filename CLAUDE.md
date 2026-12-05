@@ -22,7 +22,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 - **Meters 0.4.0 released (tag `hud-v0.4.0`, 2026-12-04, the owner's word):** the rally power; main pushed. The public zip was downloaded
   and checked (SHA-256, FileVersion 0.4.0; the music player stays Latest).
-- **Meters 0.5.0 (branch `meters/in-frame`, 2026-12-04, not pushed):** an opt-in `[meters] display=frame` for the hud build so screen sharing
+- **Meters 0.5.0 released (tag `hud-v0.5.0`, 2026-12-05, the owner's word; main pushed; the public zip was downloaded and checked: SHA-256, FileVersion 0.5.0, both skins with the shift lights, the music player stays Latest). Built on branch `meters/in-frame` from 2026-12-04:** an opt-in `[meters] display=frame` for the hud build so screen sharing
   and recordings see the meters (the owner's choice; `docs/agent-notes/meters-in-frame-option.md`). Built: `src/core/frame_draw` (the panel's
   frame steps, shared), `src/core/smooth_motion`, `src/meters/frame/meter_frame.cpp`, the hud worker's frame path, hotkeys in both modes;
   runs 56d-56e. Page and changelog written. **Two game tests (2026-12-04, Smooth Motion on):** drawn, no fault, Discord's game-window share
