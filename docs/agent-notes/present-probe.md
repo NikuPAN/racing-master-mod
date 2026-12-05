@@ -235,7 +235,7 @@ The owner chose (2026-12-05) to stop there: fix the one-second gap and release.
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,
 the meters and the panel take turns with the game under Direct3D's own lock. Without Smooth Motion the second stays. The host's
-concurrent script measures the move (K7): within 400 ms in run 46 (Smooth Motion stand-in), about a second in run 45. In run 46 the host's own thread, slowed by the device's lock, then loses the frames to the second thread now and then during the overlap (both threads present flat out there, which NVIDIA did only twice in a whole game session), so K1's one-thread checks apply to run 45 only; the state checks (K1, K6, P1) stay in both.
+concurrent script measures the move (K7): within 400 ms in run 46 (Smooth Motion stand-in), at least 600 ms in run 45 (about a second; the host measures from its last return from Present). In run 46 the host's own thread, slowed by the device's lock, then loses the frames to the second thread now and then during the overlap (both threads present flat out there, which NVIDIA did only twice in a whole game session), so K1's one-thread checks apply to run 45 only; the state checks (K1, K6, P1) stay in both.
 
 **The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
