@@ -223,7 +223,7 @@ void TestSkinParse() {
         Check(!unit.ok && Says(unit, "\"unit=knots\" is not a speed unit"), "skin parse: an unknown speed unit is refused");
         const Parsed source = Parse("[skin]\nsize=300x300\n[element.d]\ntype=dial\nsource=fuel\nneedle=n.png\ncentre=1,1\n"
                                     "min_angle=0\nmax_angle=90\n");
-        Check(!source.ok && Says(source, "\"source=fuel\" is not something the meters can show") && Says(source, "gear, boost, power, torque, glat, gfwd"),
+        Check(!source.ok && Says(source, "\"source=fuel\" is not something the meters can show") && Says(source, "gear, boost, boost2, power, torque, glat, gfwd"),
               "skin parse: a source the game does not show is refused");
     }
 
@@ -515,6 +515,15 @@ void TestSkinParse() {
         Check(arKey.ok && Says(arKey, "is not used by an arc element", 0), "skin parse: a key an arc does not have is named, as an arc's", "%s", Dump(arKey).c_str());
         const Parsed arWrongType = Parse("[skin]\nsize=600x400\n[element.a]\ntype=ring\n");
         Check(!arWrongType.ok && Says(arWrongType, "gdot or arc"), "skin parse: an unknown type lists arc among the kinds", "%s", Dump(arWrongType).c_str());
+        const std::string second = "[skin]\nsize=600x400\n[element.b2]\ntype=dial\nsource=boost2\nneedle=n.png\ncentre=75,75\nmin_angle=-135\nmax_angle=135\nmax_value=auto\nrequires=boost2\n";
+        const Parsed sd = Parse(second);
+        Check(sd.ok && sd.def.elements[0].source == meters::Source::Boost2 && sd.def.elements[0].autoRange && sd.def.elements[0].requireBits == (32u | 512u),
+              "skin parse: a dial may show the second turbo (source=boost2) on its own range (max_value=auto)", "%s", Dump(sd).c_str());
+        const Parsed ss = Parse("[skin]\nsize=600x400\n[element.s2]\ntype=scale\nsource=boost2\natlas=d.png\ncell=9x14\nat=0,0\nsize=150\nmin_angle=-135\nmax_angle=135\n");
+        Check(ss.ok && ss.def.elements[0].source == meters::Source::Boost2 && ss.def.elements[0].type == meters::ElementType::Scale,
+              "skin parse: a scale may be the second turbo's (source=boost2), with no unit=rpm", "%s", Dump(ss).c_str());
+        const Parsed badSource = Parse("[skin]\nsize=600x400\n[element.s2]\ntype=dial\nsource=boost3\nneedle=n.png\ncentre=75,75\nmin_angle=-135\nmax_angle=135\nmax_value=2\n");
+        Check(!badSource.ok && Says(badSource, "boost, boost2, power"), "skin parse: an unknown source lists boost2 among the sources", "%s", Dump(badSource).c_str());
         const Parsed autoBoost = Parse(boost + "max_value=auto\n");
         Check(autoBoost.ok && autoBoost.def.elements[0].autoRange, "skin parse: a boost dial may say max_value=auto (its end follows the car's maximum boost)", "%s", Dump(autoBoost).c_str());
         for (const char* name : {"glat", "gfwd", "tyre_rl", "tyre_rr", "tyre_fl", "tyre_fr", "tire_fl"}) {

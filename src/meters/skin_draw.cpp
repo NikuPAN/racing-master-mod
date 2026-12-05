@@ -249,6 +249,11 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             // A dial with max_value=auto reads bar (its scale is numbered from the car's own maximum boost); otherwise the share of that maximum.
             *value = e.autoRange ? r.boost * r.maxBoost : r.boost;
             return true;
+        case Source::Boost2:
+            if (!(r.valid & kHasBoost2)) return false;
+            // With max_value=auto in bar, on the second turbo's own range; otherwise 0 (out) or 1 (in).
+            *value = e.autoRange ? (r.boost2 > 0.5f ? kSecondTurboInBar : kSecondTurboOutBar) : r.boost2;
+            return true;
         case Source::Power:
             if (!(r.valid & kHasPower)) return false;
             *value = r.powerKw;
@@ -295,12 +300,12 @@ void DrawImage(ImDrawList* list, const Placement& p, const SkinElement& e) {
     list->AddImage(TextureOf(index), At(p, e.x, e.y), At(p, e.x + picture.width, e.y + picture.height));
 }
 
-void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
+void DrawDial(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float minValue, float maxValue) {
     if (e.pictureIndex >= 0) {
         DrawImage(list, p, e);
     }
     const Picture& needle = g_skin->pictures[static_cast<size_t>(e.needleIndex)];
-    const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
+    const float t = Clamp01((value - minValue) / (maxValue - minValue));
     const ScaleMap map = MapOf(e, maxValue);
     const float degrees = map.breakRpm > 0.0f ? AngleForRpm(map, Clamp01(value / maxValue) * maxValue, maxValue, e.minAngle, e.maxAngle)
                                               : e.minAngle + (e.maxAngle - e.minAngle) * t;
@@ -486,12 +491,12 @@ bool BlinkOn(float hz) {
     return (static_cast<unsigned long long>(halves) & 1ull) == 0;
 }
 
-// type=arc: a solid arc from the dial's start to the value (the boost of the small turbo inside a twin-turbo car's gauge).
-void DrawArc(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
-    if (!(maxValue > e.minValue) || !(value > e.minValue)) {
+// type=arc: a solid arc from the dial's start to the value.
+void DrawArc(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float minValue, float maxValue) {
+    if (!(maxValue > minValue) || !(value > minValue)) {
         return;   // nothing to show at or below the start
     }
-    const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
+    const float t = Clamp01((value - minValue) / (maxValue - minValue));
     const float a0 = (e.minAngle - 90.0f) * kPi / 180.0f;   // degrees clockwise from up, as the dial's; ImGui's up is -90 degrees
     const float a1 = (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
     if (a0 == a1) {
@@ -564,7 +569,10 @@ void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float 
 }
 
 // The scale (type=scale) for a gauge of `maxRpm`: made on first use, then kept (see g_scales). Null when it cannot be made.
-MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, bool boost = false) {
+// `boostKind`: 0 a tachometer (maxRpm in rpm), 1 a boost gauge (maxRpm: its end in hundredths of a bar, plus 1,000,000 when numbered in psi), 2 the second
+// turbo's gauge (its marks are fixed; maxRpm: 1,000,000 when numbered in psi, else 0).
+MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, int boostKind = 0) {
+    const bool boost = boostKind != 0;
     ++g_scaleClock;
     MadeScale* free = nullptr;
     MadeScale* oldest = &g_scales[0];
@@ -615,8 +623,9 @@ MadeScale* ScaleFor(int index, const SkinElement& e, int maxRpm, bool boost = fa
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&begin);
     for (int i = 0; i < layerCount; ++i) {
-        const bool rendered = boost ? RenderBoostScale(style, static_cast<float>(boostPsi ? maxRpm - 1000000 : maxRpm) / 100.0f, atlas, &layer.rgba, boostPsi)
-                                    : RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba);
+        const bool rendered = boostKind == 2 ? RenderBoostScale(style, BoostMarksSecond(boostPsi), atlas, &layer.rgba, boostPsi)
+                              : boost ? RenderBoostScale(style, static_cast<float>(boostPsi ? maxRpm - 1000000 : maxRpm) / 100.0f, atlas, &layer.rgba, boostPsi)
+                                      : RenderScale(style, static_cast<float>(maxRpm), atlas, layers[i], &layer.rgba);
         if (!rendered || !(*targets[i] = MakeView(g_device, layer))) {
             for (int k = 0; k < 3; ++k) {
                 if (*targets[k]) { (*targets[k])->Release(); *targets[k] = nullptr; }
@@ -645,6 +654,33 @@ void DrawBoostScale(ImDrawList* list, const Placement& p, const SkinElement& e, 
 }
 
 // The scale's ticks and numbers for the car's gauge, and its red end inside the red zone's sector.
+// The second turbo's gauge: -0.5 0 0.5 1.0 1.5 2.0 (rpm_scale.h: BoostMarksSecond), the same for every car that has one.
+void DrawSecondTurboScale(ImDrawList* list, const Placement& p, const SkinElement& e, int index) {
+    const MadeScale* made = ScaleFor(index, e, g_settings.boostPsi ? 1000000 : 0, 2);
+    if (!made) return;
+    const float side = static_cast<float>(e.size);
+    list->AddImage(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(made->white)), At(p, e.x, e.y), At(p, e.x + side, e.y + side));
+}
+
+// The range of a dial or an arc: with max_value=auto the car's rev limit, its maximum boost, or the second turbo's fixed range. False while it is not known.
+bool RangeOf(const SkinElement& e, const Reading& reading, float revLimit, float* lo, float* hi) {
+    *lo = e.minValue;
+    *hi = e.maxValue;
+    if (!e.autoRange) return true;
+    if (e.source == Source::Boost2) {
+        *lo = kSecondTurboOutBar;
+        *hi = kSecondTurboInBar;
+        return true;
+    }
+    if (e.source == Source::Boost) {
+        *hi = BoostEndBar(reading.maxBoost, g_settings.boostPsi);
+        return *hi > 0.0f;
+    }
+    if (!(revLimit > 0.0f)) return false;   // the gauge's range comes from the car's rev limit, not known yet
+    *hi = AutoRpmMax(revLimit, e.autoRound, e.autoExtra);
+    return true;
+}
+
 void DrawScale(ImDrawList* list, const Placement& p, const SkinElement& e, int index, float limit) {
     const float maxRpm = AutoRpmMax(limit, e.autoRound, e.autoExtra);
     if (!(maxRpm >= 1000.0f)) return;
@@ -846,21 +882,21 @@ void DrawFrame(float displayWidth, float displayHeight) {
             case ElementType::Image:
                 DrawImage(list, placement, e);
                 break;
-            case ElementType::Dial:
-                if (e.autoRange && e.source != Source::Boost && !(revLimit > 0.0f)) break;   // the gauge's range comes from the car's rev limit, not known yet
-                if (e.autoRange && e.source == Source::Boost && !(BoostEndBar(reading.maxBoost, g_settings.boostPsi) > 0.0f)) break;
+            case ElementType::Dial: {
+                float lo = 0.0f, hi = 0.0f;
+                if (!RangeOf(e, reading, revLimit, &lo, &hi)) break;
                 if (ValueOf(reading, e, &value)) {
-                    const bool twinNeedle = e.source == Source::Boost && (reading.valid & kHasBoost2);
+                    const bool twinNeedle = (e.source == Source::Boost && (reading.valid & kHasBoost2)) || e.source == Source::Boost2;
                     const float smoothMs = twinNeedle ? std::max(e.smoothMs, 250.0f) : e.smoothMs;   // the big turbo sweeps in, as it spools, rather than jumps
                     if (smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
                         g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, smoothMs) : value;
                         g_smoothedValid[index] = true;
                         value = g_smoothed[index];
                     }
-                    DrawDial(list, placement, e, value,
-                             !e.autoRange ? e.maxValue : (e.source == Source::Boost ? BoostEndBar(reading.maxBoost, g_settings.boostPsi) : AutoRpmMax(revLimit, e.autoRound, e.autoExtra)));
+                    DrawDial(list, placement, e, value, lo, hi);
                 }
                 break;
+            }
             case ElementType::Digits:
                 if (ValueOf(reading, e, &value)) DrawDigits(list, placement, e, value);
                 break;
@@ -879,6 +915,8 @@ void DrawFrame(float displayWidth, float displayHeight) {
             case ElementType::Scale:
                 if (e.source == Source::Boost) {
                     if (reading.valid & kHasBoost) DrawBoostScale(list, placement, e, static_cast<int>(index), reading);
+                } else if (e.source == Source::Boost2) {
+                    if (reading.valid & kHasBoost2) DrawSecondTurboScale(list, placement, e, static_cast<int>(index));
                 } else if ((reading.valid & kHasRpm) && revLimit > 0.0f) {
                     DrawScale(list, placement, e, static_cast<int>(index), revLimit);
                 }
@@ -890,16 +928,14 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 DrawGDot(list, placement, e, index, reading, dt);
                 break;
             case ElementType::Arc: {
-                if (e.autoRange && e.source != Source::Boost && !(revLimit > 0.0f)) break;
-                const float end = !e.autoRange ? e.maxValue
-                                               : (e.source == Source::Boost ? BoostEndBar(reading.maxBoost, g_settings.boostPsi) : AutoRpmMax(revLimit, e.autoRound, e.autoExtra));
-                if (!(end > 0.0f) || !ValueOf(reading, e, &value)) break;
+                float lo = 0.0f, hi = 0.0f;
+                if (!RangeOf(e, reading, revLimit, &lo, &hi) || !ValueOf(reading, e, &value)) break;
                 if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
                     g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
                     g_smoothedValid[index] = true;
                     value = g_smoothed[index];
                 }
-                DrawArc(list, placement, e, value, end);
+                DrawArc(list, placement, e, value, lo, hi);
                 break;
             }
         }

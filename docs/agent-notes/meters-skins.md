@@ -128,6 +128,9 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
 - **`requires=boost`** (also `tyres`, `g`, `power`, several with commas) on any element: drawn only while the car gives that data. A car has a turbo when the game's own charge type is not 0, so a boost gauge
   built from `requires=boost` elements is not drawn for a naturally aspirated or electric car (nor the Ford GT, whose settings hold a leftover 1.6 bar).
   `requires=boost2` (2026-12-05): only on a car with a second turbo (the Supra A80; `meters-capture.md`), shown from that model's first kick-in until the game closes; it implies `boost`.
+- **`source=boost2`** (2026-12-05): the second turbo, for a dial, a scale or an arc. With `max_value=auto` it is in bar on its own fixed range, -0.5 while out and 2.0 while in (the game holds
+  only in or out; the owner read those two values in the game's own display), and a `type=scale` with it prints -0.5 0 0.5 1.0 1.5 2.0 (psi -7 0 7 15 22 29; `BoostMarksSecond` in
+  `rpm_scale.h`). A negative number gets a minus sign drawn by the mod, so the boost atlas keeps its 11 cells. A dial on it sweeps over at least 250 ms, as a turbo spools.
 - **`type=arc`** (2026-12-05): a solid arc in `colour`, `thickness` pixels wide, its outer edge at `radius` around `centre`, from `min_angle` to the angle of the value on `min_value`..`max_value`
   (nothing at or below `min_value`); `source` any number a dial takes, `max_value=auto` as on a dial (for `source=boost`, the boost gauge's own end), `smooth`. Drawn by the mod, no picture.
 - **`type=tyres`**: four squares coloured blue below `cold` degrees Celsius (default 60), green up to `hot` (95), red above (optional `warm`, with `warm_colour`: a yellow band from `warm` up to `hot`, red from `hot` on; the pro skin uses cold=50, warm=80, hot=99, the owner 2026-12-01); `cell=WxH`, `spacing`, `radius` (corners), `layout=row` (front left, front right, rear

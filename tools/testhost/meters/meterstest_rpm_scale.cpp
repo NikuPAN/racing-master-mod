@@ -250,6 +250,7 @@ void TestScale() {
         atlas.rgba = pixels.data(); atlas.width = 110; atlas.height = 14; atlas.cellWidth = 10; atlas.cellHeight = 14;
         meters::ScaleStyle style;
         style.size = 150; style.centreX = 75.0f; style.centreY = 75.0f;
+        std::vector<uint8_t> unusedSecond;
         Picture gauge;
         gauge.size = 150;
         const bool gaugeMade = meters::RenderBoostScale(style, 2.0f, atlas, &gauge.rgba);
@@ -263,6 +264,46 @@ void TestScale() {
                   "boost: the long ticks are where 0, 0.5, 1.0 and 2.0 are on the dial (-135 to +135 degrees over 0 to 2.0)");
             Check(at(0.1f, 2.0f, 68.0f) > 100 && at(0.1f, 2.0f, 60.0f) == 0, "boost: four short ticks between the numbers, shorter than the long ones (here at 0.1)");
             Check(gauge.InkInRing(0.0f, 30.0f) == 0 && gauge.InkInRing(30.0f, 60.0f) > 60, "boost: the numbers are in the ring inside the ticks and nothing is in the middle");
+        }
+        // The second turbo's gauge: -0.5 to 2.0 bar, a number every 0.5, a minus sign on the first.
+        {
+            const meters::BoostMarks second = meters::BoostMarksSecond(false), secondPsi = meters::BoostMarksSecond(true);
+            Check(second.start == -0.5f && second.end == 2.0f && second.step == 0.5f, "boost2: the second turbo's gauge runs from -0.5 to 2.0 bar in steps of 0.5");
+            char n0[16], n1[16], p0[16], p1[16], p5[16];
+            meters::FormatBoost(second.start, n0, sizeof(n0));
+            meters::FormatBoost(second.start + second.step, n1, sizeof(n1));
+            meters::FormatBoost(secondPsi.start, p0, sizeof(p0), true);
+            meters::FormatBoost(secondPsi.start + secondPsi.step, p1, sizeof(p1), true);
+            meters::FormatBoost(secondPsi.end, p5, sizeof(p5), true);
+            Check(std::string(n0) == "-0.5" && std::string(n1) == "0" && std::string(p0) == "-7" && std::string(p1) == "0" && std::string(p5) == "29",
+                  "boost2: its numbers read -0.5 0 ... in bar and -7 0 ... 29 in psi", "%s %s %s %s %s", n0, n1, p0, p1, p5);
+            Picture twin;
+            twin.size = 150;
+            const bool twinMade = meters::RenderBoostScale(style, second, atlas, &twin.rgba, false);
+            Check(twinMade, "boost2: the second turbo's gauge is made");
+            if (twinMade) {
+                auto tick = [&](float value, float radius) {
+                    const float degrees = (-135.0f + 270.0f * (value + 0.5f) / 2.5f) * 3.14159265f / 180.0f;
+                    return twin.MaxAround(static_cast<int>(75.0f + std::sin(degrees) * radius), static_cast<int>(75.0f - std::cos(degrees) * radius), 1);
+                };
+                Check(tick(-0.5f, 66.0f) > 150 && tick(0.0f, 66.0f) > 150 && tick(1.0f, 66.0f) > 150 && tick(2.0f, 66.0f) > 150,
+                      "boost2: the long ticks are where -0.5, 0, 1.0 and 2.0 are (-135 to +135 degrees over -0.5 to 2.0)");
+            }
+            // The minus sign: two labels each, -1.0 and 1.0 against 1.0 and 3.0 (the same digits' ink in the test atlas), the ticks in the same places.
+            {
+                meters::BoostMarks minus, plus;
+                minus.start = -1.0f; minus.end = 1.0f; minus.step = 2.0f;
+                plus.start = 1.0f; plus.end = 3.0f; plus.step = 2.0f;
+                Picture withMinus, without;
+                withMinus.size = without.size = 150;
+                const bool minusMade = meters::RenderBoostScale(style, minus, atlas, &withMinus.rgba, false) && meters::RenderBoostScale(style, plus, atlas, &without.rgba, false);
+                Check(minusMade && withMinus.InkInRing(30.0f, 60.0f) > without.InkInRing(30.0f, 60.0f) + 4,
+                      "boost2: a negative number gets a minus sign drawn in front of it", "%d %d", minusMade ? withMinus.InkInRing(30.0f, 60.0f) : -1,
+                      minusMade ? without.InkInRing(30.0f, 60.0f) : -1);
+            }
+            meters::BoostMarks backwards = second;
+            backwards.end = -1.0f;
+            Check(!meters::RenderBoostScale(style, backwards, atlas, &unusedSecond, false), "boost2: marks that end below their start are refused");
         }
         meters::GlyphAtlas ten = atlas;
         ten.width = 100;

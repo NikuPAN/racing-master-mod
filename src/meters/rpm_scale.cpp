@@ -130,9 +130,15 @@ int CellOf(char c, const GlyphAtlas& a) {
     return -1;
 }
 
+constexpr float kMinusAdvance = 0.7f;   // a minus sign takes this share of a digit's width (drawn by the mod: the atlas has no minus)
+
 float TextWidth(const char* text, const GlyphAtlas& a, float scale) {
     float width = 0.0f;
     for (const char* c = text; *c; ++c) {
+        if (*c == '-') {
+            width += static_cast<float>(a.cellWidth) * scale * kMinusAdvance;
+            continue;
+        }
         if (CellOf(*c, a) < 0) continue;
         width += static_cast<float>(a.cellWidth) * scale * (*c == '.' ? kDotAdvance : 1.0f);
     }
@@ -149,6 +155,23 @@ void DrawText(Canvas* canvas, const Glyphs& glyphs, const char* text, float cent
     const int originY = static_cast<int>(std::lround(centreY - (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f * scale));
     float cursor = 0.0f;
     for (const char* c = text; *c; ++c) {
+        if (*c == '-') {
+            // A bar as wide as half a digit at the middle of the ink, about as thick as a digit's stroke; its edges are blended.
+            const float advance = cellW * kMinusAdvance;
+            const float x0 = static_cast<float>(originX) + cursor + advance * 0.15f + shiftX, x1 = x0 + advance * 0.6f;
+            const float middle = static_cast<float>(originY) + (static_cast<float>(glyphs.inkTop + glyphs.inkBottom) + 1.0f) * 0.5f * scale + shiftY;
+            const float half = std::max(0.75f, static_cast<float>(glyphs.InkHeight()) * scale * 0.07f);
+            const float y0 = middle - half, y1 = middle + half;
+            for (int y = static_cast<int>(std::floor(y0)); y <= static_cast<int>(std::floor(y1)); ++y) {
+                const float cy = std::min(y1, static_cast<float>(y + 1)) - std::max(y0, static_cast<float>(y));
+                for (int x = static_cast<int>(std::floor(x0)); x <= static_cast<int>(std::floor(x1)); ++x) {
+                    const float cx = std::min(x1, static_cast<float>(x + 1)) - std::max(x0, static_cast<float>(x));
+                    if (cx > 0.0f && cy > 0.0f) canvas->Over(x, y, colour.r, colour.g, colour.b, cx * cy);
+                }
+            }
+            cursor += advance;
+            continue;
+        }
         const int digit = CellOf(*c, a);
         if (digit < 0) continue;
         const bool dot = *c == '.';
@@ -224,6 +247,19 @@ BoostMarks BoostMarksFor(float maxBoost) {
     if (!(maxBoost > 0.05f)) return m;
     m.end = maxBoost > 10.0f ? 10.0f : maxBoost;
     m.step = m.end / 4.0f;
+    return m;
+}
+
+BoostMarks BoostMarksSecond(bool psi) {
+    BoostMarks m;
+    m.start = kSecondTurboOutBar;
+    m.end = kSecondTurboInBar;
+    m.step = 0.5f;
+    if (psi) {
+        m.start *= kPsiPerBar;
+        m.end *= kPsiPerBar;
+        m.step *= kPsiPerBar;
+    }
     return m;
 }
 
@@ -328,8 +364,14 @@ bool RenderScale(const ScaleStyle& style, float maxRpm, const GlyphAtlas& atlas,
 }
 
 bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas& atlas, std::vector<uint8_t>* rgba, bool psi) {
-    const BoostMarks marks = psi ? BoostMarksPsi(maxBoost) : BoostMarksFor(maxBoost);
-    if (style.size < 32 || style.size > 2048 || !(marks.end > 0.0f) || style.minAngle == style.maxAngle) return false;
+    return RenderBoostScale(style, psi ? BoostMarksPsi(maxBoost) : BoostMarksFor(maxBoost), atlas, rgba, psi);
+}
+
+bool RenderBoostScale(const ScaleStyle& style, const BoostMarks& marks, const GlyphAtlas& atlas, std::vector<uint8_t>* rgba, bool psi) {
+    if (style.size < 32 || style.size > 2048 || !(marks.end > marks.start) || !(marks.step > 0.0f) || (marks.end - marks.start) / marks.step > 40.0f ||
+        style.minAngle == style.maxAngle) {
+        return false;
+    }
     if (!atlas.rgba || atlas.cellWidth < 1 || atlas.cellHeight < 1 || atlas.width < atlas.cellWidth * 11 || atlas.height < atlas.cellHeight) return false;
     Glyphs glyphs;
     if (!glyphs.Init(atlas)) return false;
@@ -340,10 +382,11 @@ bool RenderBoostScale(const ScaleStyle& style, float maxBoost, const GlyphAtlas&
     const float radius = style.radius > 0.0f ? style.radius : size * kDefaultRadius;
     const Colour tick = Make(style.tickR, style.tickG, style.tickB);
     const Colour number = Make(style.numberR, style.numberG, style.numberB);
-    const int majors = static_cast<int>(std::lround(marks.end / marks.step));
-    auto angleOf = [&](float value) { return (style.minAngle + (style.maxAngle - style.minAngle) * value / marks.end) * kPi / 180.0f; };
+    const float span = marks.end - marks.start;
+    const int majors = static_cast<int>(std::lround(span / marks.step));
+    auto angleOf = [&](float value) { return (style.minAngle + (style.maxAngle - style.minAngle) * (value - marks.start) / span) * kPi / 180.0f; };
     for (int i = 0; i <= majors; ++i) {
-        const float value = static_cast<float>(i) * marks.step;
+        const float value = marks.start + static_cast<float>(i) * marks.step;
         // The short ticks first (four between this number and the next), then the long tick and its number over them.
         if (i < majors) {
             for (int j = 1; j <= 4; ++j) {

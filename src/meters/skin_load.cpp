@@ -251,7 +251,7 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
             case ElementType::GDot:
                 break;   // a ring and a dot drawn by the mod; it has no picture and no top-left to measure from
             case ElementType::Scale: {
-                const int atlasCells = e.source == Source::Boost ? 11 : 10;
+                const int atlasCells = (e.source == Source::Boost || e.source == Source::Boost2) ? 11 : 10;
                 if (e.cellWidth <= 0 || art->width != e.cellWidth * atlasCells) {
                     Say(messages, true, "[element.%s]: the atlas %s is %d pixels wide, which is not %d cells (the digits 0 to 9%s) of cell=%dx%d.",
                         e.id.c_str(), e.picture.c_str(), art->width, atlasCells, atlasCells == 11 ? ", then a decimal point" : "", e.cellWidth, e.cellHeight);

@@ -399,6 +399,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else if (EqualsNoCase(k.value, "rpm")) e.source = Source::Rpm;
             else if (EqualsNoCase(k.value, "gear")) e.source = Source::Gear;
             else if (EqualsNoCase(k.value, "boost")) e.source = Source::Boost;
+            else if (EqualsNoCase(k.value, "boost2")) e.source = Source::Boost2;
             else if (EqualsNoCase(k.value, "power")) e.source = Source::Power;
             else if (EqualsNoCase(k.value, "torque")) e.source = Source::Torque;
             else if (EqualsNoCase(k.value, "glat")) e.source = Source::GLat;
@@ -407,7 +408,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             else if (EqualsNoCase(k.value, "tyre_rr") || EqualsNoCase(k.value, "tire_rr")) e.source = Source::TyreRR;
             else if (EqualsNoCase(k.value, "tyre_fl") || EqualsNoCase(k.value, "tire_fl")) e.source = Source::TyreFL;
             else if (EqualsNoCase(k.value, "tyre_fr") || EqualsNoCase(k.value, "tire_fr")) e.source = Source::TyreFR;
-            else sink->Fatal(k.line, "\"source=%s\" is not something the meters can show. Use speed, rpm, gear, boost, power, torque, glat, gfwd, tyre_rl, tyre_rr, tyre_fl or tyre_fr.", Shown(k.value).c_str());
+            else sink->Fatal(k.line, "\"source=%s\" is not something the meters can show. Use speed, rpm, gear, boost, boost2, power, torque, glat, gfwd, tyre_rl, tyre_rr, tyre_fl or tyre_fr.", Shown(k.value).c_str());
         } else if (k.key == "unit") {
             unitText = k.value;
             unitLine = k.line;
@@ -805,9 +806,9 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             break;
         case ElementType::Scale:
-            need(sourceSeen && (e.source == Source::Rpm || e.source == Source::Boost),
-                 "source=rpm: a scale is the tachometer's ticks and numbers (or source=boost for a boost gauge's)");
-            if (e.source != Source::Boost) need(e.rpmUnits, "unit=rpm: its numbers are in rpm");
+            need(sourceSeen && (e.source == Source::Rpm || e.source == Source::Boost || e.source == Source::Boost2),
+                 "source=rpm: a scale is the tachometer's ticks and numbers (or source=boost for a boost gauge's, source=boost2 for a second turbo's)");
+            if (e.source != Source::Boost && e.source != Source::Boost2) need(e.rpmUnits, "unit=rpm: its numbers are in rpm");
             need(!e.picture.empty(), "an atlas of the digits 0 to 9 (and a decimal point as an 11th cell for a boost gauge), for example atlas=digits.png");
             need(cellSeen, "the size of one digit in the atlas, for example cell=17x24");
             need(e.hasAt, "a place, for example at=0,0");
@@ -896,7 +897,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             break;
     }
-    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits) && e.source != Source::Boost && !(e.type == ElementType::Bar && e.source == Source::Power)) {
+    if (e.autoRange && e.type != ElementType::Scale && !(e.source == Source::Rpm && e.rpmUnits) && e.source != Source::Boost && e.source != Source::Boost2 && !(e.type == ElementType::Bar && e.source == Source::Power)) {
         sink->Fatal(line, "[element.%s] has max_value=auto, which only works for the tachometer in rpm (source=rpm and unit=rpm) and for the boost gauge "
                     "(source=boost): the end of the scale then follows the car's rev limit or its maximum boost. A bar on the power (type=bar, source=power) may also say it: "
                     "it then fills to the car's own maximum power.", id8);

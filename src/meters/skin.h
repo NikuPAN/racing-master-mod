@@ -50,7 +50,9 @@ enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale, Tyres, GDot, Arc
 // boost: the turbo's boost as a share of the car's maximum (0 to about 1); power: the engine's live power in kilowatts; torque: its live torque in newton metres.
 // glat and gfwd: the size of the sideways and the forward-or-back G-force (always positive: the dot shows the direction); tyre_rl, tyre_rr, tyre_fl, tyre_fr: one tyre's
 // temperature in degrees Celsius (rear left, rear right, front left, front right).
-enum class Source { None, Speed, Rpm, Gear, Boost, Power, Torque, GLat, GFwd, TyreRL, TyreRR, TyreFL, TyreFR };
+// boost2: the second turbo (a car with one, the Supra A80): with max_value=auto on a dial or a scale, -0.5 bar while it is out and 2.0 while it is in (rpm_scale.h);
+// otherwise 0 or 1.
+enum class Source { None, Speed, Rpm, Gear, Boost, Power, Torque, GLat, GFwd, TyreRL, TyreRR, TyreFL, TyreFR, Boost2 };
 enum class SpeedUnit { Kph, Mph };
 
 struct SkinElement {
