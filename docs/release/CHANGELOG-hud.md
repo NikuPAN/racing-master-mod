@@ -2,7 +2,7 @@
 
 Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
-## 0.6.0 (not released yet)
+## 0.6.0 (2026-12-06)
 
 Both turbos of the Supra A80.
 
@@ -12,9 +12,7 @@ Both turbos of the Supra A80.
 
 Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
 
-Still not verified in the real game: the fix and the A80's gauge.
-
-## 0.6.0（尚未發布）繁體中文
+## 0.6.0 (2026-12-06) 繁體中文
 
 Supra A80 的兩顆渦輪都看得到了。
 
@@ -23,8 +21,6 @@ Supra A80 的兩顆渦輪都看得到了。
 - **修正：**在結算畫面停留很久，再用同一台車重新開始同一場比賽，整場比賽儀表都不會出現。現在會正常出現。
 
 更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。
-
-尚未在實際遊戲中確認：上述修正，以及 A80 的增壓錶。
 
 ## 0.5.0 (2026-12-04)
 
