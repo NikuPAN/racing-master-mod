@@ -11,10 +11,11 @@ The meters can be drawn into the game's own picture, for streaming and recording
 - The hotkeys (Ctrl+Shift+S, G, B, T, P) work with either setting.
 - **Shift lights on the tachometer, in both skins (`normal` and `pro`).** A dashed yellow line on the rim marks the last 1000 rpm before the red zone. When the revs reach it, a solid yellow arc lights up inside the dial, in line with that line, and stays lit from there up; at the red zone a solid red arc lights up beside it and flashes. Both are brighter than the numbers on the dial. Skin makers get the keys for this (`zone_before`, `dash`, `lit_colour`, `lit_radius`, `lit_thickness`, `lit_glow`, `lit_above`, `lit_blink`).
 - **Fixed:** after restarting a race from the pause menu, the gauge stayed hidden until you left the race. It now follows the new car.
+- **Fixed:** with `display=frame` and NVIDIA Smooth Motion on, the whole gauge could disappear for about a second now and then. It now comes back within a twentieth of a second.
 
 Update by replacing `version.dll` and copying the `skins` folder again (both skins changed).
 
-Still not verified in the real game: a restart after which the game drives a new car (in the tests so far it kept the same one, and the gauge came back); exclusive full screen has not been tried.
+Still not verified in the real game: a restart after which the game drives a new car (in the tests so far it kept the same one, and the gauge came back); the quicker return of the gauge with Smooth Motion (the moment that caused the gap did not come up in the game runs since); exclusive full screen has not been tried.
 
 ## 0.5.0 (2026-12-04) 繁體中文
 
@@ -25,10 +26,11 @@ Still not verified in the real game: a restart after which the game drives a new
 - 兩種設定下，快捷鍵（Ctrl+Shift+S、G、B、T、P）都能使用。
 - **轉速表加上換檔燈（`normal` 和 `pro` 兩款外觀都有）。**錶圈上紅區前 1000 轉的位置多了一段黃色虛線。轉速一進入這段，錶盤內側對應的位置就會亮起一道黃色光弧，轉速再往上也不會熄；碰到紅區時，旁邊再亮起一道紅色光弧，快速閃爍。兩道光弧都比錶上的數字亮。製作外觀的人也可以用這幾個設定做出同樣效果（`zone_before`、`dash`、`lit_colour`、`lit_radius`、`lit_thickness`、`lit_glow`、`lit_above`、`lit_blink`）。
 - **修正：**從暫停選單重新開始比賽後，儀表會一直消失，要退出比賽才會回來。現在會改讀新的那台車。
+- **修正：**使用 `display=frame` 又開著 NVIDIA Smooth Motion 時，整組儀表偶爾會消失一秒左右。現在不到二十分之一秒就會回來。
 
 更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（兩款外觀都有變動）。
 
-尚未在實際遊戲中確認的事：重新開始比賽後遊戲換了一台車的情況（目前測試時遊戲都沿用同一台車，儀表也有回來）；尚未測試獨佔全螢幕模式。
+尚未在實際遊戲中確認的事：重新開始比賽後遊戲換了一台車的情況（目前測試時遊戲都沿用同一台車，儀表也有回來）；開著 Smooth Motion 時儀表更快回來這一點（之後幾次實際遊玩都沒再碰到會造成消失的狀況）；尚未測試獨佔全螢幕模式。
 
 ## 0.4.0 (2026-12-03)
 
