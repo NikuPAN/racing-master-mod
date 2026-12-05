@@ -74,6 +74,20 @@ Live engine numbers are plain fields too: `GetEngineTorque` float `+0xF5D8` (Nm)
 (times a constant). The Ford GT's live torque went to 1403 against a listed maximum of 1073 and the RX-7's to 807 against 529, so live torque includes something beyond the listed curve (a power scale, or boost):
 it cannot be turned into a boost figure, and does not need to be, because the boost chain is read directly. Torque and power can be shown as they are.
 
+**Toyota Supra A80 (2026-12-05, `capture-20261205-111205.bin`, two drives: the test drive with ECU 5 and one with ECU 3).** The owner
+found the boost gauge wrong ("scale is wrong", "full boost too early"): the game's cockpit shows two turbo dials, 0 to 1.3 bar and -0.5
+to 2.0 bar, the second staying down while drifting, and the car "accelerates faster" when that second one comes in. **The engine model
+holds one turbo:** charge type 1, MaxBoost 1.0 bar at 3000 rpm, LagUp 0.6, LagDown 0.01, Gamma 1.25, BlowOff 0.5, RpmCoe 12000, the same
+in both drives (the ECU level changes none of them). The live chain goes from 0 to exactly 1.0, full by about 3000 rpm, never below 0
+and never above 1.0; the 40 whole-state dumps hold no second float that behaves like boost (searched for anything between -1 and 3 that
+moves). The executable's dashboard data types are only `EDET_RPMPERCENT` and `EDET_TURBOMAP`, and no reflected property uses either
+enum (the dashboard is probably driven by the game's scripts). So the mod's gauge (1.0 bar, full early) is what the engine does, and
+the cockpit's two dials are the dashboard's own drawing, computed where the mod cannot see yet. **Open** (the owner chose to hunt the
+dials, after the Smooth Motion work): where the dials' values come from. **A lead for the harder pull (a first look, few samples
+below 4500 rpm):** with the boost full, the live torque (`+0xF5D8`) peaks at about 490 Nm between 4000 and 4499 rpm (3 samples), then at
+1130 to 1190 Nm from 4500 rpm up (hundreds of samples), against a listed maximum (`+0xF608`) of 760 Nm. So the "second turbo" looks
+modelled as a step in the engine's torque near 4500 rpm, not in the boost chain; a pull from low rpm in a high gear would show where.
+
 **G-force, checked against the third capture (2026-11-30).** The state holds the car's acceleration vector at `+0x4B0` (about 16 m/s2 in size; it is what `GetLateralG` reads, so my first note had the two vectors the wrong way
 round) and three unit vectors that turn with the car at `+0xD9A0` (right), `+0xD9B0` (up, the one that moves least) and `+0xD9C0` (forward), 16 bytes apart. G on an axis = dot(acceleration, axis) / the divisor at
 `+0x453D4` (9.81). **Forward G** (axis `+0xD9C0`) follows the change of speed with a correlation of +0.63 to +0.67 at 4 samples a second, so the vectors are right; **lateral G** (axis `+0xD9A0`) is the game's own
