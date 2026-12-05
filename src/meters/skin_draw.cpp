@@ -240,12 +240,6 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             return true;
         case Source::Boost:
             if (!(r.valid & kHasBoost)) return false;
-            if (e.type == ElementType::Dial && (r.valid & kHasBoost2)) {
-                // A car with a second turbo (the owner, 2026-12-05): the needle is the big turbo, which the game switches in and out; the small turbo's
-                // boost is an arc inside the gauge (type=arc, requires=boost2). Full scale while it is in, the start while it is not.
-                *value = e.autoRange ? r.boost2 * r.maxBoost : r.boost2;
-                return true;
-            }
             // A dial with max_value=auto reads bar (its scale is numbered from the car's own maximum boost); otherwise the share of that maximum.
             *value = e.autoRange ? r.boost * r.maxBoost : r.boost;
             return true;
@@ -886,7 +880,7 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 float lo = 0.0f, hi = 0.0f;
                 if (!RangeOf(e, reading, revLimit, &lo, &hi)) break;
                 if (ValueOf(reading, e, &value)) {
-                    const bool twinNeedle = (e.source == Source::Boost && (reading.valid & kHasBoost2)) || e.source == Source::Boost2;
+                    const bool twinNeedle = e.source == Source::Boost2;
                     const float smoothMs = twinNeedle ? std::max(e.smoothMs, 250.0f) : e.smoothMs;   // the big turbo sweeps in, as it spools, rather than jumps
                     if (smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
                         g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, smoothMs) : value;

@@ -40,8 +40,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   version is 0.5.0 (`RMM_HUD` block of `version.rc`, `worker_hud.cpp`, the suite's check).
 - **Next (the owner, 2026-12-05):** (1) the A80's second turbo, branch `meters/a80-dials` (not pushed), **built 2026-12-05, waiting on the
   owner's game test**: the second turbo is the output multiplier at state `+0xF55C` (1.4 in, 1.0 out; `meters-capture.md`, "Found"); the owner's
-  design: on a twin-turbo model (from its first kick-in until the game closes) the pro skin's needle is the second turbo and a red `type=arc` inside
-  the gauge the first (`meters-skins.md`; screenshots `out\screens\meters-pro-twin-{out,in}.png`). Same branch: a retry with the same car after a
+  design: on a twin-turbo model (from its first kick-in until the game closes) the pro skin gets a second boost gauge above the first, -0.5 to 2.0 bar,
+  needle at -0.5 while the second turbo is out and 2.0 while in (`source=boost2`; the first try, one gauge with a red `type=arc`, was turned down after the
+  owner saw it in the game; `meters-skins.md`; screenshots `out\screens\meters-pro-twin-{out,in}.png`). Same branch: a retry with the same car after a
   long wait on the results screen kept the gauge hidden (its finished flag stayed 1); the race clock `+0xF430` starting again with the car standing
   now counts as a new attempt (`SameCarRestarted`). Changelog entry 0.6.0 written, not released; its Chinese awaits the owner's read.
   `capture=1` is still set in the owner's `settings.ini` (old copy `settings.ini.before-capture`). (2) After that, a skin-making guide for players, `docs/skins.md`, Chinese first

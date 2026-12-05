@@ -6,8 +6,8 @@ Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
 Both turbos of the Supra A80.
 
-- **A car with a second turbo shows both on the `pro` skin's boost gauge.** The needle shows the second turbo: it rests at 0 while that turbo is out and sweeps to the end of the scale when it comes in. A red arc inside the gauge shows the first turbo's boost on the same scale. This appears from the first time the second turbo comes in, and then stays for that car until the game closes. Of the cars tried so far only the Supra A80 has one; cars with one turbo look as before.
-- Skin makers get a new element, `type=arc`, and `requires=boost2`.
+- **A car with a second turbo gets a second boost gauge on the `pro` skin,** above the first one. It reads from -0.5 to 2.0 bar: the needle rests at -0.5 while the second turbo is out and sweeps to 2.0 when it comes in. The first gauge keeps showing the first turbo, as before. The second gauge appears from the first time the second turbo comes in, and then stays for that car until the game closes. Of the cars tried so far only the Supra A80 has one; cars with one turbo look as before.
+- Skin makers get `source=boost2` (a gauge for the second turbo), `requires=boost2`, and a new element, `type=arc` (an arc that grows with a value round a dial).
 - **Fixed:** after waiting a long time on the results screen and starting the same race again with the same car, the gauge stayed hidden for the whole race. It now comes back.
 
 Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
@@ -18,8 +18,8 @@ Still not verified in the real game: the fix and the A80's gauge.
 
 Supra A80 的兩顆渦輪都看得到了。
 
-- **有第二顆渦輪的車，`pro` 外觀的增壓錶會同時顯示兩顆。**指針改成顯示第二顆渦輪：還沒介入時停在 0，一介入就掃到刻度最右端。錶面內側多了一道紅色弧線，用同一組刻度顯示第一顆渦輪的增壓。第二顆渦輪第一次介入之後才會這樣顯示，之後同一台車一直到關閉遊戲都會維持。目前試過的車裡只有 Supra A80 有第二顆渦輪，只有一顆渦輪的車跟以前一樣。
-- 製作外觀的人可以使用新的元件 `type=arc` 和 `requires=boost2`。
+- **有第二顆渦輪的車，`pro` 外觀會多一個增壓錶，**位置在原本那個的上方。刻度從 -0.5 到 2.0 bar：第二顆渦輪還沒介入時，指針停在 -0.5，一介入就掃到 2.0。原本的增壓錶照舊顯示第一顆渦輪。第二顆渦輪第一次介入之後，這個錶才會出現，之後同一台車一直到關閉遊戲都會留著。目前試過的車裡只有 Supra A80 有第二顆渦輪，只有一顆渦輪的車跟以前一樣。
+- 製作外觀的人可以使用 `source=boost2`（第二顆渦輪的錶）、`requires=boost2`，以及新的元件 `type=arc`（繞著錶盤、隨數值伸長的弧線）。
 - **修正：**在結算畫面停留很久，再用同一台車重新開始同一場比賽，整場比賽儀表都不會出現。現在會正常出現。
 
 更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。

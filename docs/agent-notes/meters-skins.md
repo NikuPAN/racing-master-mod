@@ -140,9 +140,11 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
 - The sample `skins/pro` (470 x 470): the combined dial (gear in the upper half, speed in three digits in the lower half, a small power bar with its figure under it, no speedometer) with a column on its left:
   a numbered boost gauge (0 to 100 percent of the car's maximum), the tyres as a two by two marked FL, FR, RL, RR (squares 42 x 63 px, 50 % larger since 2026-12-01), and the G meter on the same dark face. The demo drive makes up all of these numbers.
   The three dark faces and the power bar's frame are 60 % opaque (the `normal` skin's faces too, and the dark square behind its gear) (the owner asked for "40 % opacity" on 2026-12-01 and found it too faint on 2026-12-02; `$faceAlpha` in `tools/make-sample-skins.ps1`, written with `SourceCopy` over the metal rim so the rim, ticks, numbers and needles stay solid), so the game shows through a little. The boost and G gauges sit against the dial's edge (10 px closer than before).
-  **A twin-turbo car** (the owner's sketch, 2026-12-05; the A80): once the car model's second turbo has come in (`kHasBoost2`), a boost *dial* shows the second turbo (the start while it is out, the gauge's end while it is in,
-  sweeping over at least 250 ms as it spools) and the pro skin's `boost_small` (`type=arc`, radius 34, 5 px, the zone's red `EB463C`, `requires=boost2`, between the scale and the needle) shows the first turbo's pressure on the
-  same scale (the A80's ends at 1.0 bar). Runs 53m and 53n (`RACING_MASTER_MOD_TEST_DEMO_BOOST2=0|1`) save `meters-pro-twin-out.png` and `meters-pro-twin-in.png`.
+  **A twin-turbo car** (the A80, 2026-12-05): once the car model's second turbo has come in (`kHasBoost2`), a second boost gauge appears above the first, in the space left of the tyres (`boost2_face`,
+  `boost2_scale`, `boost2_dial`, `boost2_hub` at 0,0, the first gauge's pictures, `requires=boost2`): -0.5 0 0.5 1.0 1.5 2.0, the needle at -0.5 while the second turbo is out and at 2.0 while it is in. The first gauge stays
+  the small turbo on the car's own range (the A80's ends at 1.0 bar). The owner first asked for one gauge with the second turbo as the needle and the first as a red `type=arc` inside it; after seeing it in the game the
+  owner chose two gauges ("one gauge trying to display two turbo reading might not look good"); `type=arc` stays in the format but no sample skin uses it. Runs 53m and 53n (`RACING_MASTER_MOD_TEST_DEMO_BOOST2=0|1`) save
+  `meters-pro-twin-out.png` and `meters-pro-twin-in.png`.
 
 ## What the loader checks, and says
 

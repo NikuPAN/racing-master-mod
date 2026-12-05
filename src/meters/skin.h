@@ -165,8 +165,8 @@ struct SkinElement {
 
     // Any element: `requires=boost` (or tyres, g, power, several separated by commas): drawn only while the car gives that data. So a boost gauge
     // appears only on a car with a turbo (the game's own charge type is not 0), and the whole pro skin quietly drops what the car cannot tell.
-    // `boost2`: the car has a second turbo (seen coming in on this car model since the game started; the Supra A80, 2026-12-05). On such a car a boost dial
-    // (type=dial, source=boost) shows the second turbo, and an arc with source=boost the first one's pressure (the owner's sketch, 2026-12-05).
+    // `boost2`: the car has a second turbo (seen coming in on this car model since the game started; the Supra A80, 2026-12-05): the pro skin's second
+    // boost gauge (source=boost2) shows only then.
     //
     // Arc (`type=arc`): a solid arc in `colour`, `thickness` pixels wide with its outer edge at `radius` around `centre`, from `min_angle` to the angle of
     // the value on a scale from `min_value` to `max_value` (`max_value=auto` with source=boost: the boost gauge's own end, the car's maximum boost).
