@@ -213,6 +213,23 @@ in NvPresent64.dll and a few references is the stand-in; step 2 is then to hand 
 path), after a design the owner agrees. No candidate: the stand-in keeps the real swap chain elsewhere; the "another place" lines say
 where to look next.
 
+**The game run of 2026-12-05, 14:59-15:04:** the search read 1989 MB in 469 ms, in the menus, without trouble. One clear
+candidate: object at +0x28 of the real swap chain's address, table `NvPresent64.dll+0x1F26E8` with 64 entries in a row in its
+code, entry 8 at `+0x12AE0`, entry 22 at `+0x12ED0`, held by 9 other places (two more candidates with 6 and 5 code entries; the
+other places holding the swap chain are inside d3d11.dll objects). The owner saw the whole gauge gone for about a second once:
+the 30 s line shows 118 presents "from a second thread", one second of frames at that rate; NVIDIA presented from another
+thread and the frame hook waits `kFrameThreadQuietMs` (1 s) before following.
+
+**Step 2 tried and reverted (commits cae6df6 and dfaf501, 2026-12-05).** With the owner's agreement the hud worker checked the
+candidate before attaching: QueryInterface for IDXGISwapChain through the candidate's own table, then GetDesc. In the game this
+**crashed the game three times out of three**, a few seconds after the line `candidate 1 not attached: it does not answer as a
+swap chain` (the game's log just stops; no crash report). So the candidate's entry 0 is not QueryInterface: the address found is
+not a COM interface pointer of a swap chain, and calling its entries as if it were did harm to NVIDIA's object (what exactly
+is a guess). The test host's stand-in is a plain IDXGISwapChain, so run 56f could not catch this. **Never call an entry of an
+object found in memory**, not even to confirm it; and do not patch its table on the strength of the counts above either: entry
+8 of that table is not known to be Present. What it would take to go on (not decided): read NvPresent64.dll on disk (read only)
+to learn which object and which table the game is really handed, or give up attaching and keep the frames NVIDIA shows.
+
 **The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
 and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in

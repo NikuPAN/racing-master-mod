@@ -34,7 +34,8 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   and lit from there up, red flashing 8 times a second; no glow on either, the owner's call after the game; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
   redline). The owner agreed the release (2026-12-04), then **held it (2026-12-05)** for two things, Smooth Motion first: (1) the blink:
   `src/core/layer_search` looks for NVIDIA's stand-in in memory, log only, run 56f (`present-probe.md`, "Finding the stand-in in memory");
-  the next input is the `layer search:` lines of a game run with Smooth Motion on. (2) The A80's cockpit shows two turbo dials (0 to 1.3 and
+  the game run of 2026-12-05 found one clear candidate; attaching to it (cae6df6) crashed the game and was reverted (dfaf501); how to go on
+  is the owner's call. (2) The A80's cockpit shows two turbo dials (0 to 1.3 and
   -0.5 to 2.0 bar) while the engine model holds one turbo (1.0 bar, full from 3000 rpm; `meters-capture.md`). The version bump to 0.5.0
   (`version.rc` RMM_HUD, `worker_hud.cpp`, the suite's check, `builds.md`) waits in `git stash` as "hud 0.5.0 version"; the whole suite
   runs before the merge.
@@ -623,7 +624,9 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   paths, and never attach to a layer after the fact by searching memory for it: the watch at
   creation is the only place the object is seen. **Exception in progress (the owner, 2026-12-05):** NVIDIA's
   layer sits on top of the watch in the owner's game, so `src/core/layer_search` looks for it in memory, log
-  only for now (`present-probe.md`, "Finding the stand-in in memory"); attaching waits for the owner's agreement. The layer's hooks pass everything on until
+  only for now (`present-probe.md`, "Finding the stand-in in memory"). An attach was tried on 2026-12-05 and reverted: confirming the
+  candidate through its own QueryInterface crashed the game 3 of 3 times (its entry 0 is not QueryInterface). Never call or patch
+  an entry of an object found in memory. The layer's hooks pass everything on until
   `InstallPresentHook` has finished (`g_hookReady`).
 - **The mod draws on one thread only** (0.3.1): the per-frame work runs only on the thread that
   presents the bound swap chain (`g_frameThread` in `present_hook.cpp`, set when the swap chain
