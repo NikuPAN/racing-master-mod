@@ -66,6 +66,7 @@ struct CarSample {
     bool finished = false;
     bool hasRaceClock = false;  // the race clock (kStudiedRaceClockField) could be read and is a plausible time
     float raceClock = 0.0f;     // seconds
+    bool twinKnown = false;     // this car model's second turbo has been seen coming in (TwinTurboMemory); set by the reading thread, not by Sample
     ProData pro;                // the pro skin's numbers (boost, tyres, G-force, power), when the extras are on for this build
 };
 
@@ -74,6 +75,27 @@ struct CarSample {
 // a race clock that went back by more than a second from `lastClock` (-1 = none yet) with the car standing (under 5 km/h) is a new attempt.
 // The car must stand because a clock that went back while the car still rolls after the finish is not a retry (no such case seen; a guard).
 bool SameCarRestarted(bool raceOver, float lastClock, const CarSample& sample);
+
+// The second turbo (the owner, 2026-12-05): a car model is shown with its second turbo from the first time that turbo comes in, and from then on
+// for as long as the game runs, so a car that has one does not show it only after the driver reaches it again in every race. The multiplier
+// (ProData::secondTurboFactor) is above 1 only while the second turbo is in; a car that never has one reads 1 for good.
+class TwinTurboMemory {
+public:
+    static constexpr int kModels = 16;
+    static constexpr float kInAbove = 1.01f;   // the factor above which the second turbo is in (the A80: 1.4 in, 1.0 out)
+    // A new drive. `model`: the car model's class name ("BP_13212_C"); empty when the car was not told by the race-progress object, and then a
+    // second turbo is remembered for this drive only.
+    void NewDrive(const char* model);
+    // One sample. True only the first time the model is seen with its second turbo in (for one log line).
+    bool See(bool hasFactor, float factor);
+    bool Known() const { return knownThisDrive_; }
+
+private:
+    char models_[kModels][64] = {};
+    int count_ = 0;
+    char current_[64] = {};
+    bool knownThisDrive_ = false;
+};
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
 // reverse as 10 (its own GetIsUsingReverseGear compares with 10); neutral is taken as 0 and the forward gears
@@ -155,6 +177,8 @@ public:
     // old car's component stays in memory, frozen, for over a minute; the race-progress object then leads to the new one. True when it
     // does: the new car is then the one read, as if FindCar had chosen it. A sweep of the object table; call it about once a second.
     bool PlayerCarChanged();
+    // The car model's class name of the vehicle the race-progress object holds ("BP_13212_C"), "" when the car was chosen another way.
+    const char* CarModel() const { return carModel_; }
 
 private:
     bool FindGetters(const ImageInfo& image);
@@ -196,6 +220,7 @@ private:
     int racerRoute_ = 0;                // how the car was chosen among the vehicle components (RacerRoute)
     uintptr_t racerManager_ = 0;        // the race-progress object whose vehicle was chosen, and the vehicle it held
     uintptr_t racerPointer_ = 0;
+    char carModel_[64] = {};            // CarModel()
     uint64_t lastRacerCheckMs_ = 0;
     bool loggedAmbiguous_ = false;
     uintptr_t thunks_[kGetterNames] = {};      // the exec thunks that decoded, by name (kNames order)

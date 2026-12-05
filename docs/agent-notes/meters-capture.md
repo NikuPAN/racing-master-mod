@@ -100,6 +100,22 @@ and audio names with no native getter. **Next input:** the owner's cockpit-view 
 runs (idle, a pull from low rpm in a high gear, a lift, a drift), so each dial's needle can be matched frame by frame against the boost
 chain, `+0xF56C`, `+0xF570` and the torque.
 
+**Found (2026-12-05, night): the A80's second turbo is the engine output multiplier at state `+0xF55C`** (no video was needed). The
+game's output code (the function at 0x55d8bd0 of the image) multiplies `+0xF540`, `+0xF5D0`, `+0xF61C`, `+0x45364`, `+0xE804` (when the
+byte at `+0x45480` is set) and `+0xF544` to `+0xF568`; two functions that read like the interface's (0x1c7e740, 0x2c40410) group five of
+those as a "boost" product (`F55C F558 F560 F568 F564`) and five as a "cut" (`F548 F544 F54C F554 F550`). In every A80 record `+0xF55C`
+is 1.4 or 1.0, and the owner's two power levels (about 610 kW on one turbo, about 720 kW on both; the owner read 614 and 729 at ECU 5)
+split exactly on it: in at about 5500-5800 rpm with throttle, out on a lift or below about 5000 rpm. Every other captured car reads 1.0
+there all the time. Nothing in the executable writes it by its address (the scripts probably set it through an index). Two neighbours:
+`+0xF558` is a drift boost (1.11 to 1.325 on many cars), `+0xF54C` a 0.5-1.0 cut while drifting (all cars). **The ECU:** ECU 5 and ECU 3
+give the same `F55C` (1.4) and nearly the same `F558` (1.31, 1.30); the peak differs (729.6 against 674.7 kW) while the listed maximum
+(451 kW, 760 Nm) and every multiplier stay the same, so the ECU acts on the engine's base output. ECU 0 and 1 were not measured; an in/out
+gauge does not need them. The second turbo has no pressure of its own in the state, so the mod shows it as in or out:
+`ProLayout::secondTurbo` (moves with the layout), `ProData::secondTurboFactor`, `TwinTurboMemory` in `car_source` (a car model counts as
+a twin from its second turbo's first kick-in until the game closes, the owner's choice; keyed by the class of the vehicle the
+race-progress object holds, e.g. `BP_13212_C`; a car chosen another way is a twin for that drive only), `Reading::boost2` (1 in, 0 out)
+with `kHasBoost2`. How the pro skin shows it: `meters-skins.md`.
+
 **G-force, checked against the third capture (2026-11-30).** The state holds the car's acceleration vector at `+0x4B0` (about 16 m/s2 in size; it is what `GetLateralG` reads, so my first note had the two vectors the wrong way
 round) and three unit vectors that turn with the car at `+0xD9A0` (right), `+0xD9B0` (up, the one that moves least) and `+0xD9C0` (forward), 16 bytes apart. G on an axis = dot(acceleration, axis) / the divisor at
 `+0x453D4` (9.81). **Forward G** (axis `+0xD9C0`) follows the change of speed with a correlation of +0.63 to +0.67 at 4 samples a second, so the vectors are right; **lateral G** (axis `+0xD9A0`) is the game's own

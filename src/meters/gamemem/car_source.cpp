@@ -769,6 +769,8 @@ bool CarFinder::TakeRacer(uintptr_t component, uintptr_t manager, uintptr_t vehi
     if (!ReadMemory(component + actorStateDisp_, &statePointer, 8)) return false;
     racerManager_ = manager;
     racerPointer_ = vehicle;
+    carModel_[0] = 0;
+    if (vehicle == 0 || !ue_.ObjectName(ue_.ClassOf(vehicle), carModel_, sizeof(carModel_))) carModel_[0] = 0;
     car_ = component;
     vehicleKind_ = 1;
     racerRoute_ = 2;
@@ -939,6 +941,7 @@ bool CarFinder::StateOf(uintptr_t vehicle, uintptr_t* core) const {
 
 bool CarFinder::FindCar() {
     car_ = 0;
+    carModel_[0] = 0;
     rallyEvent_ = false;
     rallyLogged_ = -1;
     candidates_ = 0;
@@ -1139,6 +1142,23 @@ bool SameCarRestarted(bool raceOver, float lastClock, const CarSample& sample) {
            std::fabs(sample.speedKph) < 5.0f;
 }
 
+void TwinTurboMemory::NewDrive(const char* model) {
+    knownThisDrive_ = false;
+    current_[0] = 0;
+    if (model == nullptr || model[0] == 0) return;
+    lstrcpynA(current_, model, static_cast<int>(sizeof(current_)));
+    for (int i = 0; i < count_; ++i) {
+        if (lstrcmpA(models_[i], current_) == 0) knownThisDrive_ = true;
+    }
+}
+
+bool TwinTurboMemory::See(bool hasFactor, float factor) {
+    if (knownThisDrive_ || !hasFactor || !(factor > kInAbove)) return false;
+    knownThisDrive_ = true;
+    if (current_[0] != 0 && count_ < kModels) lstrcpynA(models_[count_++], current_, static_cast<int>(sizeof(models_[0])));
+    return true;
+}
+
 Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs) {
     Reading r;
     r.tickMs = nowMs;
@@ -1182,6 +1202,10 @@ Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint6
         r.boost = share < 0.0f ? 0.0f : (share > 1.2f ? 1.2f : share);
         r.maxBoost = pro.maxBoost;
         r.valid |= kHasBoost;
+        if (sample.twinKnown) {   // a car model whose second turbo has come in: 1 while it is in, 0 while it is not
+            r.boost2 = pro.hasSecondTurbo && pro.secondTurboFactor > TwinTurboMemory::kInAbove ? 1.0f : 0.0f;
+            r.valid |= kHasBoost2;
+        }
     }
     if (pro.hasTyres) {
         for (int i = 0; i < 4; ++i) r.tyreC[i] = pro.tyreC[i];
@@ -1272,9 +1296,11 @@ DWORD WINAPI CarThread(void*) {
     uint64_t hiddenSince = 0;    // since when the skin has been hidden with a car chosen (0 = shown)
     bool hiddenRacersLogged = false;
     float lastClock = -1.0f;     // the race clock of the last sample (-1 = none this drive): a retry with the same car starts it again
+    TwinTurboMemory twin;        // the car models seen with a second turbo since the game started
     // A new drive: a car was chosen (the first, or a new one after a restart). What was learnt about the last one goes.
     auto newDrive = [&]() {
         lastClock = -1.0f;
+        twin.NewDrive(finder->CarModel());
         loggedFirst = false;
         push.Reset();
         pushLogged = -1;
@@ -1436,6 +1462,11 @@ DWORD WINAPI CarThread(void*) {
                                                          : (pushNow == 0 ? "the engine's number: this is the rally event, but the car's mass or the engine's power could not be read"
                                                                          : "the engine's number"));
             }
+            if (twin.See(sample.pro.hasSecondTurbo, sample.pro.secondTurboFactor)) {
+                Log("meters: this car's second turbo came in (output x%.2f at %.0f rpm); its gauge shows both turbos from now on%s", static_cast<double>(sample.pro.secondTurboFactor),
+                    static_cast<double>(sample.rpm), finder->CarModel()[0] != 0 ? ", in every race with this car until the game closes" : ", for this drive");
+            }
+            sample.twinKnown = twin.Known();
             const Reading reading = ReadingFromSample(sample, g_state.typedRevLimit, now);
             channel->Publish(reading);
             if (capturing && now >= captureAt) {

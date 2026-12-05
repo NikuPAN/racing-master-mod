@@ -6,6 +6,7 @@
 #include "meters/telemetry.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -73,6 +74,78 @@ void TestPro() {
           "pro: the four tyres are read in degrees Celsius (the mean of three kelvin readings each), rear left first", "%g %g %g %g", d.tyreC[0], d.tyreC[1], d.tyreC[2], d.tyreC[3]);
     Check(d.hasG && Near(d.gLateral, 1.5f, 0.001f) && Near(d.gForward, 5.0f / 9.81f, 0.001f) && Near(d.gVertical, 2.0f / 9.81f, 0.001f),
           "pro: G-force is the acceleration against the car's own axes over 9.81 (1.5 g to the right here)", "%g %g %g", d.gLateral, d.gForward, d.gVertical);
+
+    // The second turbo: its multiplier is read with the boost; the reading carries it only once the model is known to have one.
+    {
+        using meters::gamemem::TwinTurboMemory;
+        Check(!d.hasSecondTurbo && d.secondTurboFactor == 1.0f, "pro: a 0 at the second turbo's place is not a multiplier (left at 1)",
+              "%d %g", d.hasSecondTurbo ? 1 : 0, d.secondTurboFactor);
+        State twin;
+        twin.Fill();
+        twin.Put<float>(twin.layout.secondTurbo, 1.4f);
+        ProData t;
+        ReadProData(&Read, &twin, twin.layout, &t);
+        Check(t.hasSecondTurbo && Near(t.secondTurboFactor, 1.4f, 0.001f), "pro: the second turbo's multiplier is read (1.4 while it is in)");
+        twin.Put<float>(twin.layout.secondTurbo, 9.0f);
+        ProData wild;
+        ReadProData(&Read, &twin, twin.layout, &wild);
+        Check(!wild.hasSecondTurbo && wild.hasCharge, "pro: a second turbo multiplier outside 0.5 to 5 is left out, and the boost is still read");
+        State moved(0x4050);
+        moved.Fill();
+        moved.Put<float>(moved.layout.secondTurbo, 1.4f);
+        ProData m;
+        ReadProData(&Read, &moved, moved.layout, &m);
+        Check(Near(m.secondTurboFactor, 1.4f, 0.001f) && moved.layout.secondTurbo == 0xF55C + 0x4050, "pro: the second turbo's place moves with the layout");
+
+        meters::gamemem::CarSample s;
+        s.pro = t;
+        meters::Reading r = meters::gamemem::ReadingFromSample(s, 0, 1);
+        Check(!(r.valid & meters::kHasBoost2) && (r.valid & meters::kHasBoost), "pro: a twin-turbo car not yet known as one shows a plain boost gauge");
+        s.twinKnown = true;
+        r = meters::gamemem::ReadingFromSample(s, 0, 1);
+        Check((r.valid & meters::kHasBoost2) && r.boost2 == 1.0f, "pro: a known twin with its second turbo in reads boost2 = 1");
+        s.pro.secondTurboFactor = 1.0f;
+        r = meters::gamemem::ReadingFromSample(s, 0, 1);
+        Check((r.valid & meters::kHasBoost2) && r.boost2 == 0.0f, "pro: a known twin with its second turbo out reads boost2 = 0, and stays a twin");
+        s.pro.chargeType = 0;
+        r = meters::gamemem::ReadingFromSample(s, 0, 1);
+        Check(!(r.valid & (meters::kHasBoost | meters::kHasBoost2)), "pro: no second turbo without a turbo");
+
+        meters::Channel channel;
+        meters::Reading sent;
+        sent.valid = meters::kHasBoost | meters::kHasBoost2;
+        sent.boost = 0.8f;
+        sent.boost2 = 1.0f;
+        sent.maxPowerKw = 451.0f;
+        channel.Publish(sent);
+        meters::Reading got;
+        Check(channel.Read(&got) && got.boost2 == 1.0f && got.boost == 0.8f && got.maxPowerKw == 451.0f, "pro: boost2 travels through the channel with the rest");
+
+        TwinTurboMemory memory;
+        memory.NewDrive("BP_13212_C");
+        Check(!memory.Known() && !memory.See(true, 1.0f) && !memory.Known(), "pro: a model is not a twin while its multiplier stays at 1");
+        Check(memory.See(true, 1.4f) && memory.Known() && !memory.See(true, 1.4f), "pro: the first time the second turbo comes in is told once, and the model is a twin from then on");
+        memory.NewDrive("BP_11822_C");
+        Check(!memory.Known() && !memory.See(false, 1.4f) && !memory.Known(), "pro: another model starts unknown, and an unread multiplier tells nothing");
+        memory.NewDrive("BP_13212_C");
+        Check(memory.Known(), "pro: the next drive with the twin's model shows both turbos from the start");
+        memory.NewDrive("");
+        Check(!memory.Known() && memory.See(true, 1.4f) && memory.Known(), "pro: a car of no known model is a twin for the drive its second turbo came in");
+        memory.NewDrive("");
+        Check(!memory.Known(), "pro: ... and not for the next drive, which may be another car");
+        TwinTurboMemory full;
+        char name[32];
+        for (int i = 0; i < TwinTurboMemory::kModels + 2; ++i) {
+            snprintf(name, sizeof(name), "BP_%d_C", 20000 + i);
+            full.NewDrive(name);
+            full.See(true, 1.4f);
+        }
+        full.NewDrive("BP_20000_C");
+        const bool firstKept = full.Known();
+        snprintf(name, sizeof(name), "BP_%d_C", 20000 + TwinTurboMemory::kModels + 1);
+        full.NewDrive(name);
+        Check(firstKept && !full.Known(), "pro: the memory keeps the first 16 models and forgets nothing it holds");
+    }
 
     // A car with no turbo: type 0. The gauge's data is still read, and the reading leaves boost out.
     {

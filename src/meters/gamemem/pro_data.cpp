@@ -26,6 +26,7 @@ ProLayout ProLayoutFor(int32_t shift) {
     l.chargeType += shift;
     l.maxBoost += shift;
     l.boostLive += shift;
+    l.secondTurbo += shift;
     l.power += shift;
     l.torque += shift;
     l.maxTorque += shift;
@@ -72,6 +73,12 @@ bool ReadProData(StateReadFn read, void* context, const ProLayout& layout, ProDa
             d.maxBoost = maxBoost;
             d.boostLive = live < 0.0f ? 0.0f : live;
             any = true;
+        }
+        // The second turbo's multiplier (only the A80 has shown one): read on its own, so a car without it simply reads 1.
+        float factor = 1.0f;
+        if (d.hasCharge && read(context, layout.secondTurbo, &factor, 4) && Finite(factor) && factor >= 0.5f && factor <= 5.0f) {
+            d.hasSecondTurbo = true;
+            d.secondTurboFactor = factor;
         }
     }
 

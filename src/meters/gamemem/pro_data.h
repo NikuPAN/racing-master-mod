@@ -24,6 +24,8 @@ struct ProLayout {
     int32_t chargeType = 0xF2E0;    // GetEngineChargeType: int, 0 = no forced induction, 1 = turbo (every car with working boost)
     int32_t maxBoost = 0xF2F8;      // GetEngineChargeMaxBoost: float, the boost the car can reach (bar)
     int32_t boostLive = 0xF5AC;     // the slowest stage of the boost chain: float from 0 to maxBoost
+    int32_t secondTurbo = 0xF55C;   // one of the engine output's multipliers (0xF540 to 0xF568, multiplied together by the game's torque code): 1.4 while the
+                                    // Supra A80's second turbo is in, 1.0 otherwise, and 1.0 always on every other car captured (meters-capture.md, 2026-12-05)
     int32_t power = 0xF5D4;         // GetEnginePower: float, watts
     int32_t torque = 0xF5D8;        // GetEngineTorque: float, newton metres
     int32_t maxTorque = 0xF608;     // GetEngineMaxmumTorque: float, the listed maximum
@@ -60,6 +62,8 @@ struct ProData {
     int32_t chargeType = 0;
     float maxBoost = 0.0f;       // bar
     float boostLive = 0.0f;      // bar, 0 to maxBoost
+    bool hasSecondTurbo = false; // secondTurboFactor was read and is a plausible multiplier
+    float secondTurboFactor = 1.0f;   // above 1 while a second turbo is in (1.4 on the A80)
     bool hasPower = false;       // powerW, torqueNm and maxTorqueNm were read
     float powerW = 0.0f;         // the engine's plus the electric motor's (one of them is 0 on all cars seen so far)
     float maxPowerW = 0.0f;      // the car's claimed maximum power: the three above added, as the game's GetEngineHorsepower does; 0 when none was readable

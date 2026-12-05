@@ -25,6 +25,7 @@ enum ReadingBits : uint32_t {
     kHasTyres = 64,     // the four tyre temperatures were read (tyreC)
     kHasG = 128,        // G-force was read (gLateral, gForward)
     kHasPower = 256,    // the engine's live power and torque were read (powerKw, torqueNm)
+    kHasBoost2 = 512,   // the car has a second turbo (it was seen coming in on this car model since the game started) and its state was read (boost2)
 };
 
 // Gear values beyond reverse (-1), neutral (0) and the forward gears (1 and up). A car with a single forward gear
@@ -43,6 +44,7 @@ struct Reading {
     // The pro skin's numbers (src/meters/gamemem/pro_data.h):
     float boost = 0.0f;        // kHasBoost: the turbo's boost as a share of the car's maximum, 0 to about 1
     float maxBoost = 0.0f;     // kHasBoost: the car's own maximum boost in bar (a gauge with real numbers is made from it)
+    float boost2 = 0.0f;       // kHasBoost2: the second turbo, 1 while it is in and 0 while it is not (the game switches it, it has no pressure of its own)
     float tyreC[4] = {};       // kHasTyres: degrees Celsius: rear left, rear right, front left, front right
     float gLateral = 0.0f;     // kHasG: g, positive toward the car's right
     float gForward = 0.0f;     // kHasG: g, positive forward
@@ -110,7 +112,7 @@ public:
     bool Read(Reading* out) const { return ReadState(out) == ReadResult::Valid; }
 
 private:
-    static constexpr int kWords = 19;
+    static constexpr int kWords = 20;
 
     static void Pack(const Reading& r, uint32_t* w) {
         std::memcpy(&w[0], &r.speedKph, 4);
@@ -129,6 +131,7 @@ private:
         std::memcpy(&w[16], &r.torqueNm, 4);
         std::memcpy(&w[17], &r.maxBoost, 4);
         std::memcpy(&w[18], &r.maxPowerKw, 4);
+        std::memcpy(&w[19], &r.boost2, 4);
     }
     static void Unpack(const uint32_t* w, Reading* r) {
         std::memcpy(&r->speedKph, &w[0], 4);
@@ -146,6 +149,7 @@ private:
         std::memcpy(&r->torqueNm, &w[16], 4);
         std::memcpy(&r->maxBoost, &w[17], 4);
         std::memcpy(&r->maxPowerKw, &w[18], 4);
+        std::memcpy(&r->boost2, &w[19], 4);
     }
 
     std::atomic<uint32_t> seq_{0};
