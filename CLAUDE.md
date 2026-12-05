@@ -38,14 +38,18 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   log only (run 56f); attaching to the candidate it found (cae6df6) crashed the game and was reverted (dfaf501); the one-second gap when
   NVIDIA moves its presents to another thread is fixed (50 ms, 715afd0); the occasional blink stays (`present-probe.md`). The hud build's
   version is 0.5.0 (`RMM_HUD` block of `version.rc`, `worker_hud.cpp`, the suite's check).
-- **Next (the owner, 2026-12-05):** (1) the A80's second turbo, branch `meters/a80-dials` (not pushed), **built 2026-12-05, waiting on the
-  owner's game test**: the second turbo is the output multiplier at state `+0xF55C` (1.4 in, 1.0 out; `meters-capture.md`, "Found"); the owner's
-  design: on a twin-turbo model (from its first kick-in until the game closes) the pro skin gets a second boost gauge above the first, -0.5 to 2.0 bar,
-  needle at -0.5 while the second turbo is out and 2.0 while in (`source=boost2`; the first try, one gauge with a red `type=arc`, was turned down after the
-  owner saw it in the game; `meters-skins.md`; screenshots `out\screens\meters-pro-twin-{out,in}.png`). Same branch: a retry with the same car after a
-  long wait on the results screen kept the gauge hidden (its finished flag stayed 1); the race clock `+0xF430` starting again with the car standing
-  now counts as a new attempt (`SameCarRestarted`). Changelog entry 0.6.0 written, not released; its Chinese awaits the owner's read.
-  `capture=1` is still set in the owner's `settings.ini` (old copy `settings.ini.before-capture`). (2) After that, a skin-making guide for players, `docs/skins.md`, Chinese first
+- **Meters 0.6.0 released (tag `hud-v0.6.0`, 2026-12-06, the owner's word: "The retry is fixed so I think we can release as 0.6.0"; branch
+  `meters/a80-dials` fast-forwarded into main and pushed; full suite 1092 of 1092; the public zip was downloaded and checked: SHA-256, FileVersion
+  0.6.0, the pro skin as in the repository, the music player stays Latest).** The A80's second turbo: the output multiplier at state `+0xF55C` (1.4 in,
+  1.0 out; `meters-capture.md`, "Found"); the owner's design: on a twin-turbo model (from its first kick-in until the game closes) the pro skin gets a
+  second boost gauge above the first, -0.5 to 2.0 bar, needle at -0.5 while the second turbo is out and 2.0 while in (`source=boost2`; the first try,
+  one gauge with a red `type=arc`, was turned down after the owner saw it in the game; the three small gauges 10 px apart; `meters-skins.md`;
+  screenshots `out\screens\meters-pro-twin-{out,in}.png`). Seen in the game (2026-12-05 21:11, the two-gauge skin): the second turbo detected at
+  5837 rpm. Retry fix: a retry with the same car after a long wait on the results screen kept the gauge hidden (its finished flag stayed 1); the race
+  clock `+0xF430` starting again with the car standing now counts as a new attempt (`SameCarRestarted`; seen in the game 2026-12-05 20:45). The
+  even spacing was checked in the test host only. The Chinese of the 0.6.0 changelog and the meters page went out without the owner's separate read
+  (the owner had said "looks good so far"). `capture=1` is still set in the owner's `settings.ini` (old copy `settings.ini.before-capture`).
+- **Next (the owner, 2026-12-05):** a skin-making guide for players, `docs/skins.md`, Chinese first
   (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
