@@ -46,7 +46,7 @@ constexpr size_t kMaxSkinIniBytes = 64 * 1024;
 constexpr size_t kMaxPictureFileBytes = 16u * 1024 * 1024;
 constexpr size_t kMaxSkinPixelBytes = 64u * 1024 * 1024;   // all pictures together, as 8-bit RGBA
 
-enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale, Tyres, GDot };
+enum class ElementType { Image, Dial, Digits, Bar, Zone, Scale, Tyres, GDot, Arc };
 // boost: the turbo's boost as a share of the car's maximum (0 to about 1); power: the engine's live power in kilowatts; torque: its live torque in newton metres.
 // glat and gfwd: the size of the sideways and the forward-or-back G-force (always positive: the dot shows the direction); tyre_rl, tyre_rr, tyre_fl, tyre_fr: one tyre's
 // temperature in degrees Celsius (rear left, rear right, front left, front right).
@@ -163,6 +163,12 @@ struct SkinElement {
 
     // Any element: `requires=boost` (or tyres, g, power, several separated by commas): drawn only while the car gives that data. So a boost gauge
     // appears only on a car with a turbo (the game's own charge type is not 0), and the whole pro skin quietly drops what the car cannot tell.
+    // `boost2`: the car has a second turbo (seen coming in on this car model since the game started; the Supra A80, 2026-12-05). On such a car a boost dial
+    // (type=dial, source=boost) shows the second turbo, and an arc with source=boost the first one's pressure (the owner's sketch, 2026-12-05).
+    //
+    // Arc (`type=arc`): a solid arc in `colour`, `thickness` pixels wide with its outer edge at `radius` around `centre`, from `min_angle` to the angle of
+    // the value on a scale from `min_value` to `max_value` (`max_value=auto` with source=boost: the boost gauge's own end, the car's maximum boost).
+    // It grows with the value, like a bar bent round a dial, and draws nothing at or below min_value.
     uint32_t requireBits = 0;
 
     // Tyres (`type=tyres`): the four tyres' temperatures as small squares coloured blue below `cold` degrees Celsius, green up to `hot`, red above

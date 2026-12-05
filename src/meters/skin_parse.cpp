@@ -247,6 +247,8 @@ const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "
                                  "lit_thickness", "lit_blink", "lit_radius", "lit_glow", "lit_above"};
 const char* const kTyresKeys[] = {"type", "at", "cell", "spacing", "spacing_x", "spacing_y", "layout", "cold", "warm", "hot", "cold_colour", "ok_colour", "warm_colour", "hot_colour", "radius"};
 const char* const kGDotKeys[] = {"type", "centre", "center", "radius", "max_g", "rings", "dot", "colour", "color", "ring_colour", "flip_x", "flip_y", "smooth"};
+const char* const kArcKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value", "min_angle",
+                                "max_angle", "colour", "color", "smooth"};
 const char* const kScaleKeys[] = {"type", "source", "unit", "at", "size", "centre", "center", "atlas", "cell", "min_angle", "max_angle", "radius",
                                   "colour", "color", "tick_colour", "number_colour", "zone_step", "auto_round", "auto_extra", "low_part", "low_part_above"};
 
@@ -269,6 +271,7 @@ bool KeyBelongsTo(ElementType type, const std::string& key) {
         case ElementType::Scale: return Contains(kScaleKeys, key);
         case ElementType::Tyres: return Contains(kTyresKeys, key);
         case ElementType::GDot: return Contains(kGDotKeys, key);
+        case ElementType::Arc: return Contains(kArcKeys, key);
     }
     return false;
 }
@@ -283,6 +286,7 @@ const char* TypeName(ElementType type) {
         case ElementType::Scale: return "scale";
         case ElementType::Tyres: return "tyres";
         case ElementType::GDot: return "gdot";
+        case ElementType::Arc: return "arc";
     }
     return "?";
 }
@@ -369,8 +373,9 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
     else if (EqualsNoCase(typeKey->value, "scale")) e.type = ElementType::Scale;
     else if (EqualsNoCase(typeKey->value, "tyres") || EqualsNoCase(typeKey->value, "tires")) e.type = ElementType::Tyres;
     else if (EqualsNoCase(typeKey->value, "gdot")) e.type = ElementType::GDot;
+    else if (EqualsNoCase(typeKey->value, "arc")) e.type = ElementType::Arc;
     else {
-        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar, zone, scale, tyres or gdot.",
+        sink->Fatal(typeKey->line, "\"type=%s\" is not a kind of element. Use image, dial, digits, bar, zone, scale, tyres, gdot or arc.",
                     Shown(typeKey->value).c_str());
         return;
     }
@@ -385,7 +390,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
         if (k.key == "type") continue;
         if (!KeyBelongsTo(e.type, k.key)) {
             sink->Warn(k.line, "\"%s\" is not used by %s %s element and is ignored.", Shown(k.key).c_str(),
-                       e.type == ElementType::Image ? "an" : "a", TypeName(e.type));
+                       (e.type == ElementType::Image || e.type == ElementType::Arc) ? "an" : "a", TypeName(e.type));
             continue;
         }
         if (k.key == "source") {
@@ -514,7 +519,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 maxValueSeen = true;
             }
         } else if (k.key == "requires") {
-            // "boost", "tyres", "g", "power": what the car must give for the element to show; several with commas.
+            // "boost", "boost2", "tyres", "g", "power": what the car must give for the element to show; several with commas.
             size_t from = 0;
             bool bad = false;
             uint32_t bits = 0;
@@ -526,12 +531,13 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                 else if (EqualsNoCase(word, "tyres") || EqualsNoCase(word, "tires")) bits |= 64u;
                 else if (EqualsNoCase(word, "g")) bits |= 128u;
                 else if (EqualsNoCase(word, "power")) bits |= 256u;
+                else if (EqualsNoCase(word, "boost2")) bits |= 32u | 512u;   // a second turbo is always a turbo too
                 else bad = true;
                 from = comma + 1;
             }
             if (bad || bits == 0) {
-                sink->Fatal(k.line, "\"requires=%s\" is not what a car can give. Use boost, tyres, g or power, or several separated by commas, for "
-                            "example requires=boost (the element then shows only on a car with a turbo).", Shown(k.value).c_str());
+                sink->Fatal(k.line, "\"requires=%s\" is not what a car can give. Use boost, boost2, tyres, g or power, or several separated by "
+                            "commas, for example requires=boost (the element then shows only on a car with a turbo; boost2 only on one with a second turbo).", Shown(k.value).c_str());
             } else {
                 e.requireBits = bits;
             }
@@ -782,6 +788,22 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             }
             e.requireBits |= 128u;   // a G dot always needs the G-force
             break;
+        case ElementType::Arc:
+            need(sourceSeen, "a source, for example source=boost (the arc grows with the turbo's boost)");
+            need(e.hasCentre, "the dial's centre, for example centre=75,225 (the same as the dial it sits in)");
+            need(radiusSeen && thicknessSeen, "radius and thickness in pixels, for example radius=50 and thickness=8");
+            need(minAngleSeen && maxAngleSeen, "both angles, the same as the dial it sits in, for example min_angle=-135 and max_angle=135");
+            need(maxValueSeen, "the value at the end of the scale, for example max_value=auto for the boost gauge's own end");
+            if (radiusSeen && thicknessSeen && (!(e.radius > 0.0f) || !(e.thickness > 0.0f) || e.thickness > e.radius * 2.0f)) {
+                sink->Fatal(line, "[element.%s] has radius=%g and thickness=%g. Both must be above 0, and the arc cannot be "
+                            "thicker than twice its radius.", id8, e.radius, e.thickness);
+            }
+            if (minAngleSeen && maxAngleSeen && (e.minAngle == e.maxAngle || std::fabs(e.minAngle) > 720.0f ||
+                                                 std::fabs(e.maxAngle) > 720.0f)) {
+                sink->Fatal(line, "[element.%s] has min_angle=%g and max_angle=%g. They must differ and each be within "
+                            "720 degrees.", id8, e.minAngle, e.maxAngle);
+            }
+            break;
         case ElementType::Scale:
             need(sourceSeen && (e.source == Source::Rpm || e.source == Source::Boost),
                  "source=rpm: a scale is the tachometer's ticks and numbers (or source=boost for a boost gauge's)");
@@ -884,7 +906,7 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
                     "(1 to 10000, for example 1000) and auto_extra the rpm added to it (0 to 100000, for example 1000).", id8, e.autoRound,
                     e.autoExtra);
     }
-    if ((e.type == ElementType::Dial || e.type == ElementType::Bar || e.type == ElementType::Zone) && !e.autoRange &&
+    if ((e.type == ElementType::Dial || e.type == ElementType::Bar || e.type == ElementType::Zone || e.type == ElementType::Arc) && !e.autoRange &&
         !(e.minValue < e.maxValue)) {
         sink->Fatal(line, "[element.%s] has min_value=%g and max_value=%g. The minimum must be below the maximum.", id8,
                     e.minValue, e.maxValue);

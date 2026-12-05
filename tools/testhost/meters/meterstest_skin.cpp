@@ -490,6 +490,31 @@ void TestSkinParse() {
         const Parsed boostScale = Parse("[skin]\nsize=600x400\n[element.s]\ntype=scale\nsource=boost\natlas=d.png\ncell=9x14\nat=0,0\nsize=150\nmin_angle=-135\nmax_angle=135\n");
         Check(boostScale.ok && boostScale.def.elements[0].source == meters::Source::Boost && boostScale.def.elements[0].type == meters::ElementType::Scale,
               "skin parse: a scale may be a boost gauge's (source=boost), with no unit=rpm", "%s", Dump(boostScale).c_str());
+        const Parsed twin = Parse(boost + "requires=boost2\n");
+        Check(twin.ok && twin.def.elements[0].requireBits == (32u | 512u), "skin parse: requires=boost2 needs a second turbo, and so a turbo too", "%s", Dump(twin).c_str());
+
+        const std::string arc = "[skin]\nsize=600x400\n[element.a]\ntype=arc\nsource=boost\ncentre=75,225\nradius=50\nthickness=8\nmin_angle=-135\nmax_angle=135\n";
+        const Parsed ar = Parse(arc + "max_value=auto\ncolour=E03030\nsmooth=150\nrequires=boost2\n");
+        const meters::SkinElement* a = ar.ok ? &ar.def.elements[0] : nullptr;
+        Check(a && a->type == meters::ElementType::Arc && a->source == meters::Source::Boost && a->autoRange && a->radius == 50.0f && a->thickness == 8.0f &&
+                  a->colourR == 0xE0 && a->smoothMs == 150.0f && a->requireBits == (32u | 512u),
+              "skin parse: an arc reads whole: source, centre, radius, thickness, angles, max_value=auto, colour, smooth, requires", "%s", Dump(ar).c_str());
+        const Parsed arFixed = Parse(arc + "max_value=2\n");
+        Check(arFixed.ok && !arFixed.def.elements[0].autoRange && arFixed.def.elements[0].maxValue == 2.0f, "skin parse: an arc may end at a fixed value", "%s", Dump(arFixed).c_str());
+        const Parsed arBare = Parse("[skin]\nsize=600x400\n[element.a]\ntype=arc\n");
+        Check(!arBare.ok && Says(arBare, "a source, for example source=boost") && Says(arBare, "the dial's centre") && Says(arBare, "radius and thickness") &&
+                  Says(arBare, "both angles") && Says(arBare, "the value at the end of the scale"),
+              "skin parse: an arc missing everything gets one message for each missing key", "%s", Dump(arBare).c_str());
+        const Parsed arThick = Parse(arc + "max_value=2\nthickness=120\n");
+        Check(!arThick.ok && Says(arThick, "cannot be thicker"), "skin parse: an arc thicker than twice its radius is refused", "%s", Dump(arThick).c_str());
+        const Parsed arAngles = Parse(arc + "max_value=2\nmax_angle=-135\n");
+        Check(!arAngles.ok && Says(arAngles, "They must differ"), "skin parse: an arc whose two angles are the same is refused", "%s", Dump(arAngles).c_str());
+        const Parsed arBackwards = Parse(arc + "min_value=3\nmax_value=2\n");
+        Check(!arBackwards.ok && Says(arBackwards, "The minimum must be below the maximum"), "skin parse: an arc whose range runs backwards is refused", "%s", Dump(arBackwards).c_str());
+        const Parsed arKey = Parse(arc + "max_value=2\nneedle=n.png\n");
+        Check(arKey.ok && Says(arKey, "is not used by an arc element", 0), "skin parse: a key an arc does not have is named, as an arc's", "%s", Dump(arKey).c_str());
+        const Parsed arWrongType = Parse("[skin]\nsize=600x400\n[element.a]\ntype=ring\n");
+        Check(!arWrongType.ok && Says(arWrongType, "gdot or arc"), "skin parse: an unknown type lists arc among the kinds", "%s", Dump(arWrongType).c_str());
         const Parsed autoBoost = Parse(boost + "max_value=auto\n");
         Check(autoBoost.ok && autoBoost.def.elements[0].autoRange, "skin parse: a boost dial may say max_value=auto (its end follows the car's maximum boost)", "%s", Dump(autoBoost).c_str());
         for (const char* name : {"glat", "gfwd", "tyre_rl", "tyre_rr", "tyre_fl", "tyre_fr", "tire_fl"}) {

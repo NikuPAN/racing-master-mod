@@ -272,9 +272,11 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
             }
             case ElementType::Zone:
                 break;   // an arc; its picture, when it has one, is drawn inside the arc's sector and may be any size
+            case ElementType::Arc:
+                break;   // drawn by the mod round its centre; no picture, no top-left
         }
         // A face-less dial and a zone have no top-left to measure from.
-        const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone && e.type != ElementType::GDot;
+        const bool measurable = !(e.type == ElementType::Dial && e.pictureIndex < 0) && e.type != ElementType::Zone && e.type != ElementType::GDot && e.type != ElementType::Arc;
         const float left = e.x;
         const float top = e.y;
         if (ok && measurable &&

@@ -474,6 +474,22 @@ bool BlinkOn(float hz) {
     return (static_cast<unsigned long long>(halves) & 1ull) == 0;
 }
 
+// type=arc: a solid arc from the dial's start to the value (the boost of the small turbo inside a twin-turbo car's gauge).
+void DrawArc(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
+    if (!(maxValue > e.minValue) || !(value > e.minValue)) {
+        return;   // nothing to show at or below the start
+    }
+    const float t = Clamp01((value - e.minValue) / (maxValue - e.minValue));
+    const float a0 = (e.minAngle - 90.0f) * kPi / 180.0f;   // degrees clockwise from up, as the dial's; ImGui's up is -90 degrees
+    const float a1 = (e.minAngle + (e.maxAngle - e.minAngle) * t - 90.0f) * kPi / 180.0f;
+    if (a0 == a1) {
+        return;
+    }
+    const float middle = (e.radius - e.thickness * 0.5f) * p.scale;
+    StrokeArc(list, At(p, e.centreX, e.centreY), middle, std::min(a0, a1), std::max(a0, a1), IM_COL32(e.colourR, e.colourG, e.colourB, e.colourA),
+              e.thickness * p.scale, 0.0f, 0.0f);
+}
+
 // `rpm`: the car's revolutions now, negative when not known (then nothing is lit).
 void DrawZone(ImDrawList* list, const Placement& p, const SkinElement& e, float limit, float maxValue, float rpm) {
     // zone_step: from the multiple of that step just below the car's rev limit to the end of the scale (never narrower than one
@@ -855,6 +871,19 @@ void DrawFrame(float displayWidth, float displayHeight) {
             case ElementType::GDot:
                 DrawGDot(list, placement, e, index, reading, dt);
                 break;
+            case ElementType::Arc: {
+                if (e.autoRange && e.source != Source::Boost && !(revLimit > 0.0f)) break;
+                const float end = !e.autoRange ? e.maxValue
+                                               : (e.source == Source::Boost ? BoostEndBar(reading.maxBoost, g_settings.boostPsi) : AutoRpmMax(revLimit, e.autoRound, e.autoExtra));
+                if (!(end > 0.0f) || !ValueOf(reading, e, &value)) break;
+                if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
+                    g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
+                    g_smoothedValid[index] = true;
+                    value = g_smoothed[index];
+                }
+                DrawArc(list, placement, e, value, end);
+                break;
+            }
         }
     }
     if (!g_firstDrawLogged) {
