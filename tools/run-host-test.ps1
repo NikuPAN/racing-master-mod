@@ -950,7 +950,7 @@ try {
     $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('quick', $hudWork, '6') ($flag + @{ RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_WINDOW_SHOT = $hudShot }) $logRoot $false
     $hudLog = Read-Log $run.Log
     Record 'hud build: the host ends cleanly' ($run.Exit -eq 0)
-    Record 'hud build: version 0.4.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.4.0' -and $hudLog.Contains('Racing Master Mod 0.4.0 (') -and $hudLog.Contains(' loaded into '))
+    Record 'hud build: version 0.5.0 in the DLL''s resource and in the first log line' ([Diagnostics.FileVersionInfo]::GetVersionInfo($hudDll).FileVersion -eq '0.5.0' -and $hudLog.Contains('Racing Master Mod 0.5.0 (') -and $hudLog.Contains(' loaded into '))
     Record 'hud build: no music, no panel, no hook of any kind, and the log says so' ($hudLog.Contains('no music, no panel and no hook on the game''s present call in this build') -and -not $hudLog.Contains('panel:') -and -not $hudLog.Contains('music:') -and -not $hudLog.Contains('hook:') -and -not $hudLog.Contains('swap chain'))
     Record 'hud build: with no [meters] mode or skin written, the meters are on with the skin normal and draw it (more than 50,000 pixels that are not clear)' ($hudLog.Contains('meters: the skin "Normal" loaded') -and $hudLog -match 'meters window: test picture \d+x\d+ saved, (\d{5,}) of its pixels are not clear' -and [long]$Matches[1] -gt 50000)
 

@@ -10,7 +10,7 @@ type: project
 |---|---|---|---|---|---|
 | `out\all` (also `out\version.dll`, what every test uses) | music player + panel + meters | `worker.cpp` | USER32, ole32, SHELL32, MFPlat, MFReadWrite, d3dcompiler_47 | 0.4.0 | not released; for the owner's own tests |
 | `out\music` | music player + panel, no meters (`worker.cpp` built with `RMM_NO_METERS`; none of `src\meters`, no stb_image) | `worker.cpp` | same six | 0.4.0 | `music-vX.Y.Z` tag, `release-music.yml`, marked Latest; also the `dev-build` prerelease of main |
-| `out\hud` | meters only: no music engine, no media remote, no panel, no window procedure; the Present hook and the creation watch only with `[meters] display=frame` (0.5.0) | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.4.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
+| `out\hud` | meters only: no music engine, no media remote, no panel, no window procedure; the Present hook and the creation watch only with `[meters] display=frame` (0.5.0) | `worker_hud.cpp` (`RMM_HUD_ONLY` glue) | USER32, d3dcompiler_47 | 0.5.0 (`RMM_HUD` block in `version.rc`) | `hud-vX.Y.Z` tag, `release-hud.yml`, **not** marked Latest |
 
 **Why not marked Latest:** GitHub has one Latest release; the music page's download link (`docs/music-player.md`) is `releases/latest/download/racing-master-music-player.zip`. A hud release that took the label would break it.
 

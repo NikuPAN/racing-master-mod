@@ -32,13 +32,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the tachometer of both skins (normal since 2026-12-04, the owner's
   request), second round after the owner's look: dashed yellow line on the rim 1000 rpm before the red zone, solid arcs inside the dial in line with the zones (yellow steady
   and lit from there up, red flashing 8 times a second; no glow on either, the owner's call after the game; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
-  redline). The owner agreed the release (2026-12-04), then **held it (2026-12-05)** for two things, Smooth Motion first: (1) the blink:
-  `src/core/layer_search` looks for NVIDIA's stand-in in memory, log only, run 56f (`present-probe.md`, "Finding the stand-in in memory");
-  the game run of 2026-12-05 found one clear candidate; attaching to it (cae6df6) crashed the game and was reverted (dfaf501); how to go on
-  is the owner's call. (2) The A80's cockpit shows two turbo dials (0 to 1.3 and
-  -0.5 to 2.0 bar) while the engine model holds one turbo (1.0 bar, full from 3000 rpm; `meters-capture.md`). The version bump to 0.5.0
-  (`version.rc` RMM_HUD, `worker_hud.cpp`, the suite's check, `builds.md`) waits in `git stash` as "hud 0.5.0 version"; the whole suite
-  runs before the merge.
+  redline). The owner agreed the release (2026-12-04), held it (2026-12-05) for Smooth Motion and the A80, then released it the same day
+  ("Release 0.5.0 now"; the A80's two cockpit turbo dials, 0 to 1.3 and -0.5 to 2.0 bar, against the engine model's one turbo of 1.0 bar,
+  wait for a later version: `meters-capture.md`). Smooth Motion in 0.5.0: `src/core/layer_search` looks for NVIDIA's stand-in in memory,
+  log only (run 56f); attaching to the candidate it found (cae6df6) crashed the game and was reverted (dfaf501); the one-second gap when
+  NVIDIA moves its presents to another thread is fixed (50 ms, 715afd0); the occasional blink stays (`present-probe.md`). The hud build's
+  version is 0.5.0 (`RMM_HUD` block of `version.rc`, `worker_hud.cpp`, the suite's check).
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
