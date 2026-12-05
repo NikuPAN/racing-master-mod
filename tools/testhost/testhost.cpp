@@ -2488,25 +2488,15 @@ void ScriptMeters(Host& host) {
         return;
     }
     if (expect == "search") {
-        // Run 56f: the stand-in layer sits on top of the mod's watch, so the mod first draws on the frames the layer shows; its layer
-        // search then finds the stand-in in memory and attaches to it. The host keeps presenting long enough for both, says which
-        // object it was handed (the script compares that with the log), and reads its own frame: buffer 0 of what it was handed is
-        // the layer's hidden buffer, which holds the skin only once the mod draws there, before the layer.
+        // Run 56f: the stand-in layer sits on top of the mod's watch, so the mod draws on the frames the layer shows and its log-only
+        // layer search looks for the stand-in in memory. The host only keeps presenting long enough for the search, then says which
+        // object it was handed; the script compares that with the log.
         const ULONGLONG until = GetTickCount64() + 12000;
         while (GetTickCount64() < until) Pump(host, 10);
         printf("  the stand-in object the host was handed: %p; the real swap chain behind it: %p\n", FakeLayerObject(),
                static_cast<void*>(FakeLayerRealChain()));
         Check("Z0 the host was handed the stand-in layer's object, and the layer presented the real swap chain",
               FakeLayerObject() != nullptr && FakeLayerGetCounts().realPresents > 0);
-        long long drawn = -1;
-        if (ReadScreen(host, &width, &height, &screen)) {
-            drawn = 0;
-            for (const Rgb8& p : screen) {
-                if (!Near(p, 115, 115, 115, 4)) ++drawn;
-            }
-        }
-        printf("  pixels of the game's own frame (the layer's hidden buffer) drawn over the background: %lld\n", drawn);
-        Check("Z1 the skin is in the game's own frame, before the layer (more than 5,000 pixels over the host's background)", drawn > 5000);
         return;
     }
     if (expect == "shot") {

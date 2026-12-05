@@ -249,17 +249,17 @@ bool LayerSearch(const void* chain, HMODULE maker, LayerSearchResult* out) {
     return true;
 }
 
-const LayerSearchResult* LayerSearchLog(const void* chain, HMODULE maker) {
+void LayerSearchLog(const void* chain, HMODULE maker) {
     char makerName[MAX_PATH * 3] = "";
     Describe(reinterpret_cast<uintptr_t>(maker), makerName, sizeof(makerName));
     if (char* plus = strstr(makerName, "+0x")) *plus = '\0';
-    Log("layer search (the owner's choice of 2026-12-05): looking in memory for the object the game presents to: one of "
+    Log("layer search (log only, the owner's choice of 2026-12-05): looking in memory for the object the game presents to: one of "
         "%s's objects that holds the swap chain %p it presents",
         makerName, chain);
     static LayerSearchResult result;   // worker only
     if (!LayerSearch(chain, maker, &result)) {
         Log("layer search: could not start (the module that made the swap chain is not a loaded image, or no memory for the search)");
-        return nullptr;
+        return;
     }
     Log("layer search: read %llu MB of this process's private memory in %u ms (%u regions, %u skipped as write-combined or uncached%s); "
         "%u places hold the swap chain's address, %d of them inside an object whose function table is in %s",
@@ -293,31 +293,4 @@ const LayerSearchResult* LayerSearchLog(const void* chain, HMODULE maker) {
         Log("layer search: no object of %s holds the swap chain within 0x400 bytes of its start; the places above are where to look next",
             makerName);
     }
-    return &result;
-}
-
-int LayerSearchPick(const LayerSearchResult& result, const char** reason) {
-    if (result.stoppedEarly) {
-        *reason = "the search was cut short, so another object may have been missed";
-        return -1;
-    }
-    int pick = -1;
-    int count = 0;
-    for (int c = 0; c < result.candidates; ++c) {
-        const LayerCandidate& found = result.found[c];
-        if (found.codeSlots >= 18 && found.present != 0 && found.references > 0) {
-            pick = c;
-            ++count;
-        }
-    }
-    if (count == 0) {
-        *reason = "no candidate has a swap chain's function table and is held by something else";
-        return -1;
-    }
-    if (count > 1) {
-        *reason = "more than one candidate looks like a swap chain, so the mod cannot tell which one the game presents to";
-        return -1;
-    }
-    *reason = "";
-    return pick;
 }

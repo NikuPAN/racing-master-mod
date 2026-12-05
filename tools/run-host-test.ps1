@@ -102,8 +102,8 @@
 #                                  (out\hud), no hook of any kind is installed
 #  56d-56e. hud with display=frame the meters-only build draws the skin into the host's own frame (its pipeline state unchanged),
 #                                  also behind the stand-in for NVIDIA Smooth Motion's layer
-#  56f. layer search             the stand-in on top of the mod's watch, as NVIDIA's is in the owner's game: the search finds it
-#                                  in memory and attaches, and the skin is in the host's own frame
+#  56f. layer search             the stand-in on top of the mod's watch, as NVIDIA's is in the owner's game: the log-only search
+#                                  finds it in memory
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -987,10 +987,9 @@ try {
 
     # 56f. The owner's game (2026-12-04/05): NVIDIA's layer sits on top of the mod's creation watch, so the watch sees only the real swap
     # chain being made (at the layer's request) and never the stand-in the game is handed. The host's stand-in goes there too
-    # (RACING_MASTER_MOD_TEST_LAYER=hidden), and the mod's layer search (src/core/layer_search.h) must find it in memory (an object
-    # whose function table is in the module that asked for the real swap chain, testhost.exe here, and that holds it) and attach to
-    # it, so the skin is drawn into the host's own frame (the layer's hidden buffer), before the layer.
-    $title = '56f. hud with display=frame behind a layer the mod did not see made: the layer search finds it in memory and attaches'
+    # (RACING_MASTER_MOD_TEST_LAYER=hidden), and the mod's log-only layer search (src/core/layer_search.h) must find it in memory:
+    # an object whose function table is in the module that asked for the real swap chain (testhost.exe here) and that holds it.
+    $title = '56f. hud with display=frame behind a layer the mod did not see made: the layer search finds it in memory'
     $logRoot = Join-Path $work 'laf-hidden-layer'
     $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
@@ -1001,11 +1000,10 @@ try {
     $searchLog = Read-Log $run.Log
     $handed = @($run.Lines | Where-Object { $_ -match "the stand-in object the host was handed: ([0-9A-F]{16})" } | ForEach-Object { $Matches[1] })
     $standIn = if ($handed.Count -eq 1) { $handed[0] } else { 'none' }
-    Record 'layer search: the host was handed the stand-in, which sat on top of the mod''s watch, and the host''s checks pass (the skin is in its own frame, before the layer)' ($run.Exit -eq 0 -and @($run.Lines -eq "stand-in layer on top of the mod's watch: yes").Count -eq 1 -and $standIn -ne 'none')
+    Record 'layer search: the host was handed the stand-in, which sat on top of the mod''s watch, and the host''s checks pass' ($run.Exit -eq 0 -and @($run.Lines -eq "stand-in layer on top of the mod's watch: yes").Count -eq 1 -and $standIn -ne 'none')
     Record 'layer search: the mod did not see the stand-in made, says so, and draws on the frames the layer shows' ($searchLog.Contains('the mod did not see NVIDIA''s layer being made') -and -not $searchLog.Contains('watch: the mod attached to that layer') -and $searchLog.Contains('at the request of testhost.exe'))
     Record 'layer search: it ran once, read memory and was not cut short' (([regex]::Matches($searchLog, 'layer search: read \d+ MB of this process''s private memory')).Count -eq 1 -and -not $searchLog.Contains('STOPPED at the time or size limit') -and -not $searchLog.Contains('layer search: not run'))
     Record "layer search: the host's stand-in ($standIn) is a candidate, with its function table and Present in testhost.exe" ($searchLog -match "layer search: candidate \d+: object $standIn, the swap chain's address at \+0x[0-9A-F]+, function table testhost\.exe\+0x[0-9A-F]+ with (1[89]|[2-9]\d) entries in a row in its code \(a swap chain has 18, a swap chain 1 has 29\); Present testhost\.exe\+0x[0-9A-F]+")
-    Record 'layer search: the mod confirmed the candidate, attached to it, and the host''s frames then came through it' ($searchLog -match 'layer search: attached to candidate \d+ \(Present\)' -and $searchLog.Contains('meters: the game''s frames now come through NVIDIA''s layer') -and -not $searchLog.Contains('not attached:'))
     Record 'layer search: nothing in the log is a fault or a mistake' (-not ($searchLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
