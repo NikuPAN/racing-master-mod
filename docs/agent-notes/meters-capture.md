@@ -87,6 +87,18 @@ dials, after the Smooth Motion work): where the dials' values come from. **A lea
 below 4500 rpm):** with the boost full, the live torque (`+0xF5D8`) peaks at about 490 Nm between 4000 and 4499 rpm (3 samples), then at
 1130 to 1190 Nm from 4500 rpm up (hundreds of samples), against a listed maximum (`+0xF608`) of 760 Nm. So the "second turbo" looks
 modelled as a step in the engine's torque near 4500 rpm, not in the boost chain; a pull from low rpm in a high gear would show where.
+**Second look (2026-12-05, evening), the lead is weak:** bucketed by 250 rpm, the capture has 1 to 7 samples per bucket below 4500 rpm
+and the throttle is unknown, and a sample at 2750 rpm already reads 913 Nm, so the "step at 4500" may be throttle, not rpm. Read from
+the game's own code on disk (the native (name, function) pairs in the executable, disassembled with capstone; offline, the game not
+running): `SetTurboEnginePower` writes the float at state **`+0xF56C`**, and in all 440 A80 records it equals 1 + the live boost
+(1.0 to 2.0): the turbo's effect is a torque multiplier, i.e. the boost again, not a second turbo. `+0xF570` is a second 0-to-1 float
+that moves on its own (often 0.6-0.9 with the boost full); unidentified (throttle is a guess). The scripts can switch on a "TurboEx"
+(`EnableTurboEx`/`IsUseTurboEx` on the vehicle component, Lua only): it is the byte at state **`+0x4549C`**, and it is 0 in every
+whole-state copy of every capture, the A80's 40 included, so the game does not use it for these cars. The other turbo names in the
+executable (`TurboValue`, `TurboRPM`, `TurboBlowoffStrength` of `FCarEngineState`; `turbo_pressure`, `turbo_spindle_rpm`) are Lua
+and audio names with no native getter. **Next input:** the owner's cockpit-view video of the A80's two dials recorded while `capture=1`
+runs (idle, a pull from low rpm in a high gear, a lift, a drift), so each dial's needle can be matched frame by frame against the boost
+chain, `+0xF56C`, `+0xF570` and the torque.
 
 **G-force, checked against the third capture (2026-11-30).** The state holds the car's acceleration vector at `+0x4B0` (about 16 m/s2 in size; it is what `GetLateralG` reads, so my first note had the two vectors the wrong way
 round) and three unit vectors that turn with the car at `+0xD9A0` (right), `+0xD9B0` (up, the one that moves least) and `+0xD9C0` (forward), 16 bytes apart. G on an axis = dot(acceleration, axis) / the divisor at
