@@ -48,8 +48,16 @@ volatile LONG g_frameWorkOff = 0;   // 1 after a fault: the mod no longer touche
 // presents of that chain from any other thread go straight to the original Present, untouched,
 // and are counted. The frames move to another thread only once the owner has shown none for
 // kFrameThreadQuietMs (a game that moves its rendering to a new thread). Set with the binding.
+//
+// With NVIDIA Smooth Motion on (PresentHookQuickThreadMoves, from the Smooth Motion check) the
+// presenting threads are NVIDIA's, and the drawing there already takes turns with the game under
+// Direct3D's own lock, so following a new one quickly is as safe as drawing there at all. The
+// owner's game run of 2026-12-05 showed NVIDIA moving its presents to another thread once: the
+// whole gauge was gone for the second the hook waited. Then the wait is kFrameThreadQuickMs.
 volatile LONG g_frameThread = 0;
 constexpr ULONGLONG kFrameThreadQuietMs = 1000;
+constexpr ULONGLONG kFrameThreadQuickMs = 50;
+volatile LONG g_quickThreadMoves = 0;
 volatile LONG64 g_otherThreadPresents = 0;
 volatile LONG g_frameThreadMoves = 0;
 
@@ -187,7 +195,8 @@ bool WindowQualifies(HWND window) {
 // present); IsGameSwapChain decides again under it.
 bool AnotherThreadDraws(LONG me, ULONGLONG now) {
     const LONG owner = g_frameThread;
-    return owner != 0 && owner != me && now - g_lastBoundFrameTick < kFrameThreadQuietMs;
+    const ULONGLONG quiet = g_quickThreadMoves ? kFrameThreadQuickMs : kFrameThreadQuietMs;
+    return owner != 0 && owner != me && now - g_lastBoundFrameTick < quiet;
 }
 
 enum class ChainKind { Game, Other, OtherThread };
@@ -518,6 +527,10 @@ bool PresentHookAdoptLayer(IDXGISwapChain* layer, bool hasPresent1) {
     }
     InterlockedExchangePointer(reinterpret_cast<void* volatile*>(&g_layerTable), table);
     return true;
+}
+
+void PresentHookQuickThreadMoves() {
+    InterlockedExchange(&g_quickThreadMoves, 1);
 }
 
 bool PresentHookFrameIsGames() {

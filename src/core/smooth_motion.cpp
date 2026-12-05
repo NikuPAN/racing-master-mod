@@ -1,5 +1,7 @@
 #include "smooth_motion.h"
 
+#include "present_hook.h"
+
 #include "../music/panel/overlay.h"
 
 bool SmoothMotionCheck::Tick(bool testHost) {
@@ -19,5 +21,6 @@ bool SmoothMotionCheck::Tick(bool testHost) {
     }
     seen_ = true;
     PanelSmoothMotionSeen();
+    PresentHookQuickThreadMoves();
     return true;
 }

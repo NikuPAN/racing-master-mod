@@ -229,6 +229,13 @@ is a guess). The test host's stand-in is a plain IDXGISwapChain, so run 56f coul
 object found in memory**, not even to confirm it; and do not patch its table on the strength of the counts above either: entry
 8 of that table is not known to be Present. What it would take to go on (not decided): read NvPresent64.dll on disk (read only)
 to learn which object and which table the game is really handed, or give up attaching and keep the frames NVIDIA shows.
+The owner chose (2026-12-05) to stop there: fix the one-second gap and release.
+
+**The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
+`PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
+(`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,
+the meters and the panel take turns with the game under Direct3D's own lock. Without Smooth Motion the second stays. The host's
+concurrent script measures the move (K7): within 400 ms in run 46 (Smooth Motion stand-in), about a second in run 45. In run 46 the host's own thread, slowed by the device's lock, then loses the frames to the second thread now and then during the overlap (both threads present flat out there, which NVIDIA did only twice in a whole game session), so K1's one-thread checks apply to run 45 only; the state checks (K1, K6, P1) stay in both.
 
 **The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)

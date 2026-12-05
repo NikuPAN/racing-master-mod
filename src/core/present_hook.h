@@ -60,6 +60,10 @@ bool PresentHookAdoptLayer(IDXGISwapChain* layer, bool hasPresent1);
 // through a layer, on the game's render thread), false when it reached the mod at DXGI's table.
 bool PresentHookFrameIsGames();
 
+// NVIDIA Smooth Motion is on (smooth_motion.cpp): the frames follow a new presenting thread after 50 ms
+// without frames from the old one instead of a second (present_hook.cpp, g_frameThread). Any thread.
+void PresentHookQuickThreadMoves();
+
 struct PresentHookLayerState {
     bool attached;        // a layer's table carries the mod's hooks
     bool drawingThere;    // the game's frames come through it and the frame work runs there

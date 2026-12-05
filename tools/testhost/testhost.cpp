@@ -2222,13 +2222,17 @@ void ScriptConcurrent(Host& host) {
     const int failuresDuring = g_stateFailures - failuresBefore;
     const LONG secondDuring = job.presents;
 
-    // 2. This thread stops presenting: after a second the second thread takes the frames over.
-    const ULONGLONG quietUntil = GetTickCount64() + 4000;
+    // 2. This thread stops presenting: after a second the second thread takes the frames over; with
+    // Smooth Motion seen, after 50 ms (the owner's game run of 2026-12-05: NVIDIA moved its presents to
+    // another thread once and the gauge was gone for that second).
+    const ULONGLONG quietStart = GetTickCount64();
+    const ULONGLONG quietUntil = quietStart + 4000;
     bool movedToSecond = false;
     while (!movedToSecond && GetTickCount64() < quietUntil) {
-        Sleep(20);
+        Sleep(10);
         movedToSecond = ReadLayout().Text("thread") == secondId;
     }
+    const ULONGLONG moveMs = GetTickCount64() - quietStart;
 
     // 2b. NVIDIA Smooth Motion as the owner's game showed it (2026-11-18): the game keeps drawing on
     // its own thread but presents to the driver's wrapper, which never reaches the mod, while the
@@ -2254,6 +2258,14 @@ void ScriptConcurrent(Host& host) {
     const LONG secondDuringShared = job.presents - secondBeforeShared;
     const LayoutFile shared = ReadLayout();
     const bool smoothMotion = GetEnvironmentVariableA("RACING_MASTER_MOD_TEST_SMOOTH_MOTION_DLL", nullptr, 0) > 0;
+    printf("  the frames moved to the second thread %llu ms after this one stopped presenting (Smooth Motion stand-in %s)\n",
+           moveMs, smoothMotion ? "on" : "off");
+    if (smoothMotion) {
+        Check("K7 with Smooth Motion on, the frames followed the second thread within 400 ms", movedToSecond && moveMs < 400);
+    } else {
+        Check("K7 without Smooth Motion, the frames waited about a second before following the second thread",
+              movedToSecond && moveMs >= 900);
+    }
     printf("  shared context: this thread drew without presenting %d times while the second presented %ld times; "
            "its state differed %d times (Smooth Motion stand-in %s)\n",
            sharedChecks, secondDuringShared, sharedFailures, smoothMotion ? "on" : "off");
@@ -2294,11 +2306,18 @@ void ScriptConcurrent(Host& host) {
     // The second thread presents flat out and, with the device's lock, leaves this one few turns
     // (38-2057 presents in 2 s seen on this PC); a handful is enough for the checks below.
     Check("K1 both threads presented at the same time", thread != nullptr && mine >= 10 && secondDuring > 100);
-    Check("K1 the mod drew only on this thread while both presented, and never needed its one-at-a-time guard",
-          drewOn == mainId && after.Int("skips", -1) == 0);
-    // The count also holds this thread's presents in step 3 before the frames came back to it.
-    Check("K1 every present of the second thread while both presented was passed on untouched and counted",
-          after.Int("otherthread", -1) >= secondDuring);
+    if (!smoothMotion) {
+        Check("K1 the mod drew only on this thread while both presented, and never needed its one-at-a-time guard",
+              drewOn == mainId && after.Int("skips", -1) == 0);
+        // The count also holds this thread's presents in step 3 before the frames came back to it.
+        Check("K1 every present of the second thread while both presented was passed on untouched and counted",
+              after.Int("otherthread", -1) >= secondDuring);
+    } else {
+        // With Smooth Motion seen the frames follow a thread after 50 ms without frames from the other (K7), so with this thread
+        // slowed down by the device's lock they may change hands during the overlap; the drawing still takes turns under that
+        // lock, which K1's state check below and K6 hold to.
+        printf("  with Smooth Motion on the mod drew on %s during the overlap\n", drewOn == mainId ? "this thread only" : "both threads");
+    }
     Check("K1 the game's pipeline state on this thread was intact after every present while both presented",
           failuresDuring == 0);
     Check("K2 with this thread quiet for a second, the mod followed the frames to the second thread", movedToSecond);

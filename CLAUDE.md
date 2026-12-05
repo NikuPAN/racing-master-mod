@@ -632,7 +632,9 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   presents the bound swap chain (`g_frameThread` in `present_hook.cpp`, set when the swap chain
   is bound). Presents of that chain from any other thread go straight to the original Present,
   untouched, counted in `otherThreadPresents`; the frames move to another thread only after the
-  owner has shown no game frame for 1 s (`kFrameThreadQuietMs`, a game that moves its rendering).
+  owner has shown no game frame for 1 s (`kFrameThreadQuietMs`, a game that moves its rendering);
+  with NVIDIA Smooth Motion seen, 50 ms (`kFrameThreadQuickMs`, 2026-12-05: the owner saw the gauge gone for that second when
+  NVIDIA moved its presents to another thread; the drawing there already takes turns under Direct3D's lock; run 45/46 check K7).
   Behind that, `g_frameBusy` (one interlocked compare-exchange, never a waiting lock) keeps two
   threads out of the work at once (`concurrentSkips`). Reason: with NVIDIA Smooth Motion on, the
   owner's game run saw 120 presents/s and the driver may present from its own thread while the
