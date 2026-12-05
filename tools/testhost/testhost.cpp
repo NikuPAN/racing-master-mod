@@ -2487,6 +2487,18 @@ void ScriptMeters(Host& host) {
         Check("Z0 the frame time was measured", frames > 100);
         return;
     }
+    if (expect == "search") {
+        // Run 56f: the stand-in layer sits on top of the mod's watch, so the mod draws on the frames the layer shows and its log-only
+        // layer search looks for the stand-in in memory. The host only keeps presenting long enough for the search, then says which
+        // object it was handed; the script compares that with the log.
+        const ULONGLONG until = GetTickCount64() + 12000;
+        while (GetTickCount64() < until) Pump(host, 10);
+        printf("  the stand-in object the host was handed: %p; the real swap chain behind it: %p\n", FakeLayerObject(),
+               static_cast<void*>(FakeLayerRealChain()));
+        Check("Z0 the host was handed the stand-in layer's object, and the layer presented the real swap chain",
+              FakeLayerObject() != nullptr && FakeLayerGetCounts().realPresents > 0);
+        return;
+    }
     if (expect == "shot") {
         // Whatever the mod draws, saved as a PNG for a person to look at (the sample skins). The frames
         // pumped first give the skin time to load and appear.
@@ -2915,11 +2927,14 @@ int main(int argc, char** argv) {
     host.secondWindow = MakeHiddenWindow(windowClass.lpszClassName, 800, 600);
 
     // Run 47: a stand-in for a driver's layer (fake_layer.h) goes into DXGI's factory table before
-    // the mod's own watch on it; the mod waits for the gate until then.
+    // the mod's own watch on it; the mod waits for the gate until then. Run 56f (RACING_MASTER_MOD_TEST_LAYER=hidden):
+    // the stand-in goes on top of the mod's watch instead, as NVIDIA's does in the owner's game, so the mod never sees it made.
     wchar_t layerFlag[8] = L"";
-    if (strcmp(mode, "panel") == 0 && GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_LAYER", layerFlag, 8) == 1 &&
-        layerFlag[0] == L'1') {
-        printf("stand-in layer in DXGI's factory table: %s\n", FakeLayerInstall(host.window) ? "yes" : "no");
+    const DWORD layerLength = strcmp(mode, "panel") == 0 ? GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_LAYER", layerFlag, 8) : 0;
+    if (layerLength == 1 && layerFlag[0] == L'1') {
+        printf("stand-in layer in DXGI's factory table: %s\n", FakeLayerInstall(host.window, false) ? "yes" : "no");
+    } else if (layerLength == 6 && wcscmp(layerFlag, L"hidden") == 0) {
+        printf("stand-in layer on top of the mod's watch: %s\n", FakeLayerInstall(host.window, true) ? "yes" : "no");
     }
     wchar_t gate[128] = L"";
     const DWORD gateLength = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_CREATION_GATE", gate, 128);

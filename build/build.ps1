@@ -241,6 +241,7 @@ $loaderSources = @(
     'src\core\game_close.cpp',
     'src\core\present_probe.cpp',
     'src\core\smooth_motion.cpp',
+    'src\core\layer_search.cpp',
     'src\core\worker.cpp',
     'src\music\remote\remote.cpp',
     'src\music\remote\app_names.cpp'
@@ -431,7 +432,7 @@ $builtVariants += (Copy-Variant 'music' $musicDll)
 $hudVariantObj = Join-Path $obj 'variant-hud'
 # The frame hook's core files are linked too; the worker installs them only with [meters] display=frame (the default draws in a window).
 $hudNames = @('dllmain.obj', 'proxy.obj', 'log.obj', 'settings.obj', 'vtable_patch.obj', 'dxgi_probe.obj', 'creation_watch.obj',
-              'present_hook.obj', 'present_probe.obj', 'smooth_motion.obj')
+              'present_hook.obj', 'present_probe.obj', 'smooth_motion.obj', 'layer_search.obj')
 $hudLoader = @($loaderObjects | Where-Object { $hudNames -contains [IO.Path]::GetFileName($_) }) + @(Build-Objects @('src\core\worker_hud.cpp') @() $hudVariantObj)
 $hudGlue = @(Build-Objects ($meterGlueSources + @('src\meters\frame\meter_frame.cpp')) ($uiIncludes + @('/DRMM_HUD_ONLY')) $hudVariantObj)
 $hudErrors = @($uiObjects | Where-Object { @('imgui_errors.obj', 'frame_draw.obj') -contains [IO.Path]::GetFileName($_) })

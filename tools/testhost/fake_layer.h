@@ -21,7 +21,9 @@
 // (the mod waits for RACING_MASTER_MOD_TEST_CREATION_GATE), so that the mod sees what the layer
 // hands back, as it would with a layer that sits inside DXGI's own code. From then on the swap
 // chain the host makes for `gameWindow` is the layer's; every other one passes through untouched.
-bool FakeLayerInstall(HWND gameWindow);
+// With `afterTheMod` (run 56f) it waits for the mod's watch and goes on top of it instead, as NVIDIA's layer does in the owner's
+// game: the mod then sees only the real swap chain being made, at the layer's request.
+bool FakeLayerInstall(HWND gameWindow, bool afterTheMod);
 
 struct FakeLayerCounts {
     long gamePresents;   // the host's presents to the layer's object
@@ -32,3 +34,6 @@ FakeLayerCounts FakeLayerGetCounts();
 
 // The real swap chain behind the layer's object (no reference added), or null.
 IDXGISwapChain* FakeLayerRealChain();
+
+// The object the host was handed in place of its swap chain (no reference added), or null.
+void* FakeLayerObject();

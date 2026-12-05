@@ -68,6 +68,10 @@ struct PresentHookLayerState {
 };
 PresentHookLayerState PresentHookGetLayerState();
 
+// The swap chain the frame hook is bound to (no reference added; a number for the layer search, never called), or null before
+// the first game frame.
+IDXGISwapChain* PresentHookBoundSwapChain();
+
 // Worker, only with the present probe on (present_probe.h): writes its block to mod.log.
 void PresentHookProbeReport(unsigned seconds);
 

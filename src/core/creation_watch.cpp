@@ -132,6 +132,15 @@ void ModuleName(const void* address, char* out, int size) {
 
 }  // namespace
 
+HMODULE CreationWatchMakerOf(const void* chain) {
+    HMODULE maker = nullptr;
+    const LONG count = g_madeCount < kMade ? g_madeCount : kMade;
+    for (LONG i = 0; i < count; ++i) {
+        if (g_made[i].ready && g_made[i].chain == chain) maker = ModuleOf(g_made[i].caller);   // the latest, if made twice
+    }
+    return maker;
+}
+
 bool InstallCreationWatch() {
     // The game imports dxgi.dll itself, so this is the module it already has loaded.
     const HMODULE dxgi = LoadLibraryW(L"dxgi.dll");

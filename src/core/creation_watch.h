@@ -1,5 +1,7 @@
 #pragma once
 
+#include <windows.h>
+
 // Watches the making of swap chains from the moment the mod starts, long before the frame hook.
 //
 // Why: NVIDIA Smooth Motion (the driver's frame generation, NvPresent64.dll) answers the game's
@@ -22,3 +24,7 @@ bool InstallCreationWatch();
 
 // Worker thread: one log line for every swap chain made since the last call.
 void CreationWatchLogNew();
+
+// Worker thread: the module whose code asked for `chain` to be made, as the watch saw it (NvPresent64.dll for the real swap
+// chain under NVIDIA Smooth Motion), or null when the watch did not see it made.
+HMODULE CreationWatchMakerOf(const void* chain);

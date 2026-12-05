@@ -21,6 +21,7 @@ volatile LONG g_gamePresents = 0;
 volatile LONG g_realPresents = 0;
 volatile LONG g_made = 0;
 IDXGISwapChain* volatile g_real = nullptr;
+IDXGISwapChain* volatile g_layer = nullptr;   // the object the host was handed (no reference kept)
 
 // What the game is handed instead of its swap chain. Everything goes on to the real one except
 // the back buffer (a hidden texture of the layer's own) and Present (the layer's thread).
@@ -196,6 +197,7 @@ HRESULT STDMETHODCALLTYPE LayerCreate(IDXGIFactory* factory, IUnknown* device, D
         return hr;
     }
     g_real = *swapChain;
+    g_layer = layer;
     *swapChain = layer;
     InterlockedExchange(&g_made, 1);
     return hr;
@@ -203,10 +205,28 @@ HRESULT STDMETHODCALLTYPE LayerCreate(IDXGIFactory* factory, IUnknown* device, D
 
 }  // namespace
 
-bool FakeLayerInstall(HWND gameWindow) {
+bool FakeLayerInstall(HWND gameWindow, bool afterTheMod) {
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) return false;
     void** const table = *reinterpret_cast<void***>(factory);
+    if (afterTheMod) {
+        // As NVIDIA's layer sits in the owner's game: on top of the mod's watch, so the watch sees only the real swap chain
+        // being made (at the layer's request), never the object the host is handed. Wait until the mod has replaced the entry.
+        HMODULE dxgi = GetModuleHandleW(L"dxgi.dll");
+        bool patched = false;
+        for (int i = 0; i < 1000 && !patched; ++i) {
+            HMODULE owner = nullptr;
+            patched = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                         static_cast<LPCWSTR>(table[kSlotCreateSwapChain]), &owner) &&
+                      owner != dxgi;
+            if (!patched) Sleep(10);
+        }
+        if (!patched) {
+            printf("the mod's watch did not appear in DXGI's factory table within 10 s\n");
+            factory->Release();
+            return false;
+        }
+    }
     g_gameWindow = gameWindow;
     g_original = reinterpret_cast<CreateFn>(table[kSlotCreateSwapChain]);
     DWORD old = 0;
@@ -231,4 +251,8 @@ FakeLayerCounts FakeLayerGetCounts() {
 
 IDXGISwapChain* FakeLayerRealChain() {
     return g_real;
+}
+
+void* FakeLayerObject() {
+    return g_layer;
 }

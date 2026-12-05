@@ -524,6 +524,10 @@ bool PresentHookFrameIsGames() {
     return g_boundViaLayer != 0;
 }
 
+IDXGISwapChain* PresentHookBoundSwapChain() {
+    return g_boundSwapChain;
+}
+
 PresentHookLayerState PresentHookGetLayerState() {
     PresentHookLayerState state = {};
     state.table = g_layerTable;

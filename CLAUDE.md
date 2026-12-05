@@ -32,8 +32,12 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   rules; the changelog no longer claims a fix (`meters-in-frame-option.md`). Shift lights on the tachometer of both skins (normal since 2026-12-04, the owner's
   request), second round after the owner's look: dashed yellow line on the rim 1000 rpm before the red zone, solid arcs inside the dial in line with the zones (yellow steady
   and lit from there up, red flashing 8 times a second; no glow on either, the owner's call after the game; `lit_radius`, `lit_glow`, `lit_above` in `meters-skins.md`, run 53k shows the
-  redline). **Waiting on the owner:** a game test of the new shift lights and one race with Smooth Motion off. The version stays 0.4.0 until
-  the release is agreed; the whole suite runs before the merge.
+  redline). The owner agreed the release (2026-12-04), then **held it (2026-12-05)** for two things, Smooth Motion first: (1) the blink:
+  `src/core/layer_search` looks for NVIDIA's stand-in in memory, log only, run 56f (`present-probe.md`, "Finding the stand-in in memory");
+  the next input is the `layer search:` lines of a game run with Smooth Motion on. (2) The A80's cockpit shows two turbo dials (0 to 1.3 and
+  -0.5 to 2.0 bar) while the engine model holds one turbo (1.0 bar, full from 3000 rpm; `meters-capture.md`). The version bump to 0.5.0
+  (`version.rc` RMM_HUD, `worker_hud.cpp`, the suite's check, `builds.md`) waits in `git stash` as "hud 0.5.0 version"; the whole suite
+  runs before the merge.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
@@ -455,6 +459,7 @@ names and the notes in `docs/agent-notes/local/` use those names.
   swap chain binding, fault guard, counters), `frame.h` (`FrameRefs`), `worker` (start-up
   order, watchdog, periodic status line, the NVIDIA Smooth Motion line), `game_close` (the close
   messages the window procedure hands to the worker, and the bounded wait for the final save),
+  `layer_search` (2026-12-05: looks in the process's memory for a driver's layer the creation watch did not see; log only),
   `present_probe` (the `[debug] present_probe` diagnostic: interlocked tables on the presenting
   threads, the block written by the worker).
 - `src/music/engine/` — the music engine (`docs/agent-notes/music-engine.md`): `player.h` is the
@@ -616,7 +621,9 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   A frame through the layer takes the binding over at once from a swap chain bound at DXGI's
   table. `PresentHookFrameIsGames()` tells the panel not to take turns there. Never draw on both
   paths, and never attach to a layer after the fact by searching memory for it: the watch at
-  creation is the only place the object is seen. The layer's hooks pass everything on until
+  creation is the only place the object is seen. **Exception in progress (the owner, 2026-12-05):** NVIDIA's
+  layer sits on top of the watch in the owner's game, so `src/core/layer_search` looks for it in memory, log
+  only for now (`present-probe.md`, "Finding the stand-in in memory"); attaching waits for the owner's agreement. The layer's hooks pass everything on until
   `InstallPresentHook` has finished (`g_hookReady`).
 - **The mod draws on one thread only** (0.3.1): the per-frame work runs only on the thread that
   presents the bound swap chain (`g_frameThread` in `present_hook.cpp`, set when the swap chain

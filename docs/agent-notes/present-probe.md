@@ -187,6 +187,32 @@ hidden back buffers, and NVIDIA's pacer shows the real swap chain. So the mod no
   thread: the stand-in's presents did not qualify (its `GetDesc` or window), and the mod fell back
   after 2 s. Read the probe's swap chain lines.
 
+**Finding the stand-in in memory (2026-12-05, the owner's choice; step 1 built, log only).** Every game run since the second fix
+(the hud build's `display=frame` runs of 2026-12-04 and 2026-12-05 included) logged the second case above: `watch: swap chain ...
+made for window ... (class "UnrealWindow" ...) at the request of NvPresent64.dll ...: Windows' own`, and no layer line. NVIDIA
+sits on top of the watch, so the mod sees only the real swap chain being made and never the stand-in. The meters were drawn into
+every frame the hook saw (3600 of 3600 in 30 s) and still blinked now and then: NVIDIA's generated frames are made from game frames
+the mod never drew on. The owner suggested drawing before Smooth Motion takes the frame; offered "find it in memory" (recommended),
+"hook the game's imports" or "leave it", the owner chose **"find it in memory, then work out a solution"**, Smooth Motion before the
+A80 cockpit-dial hunt. This lifts, for this case, the rule in `CLAUDE.md` against attaching to a layer found by searching memory;
+the attaching itself is designed only after the search has been seen in the game.
+
+Step 1, `src/core/layer_search.*` (hud build, `display=frame`): 3 s after the Smooth Motion line says the layer was not seen, once
+the hook is bound and frames arrive, the worker reads the process's own private read-write memory (below-normal priority; write-
+combined and uncached regions skipped; 20 s and 24 GB limits) for the address of the bound swap chain (the real one NVIDIA presents),
+and for each place looks back up to 0x400 bytes for a word pointing at a function table of the module that asked for that swap
+chain (`CreationWatchMakerOf`: NvPresent64.dll in the game). Each such object is logged with where it holds the swap chain, its
+table, how many table entries in a row are that module's code (a swap chain has 18, a swap chain 1 has 29), its Present and Present1,
+and how many other places hold the object's address (the game's renderer holds the one it presents to). Other places are logged with
+the nearest function table before them. Nothing is written and no code of the layer is called. Run 56f puts the host's stand-in on
+top of the watch (`RACING_MASTER_MOD_TEST_LAYER=hidden`) and checks that the search names it.
+
+**What the next game log should show** (Smooth Motion on, `display=frame`): `layer search: read ... MB ...` and one or more
+`layer search: candidate` lines with tables in NvPresent64.dll. A candidate with 29 or more entries in its code, Present and Present1
+in NvPresent64.dll and a few references is the stand-in; step 2 is then to hand it to `PresentHookAdoptLayer` (the existing layer
+path), after a design the owner agrees. No candidate: the stand-in keeps the real swap chain elsewhere; the "another place" lines say
+where to look next.
+
 **The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)
 and holds it from its first state swap until the game's state is back (`TakeTurnsWithGame` in

@@ -10,6 +10,7 @@
 #include "worker.h"
 
 #include "creation_watch.h"
+#include "layer_search.h"
 #include "log.h"
 #include "present_hook.h"
 #include "settings.h"
@@ -64,6 +65,7 @@ void WatchFrames(const MeterSettings& meters) {
     ULONGLONG nextReport = start + 30000;
     PresentHookCounters lastHook = PresentHookGetCounters();
     MeterFrameCounts lastDraw = MeterFrameGetCounts();
+    ULONGLONG searchAt = 0;   // Smooth Motion seen and its layer not: when to look for the layer in memory (once)
     for (;;) {
         const ULONGLONG now = GetTickCount64();
         if (meters.hotkeys && !g_testHost) {
@@ -77,9 +79,23 @@ void WatchFrames(const MeterSettings& meters) {
                     Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded). The game hands its frames to NVIDIA's layer and the mod "
                         "draws the meters into the game's own frame before that, so they are part of every frame NVIDIA shows.");
                 } else {
+                    searchAt = now + 3000;
                     Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded), and the mod did not see NVIDIA's layer being made, so "
                         "the meters are drawn on the frames NVIDIA shows and take turns with the game's drawing. They may flicker; turn Smooth Motion "
                         "off for Racing Master in the NVIDIA app, or write display=window under [meters].");
+                }
+            }
+            // The owner's choice of 2026-12-05 (layer_search.h): find NVIDIA's stand-in in memory, log only. Once the frame hook is
+            // bound to the swap chain NVIDIA presents and frames arrive; the module that asked for that swap chain is the layer's.
+            if (searchAt != 0 && now >= searchAt && PresentHookGetCounters().gameFrames > 60) {
+                IDXGISwapChain* const real = PresentHookBoundSwapChain();
+                const HMODULE maker = real ? CreationWatchMakerOf(real) : nullptr;
+                searchAt = 0;
+                if (!real || !maker) {
+                    Log("layer search: not run: %s", real ? "the creation watch did not see the swap chain the game's frames reach the mod on being made"
+                                                          : "no swap chain is bound yet");
+                } else {
+                    LayerSearchLog(real, maker);
                 }
             }
             if (PresentHookSwitchedOff() || PanelSwitchedOff()) {
