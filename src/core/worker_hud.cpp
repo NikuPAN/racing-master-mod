@@ -20,6 +20,8 @@
 #include "../meters/meters.h"
 #include "../music/panel/overlay.h"   // the frame seam; in this build implemented by src/meters/frame/meter_frame.cpp
 
+#include <dxgi1_2.h>
+
 namespace {
 
 volatile HWND g_gameWindow = nullptr;
@@ -53,6 +55,69 @@ BOOL CALLBACK FindGameWindow(HWND window, LPARAM param) {
     return FALSE;
 }
 
+// The candidate LayerSearchPick chose, checked through its own interface before its function table is changed: it must answer
+// as a swap chain with the same table, and describe the same window as the real swap chain NVIDIA presents. The calls are the
+// layer's own QueryInterface, GetDesc and Release, which the game calls too; a fault in them means "not confirmed". No C++
+// objects with destructors here (__try). Writes the reason when it is not confirmed.
+bool ConfirmLayer(IDXGISwapChain* layer, IDXGISwapChain* real, bool* hasPresent1, const char** reason) {
+    *hasPresent1 = false;
+    __try {
+        void** const table = *reinterpret_cast<void***>(layer);
+        IDXGISwapChain* chain = nullptr;
+        if (FAILED(layer->QueryInterface(__uuidof(IDXGISwapChain), reinterpret_cast<void**>(&chain))) || !chain) {
+            *reason = "it does not answer as a swap chain";
+            return false;
+        }
+        const bool sameTable = *reinterpret_cast<void***>(chain) == table;
+        DXGI_SWAP_CHAIN_DESC mine = {}, theirs = {};
+        const bool described = SUCCEEDED(chain->GetDesc(&mine)) && SUCCEEDED(real->GetDesc(&theirs));
+        chain->Release();
+        if (!sameTable) {
+            *reason = "it answers as a swap chain through another function table";
+            return false;
+        }
+        if (!described || mine.OutputWindow != theirs.OutputWindow) {
+            *reason = "it does not describe the same window as the swap chain NVIDIA presents";
+            return false;
+        }
+        IDXGISwapChain1* chain1 = nullptr;
+        if (SUCCEEDED(layer->QueryInterface(__uuidof(IDXGISwapChain1), reinterpret_cast<void**>(&chain1))) && chain1) {
+            *hasPresent1 = *reinterpret_cast<void***>(chain1) == table;
+            chain1->Release();
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *reason = "a call into it failed";
+        return false;
+    }
+}
+
+// Step 2 of the layer search (the owner's agreement of 2026-12-05): attach the frame hook to the stand-in found in memory, so the
+// meters are drawn into the game's own frame on the game's thread, before NVIDIA shows it or makes frames from it. When nothing
+// qualifies the meters stay where they are (on the frames NVIDIA shows). True when attached.
+bool AttachToFoundLayer(const LayerSearchResult& result, IDXGISwapChain* real) {
+    const char* reason = "";
+    const int pick = LayerSearchPick(result, &reason);
+    if (pick < 0) {
+        Log("layer search: not attached: %s; the meters stay on the frames NVIDIA shows", reason);
+        return false;
+    }
+    auto* const layer = reinterpret_cast<IDXGISwapChain*>(result.found[pick].object);
+    bool hasPresent1 = false;
+    if (!ConfirmLayer(layer, real, &hasPresent1, &reason)) {
+        Log("layer search: candidate %d not attached: %s; the meters stay on the frames NVIDIA shows", pick + 1, reason);
+        return false;
+    }
+    if (!PresentHookAdoptLayer(layer, hasPresent1)) {
+        Log("layer search: candidate %d not attached: its function table could not be changed (error %lu); the meters stay on the "
+            "frames NVIDIA shows", pick + 1, GetLastError());
+        return false;
+    }
+    Log("layer search: attached to candidate %d (%s): the meters move into the game's own frame as soon as the game presents through it",
+        pick + 1, hasPresent1 ? "Present and Present1" : "Present");
+    return true;
+}
+
 // display=frame only: the worker stays for the session. About every 30 ms it looks at the hotkeys (switching a skin reads
 // files, which the frame thread must not do); once a second it checks for NVIDIA Smooth Motion and logs new swap chains; 10 s
 // after attaching it says whether the game's frames arrive. It ends when the drawing in the frames has switched itself off.
@@ -66,6 +131,7 @@ void WatchFrames(const MeterSettings& meters) {
     PresentHookCounters lastHook = PresentHookGetCounters();
     MeterFrameCounts lastDraw = MeterFrameGetCounts();
     ULONGLONG searchAt = 0;   // Smooth Motion seen and its layer not: when to look for the layer in memory (once)
+    ULONGLONG attachedAt = 0;   // attached to the layer found in memory, and its first game frame not seen yet
     for (;;) {
         const ULONGLONG now = GetTickCount64();
         if (meters.hotkeys && !g_testHost) {
@@ -85,8 +151,8 @@ void WatchFrames(const MeterSettings& meters) {
                         "off for Racing Master in the NVIDIA app, or write display=window under [meters].");
                 }
             }
-            // The owner's choice of 2026-12-05 (layer_search.h): find NVIDIA's stand-in in memory, log only. Once the frame hook is
-            // bound to the swap chain NVIDIA presents and frames arrive; the module that asked for that swap chain is the layer's.
+            // The owner's choices of 2026-12-05 (layer_search.h): find NVIDIA's stand-in in memory and attach to it. Once the frame
+            // hook is bound to the swap chain NVIDIA presents and frames arrive; the module that asked for that swap chain is the layer's.
             if (searchAt != 0 && now >= searchAt && PresentHookGetCounters().gameFrames > 60) {
                 IDXGISwapChain* const real = PresentHookBoundSwapChain();
                 const HMODULE maker = real ? CreationWatchMakerOf(real) : nullptr;
@@ -94,8 +160,18 @@ void WatchFrames(const MeterSettings& meters) {
                 if (!real || !maker) {
                     Log("layer search: not run: %s", real ? "the creation watch did not see the swap chain the game's frames reach the mod on being made"
                                                           : "no swap chain is bound yet");
-                } else {
-                    LayerSearchLog(real, maker);
+                } else if (const LayerSearchResult* result = LayerSearchLog(real, maker)) {
+                    if (AttachToFoundLayer(*result, real)) attachedAt = now;
+                }
+            }
+            if (attachedAt != 0) {
+                if (PresentHookGetLayerState().drawingThere) {
+                    attachedAt = 0;
+                    Log("meters: the game's frames now come through NVIDIA's layer, and the meters are drawn into each of them before NVIDIA "
+                        "shows it or makes frames from it");
+                } else if (now - attachedAt > 10000) {
+                    attachedAt = 0;
+                    Log("meters: no game frame came through the layer found in memory in 10 s; the meters stay on the frames NVIDIA shows");
                 }
             }
             if (PresentHookSwitchedOff() || PanelSwitchedOff()) {

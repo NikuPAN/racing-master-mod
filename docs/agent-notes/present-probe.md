@@ -207,11 +207,29 @@ and how many other places hold the object's address (the game's renderer holds t
 the nearest function table before them. Nothing is written and no code of the layer is called. Run 56f puts the host's stand-in on
 top of the watch (`RACING_MASTER_MOD_TEST_LAYER=hidden`) and checks that the search names it.
 
-**What the next game log should show** (Smooth Motion on, `display=frame`): `layer search: read ... MB ...` and one or more
-`layer search: candidate` lines with tables in NvPresent64.dll. A candidate with 29 or more entries in its code, Present and Present1
-in NvPresent64.dll and a few references is the stand-in; step 2 is then to hand it to `PresentHookAdoptLayer` (the existing layer
-path), after a design the owner agrees. No candidate: the stand-in keeps the real swap chain elsewhere; the "another place" lines say
-where to look next.
+**The game run of 2026-12-05, 14:59-15:04 (step 1, Smooth Motion on, `display=frame`):** the search read 1989 MB in 469 ms, at
+14:59:58, still in the menus. 14 places held the real swap chain's address; 3 were inside NvPresent64.dll objects: candidate 2,
+object at +0x28, table `NvPresent64.dll+0x1F26E8` with 64 entries in a row in its code, Present `+0x12AE0`, Present1 `+0x12ED0`,
+held by 9 other places, is the stand-in; candidates 1 and 3 have 6 and 5 code entries (other NVIDIA objects). The other 6 places are
+inside d3d11.dll objects. The owner saw no flicker in that run (nothing in the drawing had changed, so that is not a fix) and once
+the whole gauge gone for about a second: the 30 s line of 15:03:54 shows 118 presents "from a second thread", about one second of
+frames at that rate: NVIDIA presented from another thread and the frame hook waits `kFrameThreadQuietMs` (1 s) before following.
+
+**Step 2, attaching (the owner's agreement, 2026-12-05, after asking whether the anti-cheat could see it: unknown, the same kind
+of change as the DXGI hook the mod has made since 0.2.0, two entries of a function table, nothing hidden):** right after the
+search, `LayerSearchPick` takes the one candidate with at least a swap chain's 18 entries in the module's code (Present among them)
+and at least one other place holding it; none or several, or a search cut short, means no attach (one log line saying which).
+`ConfirmLayer` (`worker_hud.cpp`) then asks the candidate through its own QueryInterface for IDXGISwapChain (same table required) and
+compares its GetDesc window with the real swap chain's; IDXGISwapChain1 with the same table means Present1 too. Then
+`PresentHookAdoptLayer`, the creation watch's path: the game's next present through the stand-in binds there at once (a layer frame
+takes over from a swap chain bound at DXGI's table), the meters are drawn on the game's thread into the frame NVIDIA is then
+handed, NVIDIA's presents of the real swap chain pass on as "shown by the layer below", and the take-turns lock is no longer used.
+The worker logs `meters: the game's frames now come through NVIDIA's layer ...` when that happens, or after 10 s that it did not
+(the meters then stay on NVIDIA's frames, as before). This also removes the one-second gap above, because NVIDIA's thread no
+longer carries the meters. Run 56f checks it against the host's hidden stand-in: the skin is in the host's own frame (the layer's
+hidden buffer), which before the attach it never was. **Not yet seen in the game.** The next game log should show `layer search:
+attached to candidate 2 (Present and Present1)` and the "now come through NVIDIA's layer" line, and the 30 s lines a large "shown by
+the layer below" count.
 
 **The first fix (branch `fix/smooth-motion`, the owner's choice "take turns"; still the fallback when no layer is seen):** when the worker sees
 `NvPresent64.dll`, the panel switches Direct3D's own lock on for the device (`ID3D11Multithread`)

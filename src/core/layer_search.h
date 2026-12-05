@@ -10,9 +10,11 @@
 //
 // To draw before NVIDIA, the mod needs the stand-in. The stand-in must know the real swap chain, so it holds its address: this
 // search reads the process's own private read-write memory for that address and reports every place that holds it inside an
-// object whose function table is in the module that asked for the real swap chain (NvPresent64.dll in the game). The
-// project's earlier rule "never attach to a layer found by searching memory" stands for attaching; this is the step the owner
-// asked for first: find it, log it, change nothing. Nothing is written and no code of the layer is called.
+// object whose function table is in the module that asked for the real swap chain (NvPresent64.dll in the game). The search
+// itself writes nothing and calls no code of the layer. Step 1 (2026-12-05) only logged; the owner's game run found one clear
+// candidate, and the owner then agreed to attach (step 2, the same day): LayerSearchPick names the one candidate that can be
+// the stand-in, and the hud worker confirms it and hands it to PresentHookAdoptLayer, the path the creation watch uses for a
+// layer it sees being made.
 //
 // Worker thread only: it reads every private read-write region of the process once or twice (a few hundred MB to a few GB),
 // at below-normal priority, and takes a second or more. Write-combined and uncached memory is skipped (slow to read and never
@@ -53,5 +55,11 @@ struct LayerSearchResult {
 // a loaded module's image or the search could not start.
 bool LayerSearch(const void* chain, HMODULE maker, LayerSearchResult* out);
 
-// Runs LayerSearch and writes what it found to mod.log (one line per candidate). Worker thread.
-void LayerSearchLog(const void* chain, HMODULE maker);
+// Runs LayerSearch and writes what it found to mod.log (one line per candidate). Worker thread. The result (kept until the
+// next call), or null when the search could not start.
+const LayerSearchResult* LayerSearchLog(const void* chain, HMODULE maker);
+
+// The one candidate that can be the object the game presents to: a function table with at least a swap chain's 18 entries in
+// the module's code (Present, entry 8, among them), an object held somewhere else (the game's renderer holds it), and a
+// search that was not cut short. -1 when none or more than one qualify; `reason` then says which, in plain words.
+int LayerSearchPick(const LayerSearchResult& result, const char** reason);
