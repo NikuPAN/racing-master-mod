@@ -32,6 +32,10 @@ namespace gamemem {
 // the engine region, and everything after it, relative to this.
 constexpr int32_t kStudiedRpmField = 0xF618;
 
+// The race clock in the car's state (a float in seconds, in the engine region, so it moves with the layout shift). Found in the whole-state captures
+// (meters-capture.md), not read by any getter: it starts again at about 0.5 s on the grid of every drive (all captures of 2026-12-03 and 2026-12-05).
+constexpr int32_t kStudiedRaceClockField = 0xF430;
+
 // How many of the game's native functions the getter search looks for (kNames in car_source.cpp; the last is GetCarMass, index 19).
 constexpr int kGetterNames = 20;
 
@@ -60,8 +64,16 @@ struct CarSample {
     float pushW = 0.0f;
     bool hasFinished = false;   // the game's "race finished" flag could be read
     bool finished = false;
+    bool hasRaceClock = false;  // the race clock (kStudiedRaceClockField) could be read and is a plausible time
+    float raceClock = 0.0f;     // seconds
     ProData pro;                // the pro skin's numbers (boost, tyres, G-force, power), when the extras are on for this build
 };
+
+// A new attempt with the same car. The owner's run of 2026-12-05: after waiting on the window at the end of a race, "retry" put the same car back
+// on the grid with its race-finished flag still on, so the skin stayed hidden for the whole new race. While that flag hides the skin (`raceOver`),
+// a race clock that went back by more than a second from `lastClock` (-1 = none yet) with the car standing (under 5 km/h) is a new attempt.
+// The car must stand because a clock that went back while the car still rolls after the finish is not a retry (no such case seen; a guard).
+bool SameCarRestarted(bool raceOver, float lastClock, const CarSample& sample);
 
 // The game's gear number to the skin's: 0 neutral, -1 reverse, 1 and up forward. The car's state numbers
 // reverse as 10 (its own GetIsUsingReverseGear compares with 10); neutral is taken as 0 and the forward gears

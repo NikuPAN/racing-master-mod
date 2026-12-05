@@ -213,6 +213,36 @@ void TestGameMemory() {
     Check(finder.Sample(&sample) && sample.hasFinished && sample.finished, "car: the race-finished flag turns on when the race is over");
     SetFakeRaceFinished(false);
 
+    // The race clock, and a retry with the same car (the owner's run of 2026-12-05: the finished flag stayed on and the skin stayed hidden).
+    SetFakeRaceClock(90.5f);
+    Check(finder.Sample(&sample) && sample.hasRaceClock && Near(sample.raceClock, 90.5f, 0.001f),
+          "race clock: read from the state where the studied build keeps it, moved as the engine speed is", "clock=%g", static_cast<double>(sample.raceClock));
+    SetFakeRaceClock(-3.0f);
+    Check(finder.Sample(&sample) && !sample.hasRaceClock, "race clock: a negative time is not taken as the clock");
+    SetFakeRaceClock(std::nanf(""));
+    Check(finder.Sample(&sample) && !sample.hasRaceClock, "race clock: a value that is not a number is not taken as the clock");
+    {
+        CarSample grid;   // the car back on the grid of a retry
+        grid.hasSpeed = true;
+        grid.speedKph = 0.0f;
+        grid.hasRaceClock = true;
+        grid.raceClock = 0.5f;
+        Check(SameCarRestarted(true, 90.5f, grid), "retry with the same car: the race over, the clock back from 90.5 s to 0.5 s, the car standing: a new attempt");
+        Check(!SameCarRestarted(false, 90.5f, grid), "retry with the same car: while the race goes on, the clock going back changes nothing (it does at every countdown's end)");
+        Check(!SameCarRestarted(true, -1.0f, grid), "retry with the same car: no earlier clock, no decision");
+        Check(!SameCarRestarted(true, 1.2f, grid), "retry with the same car: a clock less than a second back is not a restart");
+        CarSample rolling = grid;
+        rolling.speedKph = 79.0f;
+        Check(!SameCarRestarted(true, 90.5f, rolling), "retry with the same car: a clock back while the car still rolls after the finish is not taken as a retry");
+        CarSample later = grid;
+        later.raceClock = 95.0f;
+        Check(!SameCarRestarted(true, 90.5f, later), "retry with the same car: a clock that goes on counting is the same race");
+        CarSample noClock = grid;
+        noClock.hasRaceClock = false;
+        Check(!SameCarRestarted(true, 90.5f, noClock), "retry with the same car: without a readable clock nothing changes (the old behaviour)");
+    }
+    SetFakeRaceClock(0.0f);
+
     SetFakeManagerHolds(0);   // between races the record holds nothing
     Sleep(300);
     Check(!finder.Sample(&sample) && !finder.HasCar(), "car: when the record lets go of the vehicle the car is let go");

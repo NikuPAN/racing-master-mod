@@ -28,6 +28,7 @@ constexpr uint32_t kManagerField = 0x70;      // where the manager object keeps 
 constexpr uint32_t kActorCoreDisp = 0xA0;     // where an actor (the vehicle object) keeps its pointer to the state
 constexpr uint32_t kElecMaxField = 0x1688;
 constexpr uint32_t kFinishedField = 0xB0;     // the vehicle object's race-finished byte
+constexpr uint32_t kRaceClockField = 0x1430;  // the race clock: the studied 0xF430 moved as the engine speed is (0x1618 here, 0xF618 there)
 constexpr int kNameTotal = 8;
 
 constexpr float kRpmPerRadian = 9.5492964f;   // 60 / 2pi
@@ -469,6 +470,10 @@ void SetFakeRallyEvent(bool rally) {
 
 void SetFakeRaceFinished(bool finished) {
     g_vehicleObject[kFinishedField] = finished ? 1 : 0;
+}
+
+void SetFakeRaceClock(float seconds) {
+    std::memcpy(g_core[1] + kRaceClockField, &seconds, 4);
 }
 
 void SetFakeManagerHolds(int mode) {

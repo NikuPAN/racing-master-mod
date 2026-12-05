@@ -44,6 +44,8 @@ void SetFakeRivalListed(bool listed);
 void SetFakeRallyEvent(bool rally);
 // The game's "race finished" flag: a byte of the vehicle object, read through the exec thunk of GetIsFinished.
 void SetFakeRaceFinished(bool finished);
+// The race clock in the player's car state (seconds; CarSample::raceClock).
+void SetFakeRaceClock(float seconds);
 // A race restarted from the pause menu (the owner's run of 2026-12-04): the player gets a new vehicle component with a car state of its own (on
 // the grid: 0 km/h, 1000 rpm, gear 1) while the old one stays in the object table. 0 = no restart; 1 = the same pawn now holds only the new
 // component (the old one still points at the pawn); 2 = a second race-progress object holds a new pawn with the new component, the first

@@ -1114,6 +1114,13 @@ bool CarFinder::Sample(CarSample* out) {
         s.hasFinished = true;
         s.finished = finished;
     }
+    if (rpm_.ok) {
+        float clock = 0.0f;
+        if (ReadMemory(core + kStudiedRaceClockField + LayoutShift(), &clock, 4) && clock >= 0.0f && clock < 100000.0f) {   // NaN fails both tests
+            s.hasRaceClock = true;
+            s.raceClock = clock;
+        }
+    }
     if (proOn_) {
         StateCtx ctx = {core};
         ReadProData(&ReadStateAt, &ctx, proLayout_, &s.pro);
@@ -1125,6 +1132,11 @@ bool CarFinder::Sample(CarSample* out) {
     badSamples_ = 0;
     *out = s;
     return true;
+}
+
+bool SameCarRestarted(bool raceOver, float lastClock, const CarSample& sample) {
+    return raceOver && lastClock >= 0.0f && sample.hasRaceClock && sample.raceClock < lastClock - 1.0f && sample.hasSpeed &&
+           std::fabs(sample.speedKph) < 5.0f;
 }
 
 Reading ReadingFromSample(const CarSample& sample, unsigned typedRevLimit, uint64_t nowMs) {
@@ -1259,8 +1271,10 @@ DWORD WINAPI CarThread(void*) {
     uint64_t recheckAt = 0;      // while the skin is hidden: when to ask again whether the game moved the player to another car
     uint64_t hiddenSince = 0;    // since when the skin has been hidden with a car chosen (0 = shown)
     bool hiddenRacersLogged = false;
+    float lastClock = -1.0f;     // the race clock of the last sample (-1 = none this drive): a retry with the same car starts it again
     // A new drive: a car was chosen (the first, or a new one after a restart). What was learnt about the last one goes.
     auto newDrive = [&]() {
+        lastClock = -1.0f;
         loggedFirst = false;
         push.Reset();
         pushLogged = -1;
@@ -1343,6 +1357,13 @@ DWORD WINAPI CarThread(void*) {
                 }
                 lastFinished = sample.finished;
             }
+            if (SameCarRestarted(finishArmed && sample.hasFinished && sample.finished, lastClock, sample)) {
+                Log("meters: the race clock started again (%.1f s, it was %.1f s) with the car standing: a new attempt with the same car, so its race-finished "
+                    "flag is not trusted until it is seen off while driving", static_cast<double>(sample.raceClock), static_cast<double>(lastClock));
+                newDrive();
+                loggedIdle = false;
+            }
+            if (sample.hasRaceClock) lastClock = sample.raceClock;
             const bool raceOver = finishArmed && sample.hasFinished && sample.finished;
             const bool paused = pause.Update(sample, now);
             if (paused != wasPaused) {
