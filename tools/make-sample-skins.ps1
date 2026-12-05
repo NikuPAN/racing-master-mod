@@ -657,7 +657,7 @@ at=287,287
 type=image
 picture=boost_face.png
 picture_psi=boost_face_psi.png
-at=0,150
+at=0,160
 requires=boost
 
 [element.boost_scale]
@@ -665,9 +665,9 @@ type=scale
 source=boost
 atlas=boost_digits.png
 cell=9x14
-at=0,150
+at=0,160
 size=150
-centre=75,225
+centre=75,235
 min_angle=-135
 max_angle=135
 requires=boost
@@ -677,7 +677,7 @@ type=dial
 source=boost
 needle=boost_needle.png
 pivot=4,66
-centre=75,225
+centre=75,235
 max_value=auto
 min_angle=-135
 max_angle=135
@@ -687,7 +687,7 @@ requires=boost
 [element.boost_hub]
 type=image
 picture=boost_hub.png
-at=64,214
+at=64,224
 requires=boost
 
 [element.boost2_face]

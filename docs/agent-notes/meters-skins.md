@@ -143,7 +143,7 @@ For the numbers beyond speed, revs and gear (`src/meters/gamemem/pro_data.h`, `d
   **A twin-turbo car** (the A80, 2026-12-05): once the car model's second turbo has come in (`kHasBoost2`), a second boost gauge appears above the first, in the space left of the tyres (`boost2_face`,
   `boost2_scale`, `boost2_dial`, `boost2_hub` at 0,0, the first gauge's pictures, `requires=boost2`): -0.5 0 0.5 1.0 1.5 2.0, the needle at -0.5 while the second turbo is out and at 2.0 while it is in. The first gauge stays
   the small turbo on the car's own range (the A80's ends at 1.0 bar). The owner first asked for one gauge with the second turbo as the needle and the first as a red `type=arc` inside it; after seeing it in the game the
-  owner chose two gauges ("one gauge trying to display two turbo reading might not look good"); `type=arc` stays in the format but no sample skin uses it. Runs 53m and 53n (`RACING_MASTER_MOD_TEST_DEMO_BOOST2=0|1`) save
+  owner chose two gauges ("one gauge trying to display two turbo reading might not look good"); `type=arc` stays in the format but no sample skin uses it. The three small gauges (second turbo, first turbo, G meter) sit 10 px apart at y 0, 160 and 320 (the owner, 2026-12-05: the first turbo's gauge moved down 10 px, on one-turbo cars too). Runs 53m and 53n (`RACING_MASTER_MOD_TEST_DEMO_BOOST2=0|1`) save
   `meters-pro-twin-out.png` and `meters-pro-twin-in.png`.
 
 ## What the loader checks, and says
