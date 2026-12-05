@@ -38,6 +38,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   log only (run 56f); attaching to the candidate it found (cae6df6) crashed the game and was reverted (dfaf501); the one-second gap when
   NVIDIA moves its presents to another thread is fixed (50 ms, 715afd0); the occasional blink stays (`present-probe.md`). The hud build's
   version is 0.5.0 (`RMM_HUD` block of `version.rc`, `worker_hud.cpp`, the suite's check).
+- **Next (the owner, 2026-12-05):** (1) the A80's two cockpit turbo dials, branch `meters/a80-dials` (not pushed): the engine's state holds
+  no second turbo (`meters-capture.md`, "Second look"); `capture=1` is set in the owner's `settings.ini` (old copy `settings.ini.before-capture`)
+  and the next input is a cockpit video recorded with it. (2) After that, a skin-making guide for players, `docs/skins.md`, Chinese first
+  (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
   engine power". Built: the rally event is told by the game's rally assist object (`Rally_C`) on the cars of the drive (`CheckRallyEvent`; found by the log-only
   probe `scene_probe.cpp`, removed again before the 0.4.0 release, kept in commit 0e11be7: 6 of 6 cars in a rally stage, 0 of 8 in a race); there, with the mass from `GetCarMass`, the pro skin's power is
