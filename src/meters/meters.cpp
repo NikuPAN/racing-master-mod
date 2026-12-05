@@ -86,6 +86,8 @@ void MetersStart(const MeterSettings& settings, bool panelOn) {
         wchar_t text[32] = L"";
         const DWORD n = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_DEMO_RPM", text, 32);
         if (n > 0 && n < 32) meters::DrawSetDemoRpm(static_cast<float>(_wtof(text)));
+        const DWORD twin = GetEnvironmentVariableW(L"RACING_MASTER_MOD_TEST_DEMO_BOOST2", text, 32);
+        if (twin > 0 && twin < 32) meters::DrawSetDemoTwin(_wtoi(text));
     }
 
     // A window of its own is the default in the game (the skin flickered with NVIDIA Smooth Motion when drawn into the game's frames); the

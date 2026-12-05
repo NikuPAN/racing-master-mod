@@ -26,6 +26,8 @@ void DrawConfigure(const MeterSettings& settings, const Channel* channel, double
 // Worker, test host only, before the frame hook: hold the demo drive's rpm at this fraction of the rev limit (the drive itself never
 // reaches the red zone). Negative = the drive's own.
 void DrawSetDemoRpm(float fraction);
+// Test host only: the demo car has a second turbo, out (0) or in (1); negative = one turbo (the default).
+void DrawSetDemoTwin(int state);
 
 // Worker, any time: hands over a loaded skin (the drawing owns it from here and deletes it when it
 // is replaced). A skin not yet taken by the frame thread is deleted by this call.

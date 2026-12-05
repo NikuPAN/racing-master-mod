@@ -508,7 +508,7 @@ $ini = @'
 [skin]
 name=Pro
 author=Racing Master Mod
-description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar; the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
+description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar; the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo; on a car with a second turbo the needle is the second turbo and a red arc inside the first) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
 size=470x470
 
 [element.dial_base]
@@ -671,6 +671,19 @@ centre=75,225
 min_angle=-135
 max_angle=135
 requires=boost
+
+[element.boost_small]
+type=arc
+source=boost
+centre=75,225
+radius=34
+thickness=5
+max_value=auto
+min_angle=-135
+max_angle=135
+colour=EB463C
+smooth=60
+requires=boost2
 
 [element.boost_dial]
 type=dial

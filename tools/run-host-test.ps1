@@ -827,12 +827,14 @@ try {
         @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-13000' },
         @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-17000' },
         @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-22000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-9000' },
-        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-17000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '28 elements, 21 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' },
-        @{ Skin = 'normal'; Limit = 9000;  Label = '53l'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-redline'; DemoRpm = '1.0' })
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-9000' },
+        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-17000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' },
+        @{ Skin = 'normal'; Limit = 9000;  Label = '53l'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-redline'; DemoRpm = '1.0' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53m'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-twin-out'; Twin = '0' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53n'; Elements = '29 elements, 21 pictures'; Shot = 'meters-pro-twin-in'; Twin = '1' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
@@ -840,7 +842,7 @@ try {
         New-Item -ItemType Directory -Force $skinRoot | Out-Null
         Copy-Item (Join-Path $root "skins\$sample") (Join-Path $skinRoot $sample) -Recurse
         $counts = $case.Elements
-        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot; RACING_MASTER_MOD_TEST_METERS_HIDDEN = [string]$case.Hidden; RACING_MASTER_MOD_TEST_DEMO_RPM = [string]$case.DemoRpm } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
+        $panelRun = Invoke-PanelRun $title 'meters' "$($case.Shot)-fast" @{ RACING_MASTER_MOD_LANG = 'en'; RACING_MASTER_MOD_TEST_DEMO_TIME = '20'; RACING_MASTER_MOD_TEST_METERS_EXPECT = 'shot'; RACING_MASTER_MOD_TEST_METERS_SHOT = $case.Shot; RACING_MASTER_MOD_TEST_METERS_HIDDEN = [string]$case.Hidden; RACING_MASTER_MOD_TEST_DEMO_RPM = [string]$case.DemoRpm; RACING_MASTER_MOD_TEST_DEMO_BOOST2 = [string]$case.Twin } (@('[meters]', 'mode=on', "skin=$sample", 'demo=1', 'corner=top-left', 'margin=0', "rev_limit=$($case.Limit)") + @($case.Psi | Where-Object { $_ } | ForEach-Object { 'boost_unit=psi' }))
         $skinName = (Get-Culture).TextInfo.ToTitleCase($sample)
         Record "meters: the sample skin $sample loads ($counts) without a problem or a note, and is drawn ($($case.Limit) rpm)" ($panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -and -not $panelRun.Log.Contains('meters: problem:') -and -not $panelRun.Log.Contains('meters: note:') -and $panelRun.Log.Contains("meters: the skin `"$skinName`" is on screen"))
         if (-not $panelRun.Log.Contains("meters: the skin `"$skinName`" loaded ($counts)") -or $panelRun.Log.Contains('meters: problem:') -or $panelRun.Log.Contains('meters: note:')) { ($panelRun.Log -split "`n" | Where-Object { $_ -match 'meters:' }) | ForEach-Object { Write-Host "      $_" } }

@@ -29,6 +29,7 @@ std::atomic<LoadedSkin*> g_mailbox{nullptr};   // a skin waiting for the frame t
 MeterSettings g_settings;                      // written before the frame hook exists, read-only after
 const Channel* g_channel = nullptr;            // the same
 float g_demoRpm = -1.0f;                       // test host: the demo drive's rpm fraction held at this (DrawSetDemoRpm); negative = the drive's own
+int g_demoTwin = -1;                           // test host: the demo car has a second turbo, 0 out, 1 in (DrawSetDemoTwin); negative = one turbo
 double g_fixedDemoSeconds = -1.0;              // the same
 float g_smoothed[kMaxElements] = {};            // each smoothed dial's value as drawn (draw thread only)
 float g_smoothed2[kMaxElements] = {};           // a G dot's second coordinate
@@ -161,6 +162,11 @@ bool CurrentReading(Reading* out) {
         }
         *out = DemoReading(seconds);
         if (g_demoRpm >= 0.0f) out->rpmFraction = g_demoRpm;
+        if (g_demoTwin >= 0) {   // the A80's numbers: its small turbo tops out at 1.0 bar
+            out->maxBoost = 1.0f;
+            out->boost2 = g_demoTwin > 0 ? 1.0f : 0.0f;
+            out->valid |= kHasBoost2;
+        }
         return true;
     }
     if (!g_channel) return false;
@@ -234,6 +240,12 @@ bool ValueOf(const Reading& r, const SkinElement& e, float* value) {
             return true;
         case Source::Boost:
             if (!(r.valid & kHasBoost)) return false;
+            if (e.type == ElementType::Dial && (r.valid & kHasBoost2)) {
+                // A car with a second turbo (the owner, 2026-12-05): the needle is the big turbo, which the game switches in and out; the small turbo's
+                // boost is an arc inside the gauge (type=arc, requires=boost2). Full scale while it is in, the start while it is not.
+                *value = e.autoRange ? r.boost2 * r.maxBoost : r.boost2;
+                return true;
+            }
             // A dial with max_value=auto reads bar (its scale is numbered from the car's own maximum boost); otherwise the share of that maximum.
             *value = e.autoRange ? r.boost * r.maxBoost : r.boost;
             return true;
@@ -754,6 +766,10 @@ unsigned long long DrawBusyReads() {
     return g_busyReads.load(std::memory_order_relaxed);
 }
 
+void DrawSetDemoTwin(int state) {
+    g_demoTwin = state;
+}
+
 void DrawSetDemoRpm(float fraction) {
     g_demoRpm = fraction;
 }
@@ -834,8 +850,10 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 if (e.autoRange && e.source != Source::Boost && !(revLimit > 0.0f)) break;   // the gauge's range comes from the car's rev limit, not known yet
                 if (e.autoRange && e.source == Source::Boost && !(BoostEndBar(reading.maxBoost, g_settings.boostPsi) > 0.0f)) break;
                 if (ValueOf(reading, e, &value)) {
-                    if (e.smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
-                        g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, e.smoothMs) : value;
+                    const bool twinNeedle = e.source == Source::Boost && (reading.valid & kHasBoost2);
+                    const float smoothMs = twinNeedle ? std::max(e.smoothMs, 250.0f) : e.smoothMs;   // the big turbo sweeps in, as it spools, rather than jumps
+                    if (smoothMs > 0.0f && index < static_cast<size_t>(kMaxElements)) {
+                        g_smoothed[index] = g_smoothedValid[index] ? SmoothToward(g_smoothed[index], value, dt, smoothMs) : value;
                         g_smoothedValid[index] = true;
                         value = g_smoothed[index];
                     }
