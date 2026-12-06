@@ -4,20 +4,22 @@ Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
 ## 0.6.0 (2026-12-06)
 
-Both turbos of the Supra A80.
+The Supra A80's second boost dial, on the `pro` skin.
 
-- **A car with a second turbo gets a second boost gauge on the `pro` skin,** above the first one. It reads from -0.5 to 2.0 bar: the needle rests at -0.5 while the second turbo is out and sweeps to 2.0 when it comes in. The first gauge keeps showing the first turbo, as before. The second gauge appears from the first time the second turbo comes in, and then stays for that car until the game closes. Of the cars tried so far only the Supra A80 has one; cars with one turbo look as before.
-- Skin makers get `source=boost2` (a gauge for the second turbo), `requires=boost2`, and a new element, `type=arc` (an arc that grows with a value round a dial).
+- **The Supra A80 gets a second boost gauge on the `pro` skin,** above the first one, copied from the second dial in the A80's cockpit (-0.5 to 2.0 bar). Behind that dial the game has no second turbo pressure: at high revs with the throttle down it gives the engine 40% more output, and takes it away when you lift. The mod reads that switch, so the needle only rests at -0.5 while it is off and swings to 2.0 when it is on. The gauge appears the first time the extra output comes on, and stays for that car until the game closes. The first gauge shows the boost of the game's engine model, as before.
+- This is for the A80 only: no other car tried so far has this switch, and another car with one would not necessarily use the same numbers. A car showing one boost gauge is not therefore a single-turbo car; the game simply keeps one boost figure for its engine.
+- Skin makers get `source=boost2` (the A80's extra-output switch, drawn as a gauge), `requires=boost2`, and a new element, `type=arc` (an arc that grows with a value round a dial).
 - **Fixed:** after waiting a long time on the results screen and starting the same race again with the same car, the gauge stayed hidden for the whole race. It now comes back.
 
 Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
 
 ## 0.6.0 (2026-12-06) 繁體中文
 
-Supra A80 的兩顆渦輪都看得到了。
+`pro` 外觀加上 Supra A80 的第二個增壓錶。
 
-- **有第二顆渦輪的車，`pro` 外觀會多一個增壓錶，**位置在原本那個的上方。刻度從 -0.5 到 2.0 bar：第二顆渦輪還沒介入時，指針停在 -0.5，一介入就掃到 2.0。原本的增壓錶照舊顯示第一顆渦輪。第二顆渦輪第一次介入之後，這個錶才會出現，之後同一台車一直到關閉遊戲都會留著。目前試過的車裡只有 Supra A80 有第二顆渦輪，只有一顆渦輪的車跟以前一樣。
-- 製作外觀的人可以使用 `source=boost2`（第二顆渦輪的錶）、`requires=boost2`，以及新的元件 `type=arc`（繞著錶盤、隨數值伸長的弧線）。
+- **Supra A80 在 `pro` 外觀上會多一個增壓錶，**位置在原本那個的上方，照著 A80 座艙裡的第二個增壓錶做（刻度 -0.5 到 2.0 bar）。其實遊戲裡並沒有第二顆渦輪的壓力：高轉速、油門踩著的時候，遊戲讓引擎多出 40% 的輸出，一收油就取消。模組讀的是這個開關，所以指針只有兩個位置：沒觸發時停在 -0.5，觸發時打到 2.0。額外輸出第一次觸發之後，這個錶才會出現，之後同一台車一直到關閉遊戲都會留著。原本的增壓錶照舊顯示遊戲引擎模型裡的增壓值。
+- 這次的更新只針對 A80：目前試過的車裡沒有別台有這個開關，就算之後出現類似的車，刻度也不一定一樣。只顯示一個增壓錶的車，也不代表它只有一顆渦輪，只是遊戲為每具引擎只記一個增壓值。
+- 製作外觀的人可以使用 `source=boost2`（A80 額外輸出的開關，畫成錶的樣子）、`requires=boost2`，以及新的元件 `type=arc`（繞著錶盤、隨數值伸長的弧線）。
 - **修正：**在結算畫面停留很久，再用同一台車重新開始同一場比賽，整場比賽儀表都不會出現。現在會正常出現。
 
 更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。
