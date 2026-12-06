@@ -74,6 +74,9 @@ struct SkinElement {
     int pictureIndex = -1;
     std::string pictureAlt;               // image: `picture_psi=`, shown instead of `picture` when [meters] boost_unit=psi
     int pictureAltIndex = -1;
+    std::string pictureExtra;             // bar: `picture_extra=`, shown instead of `picture` while the car's extra output is on (the Supra A80's x1.4
+                                          // switch, `boost2` in the reading; the owner, 2026-12-06: the pro skin's power bar turns blue then)
+    int pictureExtraIndex = -1;
     std::string needle;                   // dial
     int needleIndex = -1;
 

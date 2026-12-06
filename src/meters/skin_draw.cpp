@@ -395,18 +395,20 @@ void DrawDigits(ImDrawList* list, const Placement& p, const SkinElement& e, floa
     }
 }
 
-void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue) {
-    const Picture& picture = g_skin->pictures[static_cast<size_t>(e.pictureIndex)];
+// `extra`: the car's extra output is on (the A80's x1.4 switch); a bar with `picture_extra=` shows that picture then, filled the same way.
+void DrawBar(ImDrawList* list, const Placement& p, const SkinElement& e, float value, float maxValue, bool extra) {
+    const int index = (extra && e.pictureExtraIndex >= 0) ? e.pictureExtraIndex : e.pictureIndex;
+    const Picture& picture = g_skin->pictures[static_cast<size_t>(index)];
     const float f = Clamp01((value - e.minValue) / (maxValue - e.minValue));
     if (f <= 0.0f) {
         return;
     }
     const float w = static_cast<float>(picture.width), h = static_cast<float>(picture.height);
     if (e.vertical) {
-        list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y + h * (1.0f - f)), At(p, e.x + w, e.y + h),
+        list->AddImage(TextureOf(index), At(p, e.x, e.y + h * (1.0f - f)), At(p, e.x + w, e.y + h),
                        ImVec2(0.0f, 1.0f - f), ImVec2(1.0f, 1.0f));
     } else {
-        list->AddImage(TextureOf(e.pictureIndex), At(p, e.x, e.y), At(p, e.x + w * f, e.y + h), ImVec2(0.0f, 0.0f),
+        list->AddImage(TextureOf(index), At(p, e.x, e.y), At(p, e.x + w * f, e.y + h), ImVec2(0.0f, 0.0f),
                        ImVec2(f, 1.0f));
     }
 }
@@ -896,7 +898,9 @@ void DrawFrame(float displayWidth, float displayHeight) {
                 break;
             case ElementType::Bar:
                 if (e.autoRange && !(e.source == Source::Power && reading.maxPowerKw > e.minValue)) break;   // a power bar to the car's maximum, which is not known: no fill
-                if (ValueOf(reading, e, &value)) DrawBar(list, placement, e, value, e.autoRange ? reading.maxPowerKw : e.maxValue);
+                if (ValueOf(reading, e, &value)) {
+                    DrawBar(list, placement, e, value, e.autoRange ? reading.maxPowerKw : e.maxValue, (reading.valid & kHasBoost2) && reading.boost2 > 0.5f);
+                }
                 break;
             case ElementType::Zone:
                 if ((reading.valid & kHasRpm) && (e.zoneFrom >= 0.0f || revLimit > 0.0f) && !(e.zoneStep > 0.0f && revLimit <= 0.0f) &&

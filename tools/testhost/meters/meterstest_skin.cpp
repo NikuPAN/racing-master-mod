@@ -441,6 +441,11 @@ void TestSkinParse() {
         Check(!warmWrong.ok && Says(warmWrong, "cold < warm < hot"), "skin parse: a warm limit outside cold and hot is refused with an example");
         const Parsed alt = Parse("[skin]\nsize=600x400\n[element.f]\ntype=image\nat=0,0\npicture=a.png\npicture_psi=b.png\n");
         Check(alt.ok && alt.def.elements[0].picture == "a.png" && alt.def.elements[0].pictureAlt == "b.png", "skin parse: an image may name a second picture for psi (picture_psi=)", "%s", Dump(alt).c_str());
+        const Parsed extraBar = Parse("[skin]\nsize=600x400\n[element.p]\ntype=bar\nsource=power\nat=0,0\npicture=a.png\npicture_extra=b.png\nmax_value=auto\n");
+        Check(extraBar.ok && extraBar.def.elements[0].picture == "a.png" && extraBar.def.elements[0].pictureExtra == "b.png" && extraBar.messages.empty(),
+              "skin parse: a bar may name a second picture for the car's extra output (picture_extra=)", "%s", Dump(extraBar).c_str());
+        const Parsed extraImage = Parse("[skin]\nsize=600x400\n[element.f]\ntype=image\nat=0,0\npicture=a.png\npicture_extra=b.png\n");
+        Check(!extraImage.ok || !extraImage.messages.empty(), "skin parse: picture_extra on an image is not taken silently (bars only)", "%s", Dump(extraImage).c_str());
         const Parsed apart = Parse(tyres + "layout=grid\nspacing_x=56\nspacing_y=12\n");
         const meters::SkinElement* ap = apart.ok ? &apart.def.elements[0] : nullptr;
         Check(ap && ap->spacingX == 56.0f && ap->spacingY == 12.0f && e->spacingX == 8.0f && e->spacingY == 8.0f,

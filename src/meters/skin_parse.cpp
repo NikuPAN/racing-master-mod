@@ -240,7 +240,7 @@ const char* const kImageKeys[] = {"type", "at", "picture", "picture_psi"};
 const char* const kDialKeys[] = {"type", "source", "unit", "at", "face", "needle", "pivot", "centre", "center",
                                  "min_value", "max_value", "min_angle", "max_angle", "smooth", "auto_round", "auto_extra", "low_part", "low_part_above"};
 const char* const kDigitsKeys[] = {"type", "source", "unit", "at", "atlas", "cell", "digits", "decimals", "leading_zeros", "spacing", "align"};
-const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "min_value", "max_value", "direction"};
+const char* const kBarKeys[] = {"type", "source", "unit", "at", "picture", "picture_extra", "min_value", "max_value", "direction"};
 const char* const kZoneKeys[] = {"type", "source", "unit", "centre", "center", "radius", "thickness", "min_value", "max_value",
                                  "min_angle", "max_angle", "colour", "color", "zone_width", "zone_from", "zone_step", "zone_snap", "zone_arc", "picture", "at",
                                  "auto_round", "auto_extra", "low_part", "low_part_above", "zone_before", "dash", "lit_colour", "lit_color",
@@ -500,6 +500,8 @@ void InterpretElement(const RawSection& section, const std::string& id, std::vec
             TakePicture(k, &e.picture, sink);
         } else if (k.key == "picture_psi") {
             TakePicture(k, &e.pictureAlt, sink);
+        } else if (k.key == "picture_extra") {
+            TakePicture(k, &e.pictureExtra, sink);
         } else if (k.key == "face") {
             TakePicture(k, &e.picture, sink);
         } else if (k.key == "atlas") {

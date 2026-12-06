@@ -182,6 +182,7 @@ bool LoadSkinFolder(const std::wstring& folder, LoadedSkin* out, std::vector<Ski
         if (!e.picture.empty()) e.pictureIndex = indexOf(e.picture, e.id, &failed);
         if (!failed && !e.needle.empty()) e.needleIndex = indexOf(e.needle, e.id, &failed);
         if (!failed && !e.pictureAlt.empty()) e.pictureAltIndex = indexOf(e.pictureAlt, e.id, &failed);
+        if (!failed && !e.pictureExtra.empty()) e.pictureExtraIndex = indexOf(e.pictureExtra, e.id, &failed);
         if (failed) ok = false;
     }
     if (!ok) return false;
