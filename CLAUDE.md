@@ -49,6 +49,11 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   clock `+0xF430` starting again with the car standing now counts as a new attempt (`SameCarRestarted`; seen in the game 2026-12-05 20:45). The
   even spacing was checked in the test host only. The Chinese of the 0.6.0 changelog and the meters page went out without the owner's separate read
   (the owner had said "looks good so far"). `capture=1` is still set in the owner's `settings.ini` (old copy `settings.ini.before-capture`).
+- **The A80's extra output on the power bar (branch `meters/power-lamp`, 2026-12-06, not pushed; built, not yet in the game):** the owner, after
+  0.6.0: the second boost gauge was "so fake"; asked for a light that extra power triggered and chose, of the offered looks, the pro skin's power bar
+  turning blue while the A80's x1.4 switch is on (A80 switch only, not the drift boost `+0xF558`; blue over purple, green and red). `picture_extra=` on a
+  bar (`meters-skins.md`), `power_fill_extra.png`, the second gauge's four elements removed. Changelog 0.7.0 drafted, not released; the 0.6.0 text was
+  corrected and pushed the same day (22a7cd9: an A80-only switch drawn as a gauge, not a second turbo; one boost gauge does not mean one turbo).
 - **Next (the owner, 2026-12-05):** a skin-making guide for players, `docs/skins.md`, Chinese first
   (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
