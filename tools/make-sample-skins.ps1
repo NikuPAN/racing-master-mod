@@ -488,12 +488,16 @@ function Draw-TyreLabels([string]$Path) {
 }
 Draw-TyreLabels (Join-Path $pro 'tyre_labels.png')
 # The power bar: a dark frame and an orange fill the mod draws part of.
-function Draw-PowerBar([string]$Path, [bool]$Fill) {
+function Draw-PowerBar([string]$Path, [bool]$Fill, [bool]$Extra = $false) {
     $c = New-Canvas 110 8
     $g = $c.Graphics
     $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
     $shape.AddArc(0, 0, 8, 8, 90, 180); $shape.AddArc(102, 0, 8, 8, 270, 180); $shape.CloseFigure()
-    if ($Fill) {
+    if ($Fill -and $Extra) {
+        # The A80's extra output (the owner, 2026-12-06): the same bar in blue, light to deep.
+        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, 110, 8)), (Color 110 210 255), (Color 40 100 255), 0.0)
+        $g.FillPath($brush, $shape)
+    } elseif ($Fill) {
         $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.RectangleF(0, 0, 110, 8)), (Color 255 200 70), (Color 255 90 40), 0.0)
         $g.FillPath($brush, $shape)
     } else {
@@ -504,11 +508,12 @@ function Draw-PowerBar([string]$Path, [bool]$Fill) {
 }
 Draw-PowerBar (Join-Path $pro 'power_frame.png') $false
 Draw-PowerBar (Join-Path $pro 'power_fill.png') $true
+Draw-PowerBar (Join-Path $pro 'power_fill_extra.png') $true $true
 $ini = @'
 [skin]
 name=Pro
 author=Racing Master Mod
-description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar; the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo; a car with a second turbo gets a second gauge above it, from -0.5 to 2.0 bar) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
+description=One combined dial at the far right: the tachometer with the gear in its upper half, the speed in its lower half and a small power bar (blue while the Supra A80's extra output is on); the four tyres' temperatures as a two by two above it; and on its left a numbered boost gauge (only on a car with a turbo) over a G meter, together as tall as the dial. Made for the owner's 2026-12-01 design.
 size=470x470
 
 [element.dial_base]
@@ -598,6 +603,7 @@ requires=power
 type=bar
 source=power
 picture=power_fill.png
+picture_extra=power_fill_extra.png
 at=255,402
 max_value=auto
 requires=power
@@ -689,43 +695,6 @@ type=image
 picture=boost_hub.png
 at=64,224
 requires=boost
-
-[element.boost2_face]
-type=image
-picture=boost_face.png
-picture_psi=boost_face_psi.png
-at=0,0
-requires=boost2
-
-[element.boost2_scale]
-type=scale
-source=boost2
-atlas=boost_digits.png
-cell=9x14
-at=0,0
-size=150
-centre=75,75
-min_angle=-135
-max_angle=135
-requires=boost2
-
-[element.boost2_dial]
-type=dial
-source=boost2
-needle=boost_needle.png
-pivot=4,66
-centre=75,75
-max_value=auto
-min_angle=-135
-max_angle=135
-smooth=60
-requires=boost2
-
-[element.boost2_hub]
-type=image
-picture=boost_hub.png
-at=64,64
-requires=boost2
 
 [element.tyres]
 type=tyres

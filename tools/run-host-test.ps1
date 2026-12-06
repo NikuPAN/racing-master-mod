@@ -827,14 +827,14 @@ try {
         @{ Skin = 'normal'; Limit = 13000; Label = '53d'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-13000' },
         @{ Skin = 'normal'; Limit = 17000; Label = '53e'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-17000' },
         @{ Skin = 'normal'; Limit = 22000; Label = '53f'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-22000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-9000' },
-        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-17000' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53g'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-9000' },
+        @{ Skin = 'pro';    Limit = 17000; Label = '53h'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-17000' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53i'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-psi'; Psi = $true },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53j'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-hidden'; Hidden = 'gbtp' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53k'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-redline'; DemoRpm = '1.0' },
         @{ Skin = 'normal'; Limit = 9000;  Label = '53l'; Elements = '12 elements, 11 pictures'; Shot = 'meters-normal-redline'; DemoRpm = '1.0' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53m'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-twin-out'; Twin = '0' },
-        @{ Skin = 'pro';    Limit = 9000;  Label = '53n'; Elements = '32 elements, 21 pictures'; Shot = 'meters-pro-twin-in'; Twin = '1' })
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53m'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-extra-off'; Twin = '0' },
+        @{ Skin = 'pro';    Limit = 9000;  Label = '53n'; Elements = '28 elements, 22 pictures'; Shot = 'meters-pro-extra-on'; Twin = '1' })
     foreach ($case in $sampleCases) {
         $sample = $case.Skin
         $title = "$($case.Label). meters: the sample skin $sample with a rev limit of $($case.Limit)"
@@ -851,6 +851,24 @@ try {
             Record 'meters: the hotkeys'' groups can be hidden (G meter, boost gauge, tyres, power): each says so in the log' ($panelRun.Log.Contains('hotkey: the G meter hidden') -and $panelRun.Log.Contains('hotkey: the boost gauge hidden') -and $panelRun.Log.Contains('hotkey: the tyres hidden') -and $panelRun.Log.Contains('hotkey: the power and torque hidden'))
         }
     }
+
+    # 53m/53n: the demo car with the A80's extra-output switch, off and on. The pro skin's power bar shows power_fill_extra.png (blue) only while it
+    # is on (picture_extra=, the owner's choice of 2026-12-06): the "on" shot holds clearly more blue pixels than the "off" one (the cold tyres are blue in both).
+    $blueCount = {
+        param([string]$Path)
+        if (-not (Test-Path $Path)) { return -1 }
+        Add-Type -AssemblyName System.Drawing
+        $bmp = [Drawing.Bitmap]::FromFile($Path)
+        try {
+            $n = 0
+            for ($y = 0; $y -lt $bmp.Height; $y++) { for ($x = 0; $x -lt $bmp.Width; $x++) { $c = $bmp.GetPixel($x, $y); if ($c.B -gt 150 -and $c.B -gt $c.R + 80 -and $c.B -gt $c.G + 20) { $n++ } } }
+            return $n
+        } finally { $bmp.Dispose() }
+    }
+    $blueOff = & $blueCount (Join-Path $work 'screens\meters-pro-extra-off.png')
+    $blueOn = & $blueCount (Join-Path $work 'screens\meters-pro-extra-on.png')
+    Write-Host "    blue pixels: extra output off $blueOff, on $blueOn"
+    Record 'meters: the pro skin''s power bar turns blue while the car''s extra output is on, and only then' ($blueOff -ge 0 -and $blueOn -gt $blueOff + 100)
 
     # 54. The same skin with no rev limit given: the demo drive pretends to be a car with 8500 rpm, says so, and the
     # screenshot shows what the tachometer looks like then.
