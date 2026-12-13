@@ -1,5 +1,6 @@
 #include "frame_draw.h"
 
+#include "d3d11_probe.h"
 #include "frame.h"
 
 #include "imgui.h"
@@ -148,6 +149,9 @@ void RenderSwapped(FrameRefs& refs, bool testFault) {
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());   // also uploads new glyphs
     refs.context->ClearState();                             // our state lets go of the back buffer
     refs.context1->SwapDeviceContextState(refs.gameState, nullptr);   // the game's state back, bit for bit
+    if (g_d3dProbeOn) {
+        D3dProbeRewatch();   // the swaps rewrote the context's function table (d3d11_probe.h); off, one load
+    }
     refs.gameState->Release();
     refs.gameState = nullptr;
     if (refs.lock) {

@@ -193,8 +193,14 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
                 value, path8);
             settings->presentProbe = false;
         }
+    } else if (_stricmp(key, "d3d11_probe") == 0) {
+        if (!ParseSwitch(value, &settings->d3d11Probe)) {
+            Log("settings: \"d3d11_probe=%s\" under [debug] is not 0 or 1 (in %s); the d3d11 probe stays off", value, path8);
+            settings->d3d11Probe = false;
+        }
     } else {
-        Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the only one is present_probe", key, path8);
+        Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the known ones are present_probe and d3d11_probe", key,
+            path8);
     }
 }
 

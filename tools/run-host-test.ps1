@@ -104,6 +104,8 @@
 #                                  also behind the stand-in for NVIDIA Smooth Motion's layer
 #  56f. layer search             the stand-in on top of the mod's watch, as NVIDIA's is in the owner's game: the log-only search
 #                                  finds it in memory
+#  56g. d3d11 probe              the same with [debug] d3d11_probe=1: the log-only probe of Direct3D 11's context table sees the
+#                                  stand-in's copy of the game's frame into the real swap chain's buffer, on the stand-in's thread
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -1025,6 +1027,26 @@ try {
     Record 'layer search: it ran once, read memory and was not cut short' (([regex]::Matches($searchLog, 'layer search: read \d+ MB of this process''s private memory')).Count -eq 1 -and -not $searchLog.Contains('STOPPED at the time or size limit') -and -not $searchLog.Contains('layer search: not run'))
     Record "layer search: the host's stand-in ($standIn) is a candidate, with its function table and Present in testhost.exe" ($searchLog -match "layer search: candidate \d+: object $standIn, the swap chain's address at \+0x[0-9A-F]+, function table testhost\.exe\+0x[0-9A-F]+ with (1[89]|[2-9]\d) entries in a row in its code \(a swap chain has 18, a swap chain 1 has 29\); Present testhost\.exe\+0x[0-9A-F]+")
     Record 'layer search: nothing in the log is a fault or a mistake' (-not ($searchLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
+
+    # 56g. The d3d11 probe (src/core/d3d11_probe.h, the owner's choice of 2026-12-13: draw into the game's frame before NVIDIA's layer takes
+    # it; first learn how the layer takes it). The same set-up as 56f plus [debug] d3d11_probe=1. The host's stand-in layer copies the game's
+    # hidden back buffer into the real swap chain's buffer 0 with CopyResource on its own thread (fake_layer.cpp) before each present; the probe
+    # must record exactly that, with the textures and the presents, while the host's own checks (pipeline state, frames) still pass.
+    $title = '56g. hud with display=frame behind a hidden layer, with the d3d11 probe on'
+    $logRoot = Join-Path $work 'lag-d3d11-probe'
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'd3d11_probe=1') 'utf8'
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', 'layer-search') ($flag + $searchEnv) $logRoot $false
+    $probeLog = Read-Log $run.Log
+    Record 'd3d11 probe: the host''s checks pass with the probe on (frames presented, the stand-in handed over)' ($run.Exit -eq 0)
+    Record 'd3d11 probe: the log says it was asked for and went on, and every entry it tried was watched' ($probeLog.Contains('d3d11 probe: asked for ([debug] d3d11_probe=1); it starts once') -and $probeLog.Contains('d3d11 probe: on ([debug] d3d11_probe=1, log only)') -and $probeLog -match 'd3d11 probe: (\d+) of (\d+) entries watched' -and $Matches[1] -eq $Matches[2] -and [int]$Matches[1] -ge 9 -and -not $probeLog.Contains('could not be watched'))
+    Record 'd3d11 probe: a block was written and the probe did not stop' ($probeLog -match 'd3d11 probe: (\d+) calls recorded so far' -and [long]$Matches[1] -gt 0 -and -not $probeLog.Contains('STOPPED after a fault'))
+    Record 'd3d11 probe: the stand-in''s CopyResource has a call site in testhost.exe, seen at least 10 times (the probe follows d3d11 rewriting the context''s table)' ($probeLog -match 'd3d11 probe: call site \d+ at testhost\.exe\+0x[0-9A-F]+: CopyResource [1-9]\d+ times')
+    Record 'd3d11 probe: the real swap chain''s buffer 0 was written into (the stand-in''s copy) and a game-sized texture read from' ($probeLog -match 'd3d11 probe: texture \d+ [0-9A-F]+ \(the swap chain''s buffer 0\): dimension 3, \d+x\d+, format \d+, [^;]*; read \d+, written [1-9]' -and $probeLog -match 'd3d11 probe: texture \d+ [0-9A-F]+: dimension 3, \d+x\d+, [^;]*; read [1-9]')
+    Record 'd3d11 probe: the list of calls shows the copies and the presents' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} CopyResource\s+thread' -and $probeLog -match 'd3d11 probe:\s+\d+\.\d{3} Present\s+thread')
+    Record 'd3d11 probe: nothing in the log is a fault or a mistake' (-not ($probeLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
     Write-Host ''

@@ -78,6 +78,8 @@ struct Settings {
     unsigned stage = 1;
     // [debug] present_probe=1: the present probe (present_probe.h), a diagnostic; off by default.
     bool presentProbe = false;
+    // [debug] d3d11_probe=1: the d3d11 probe (d3d11_probe.h), a diagnostic of the hud build with display=frame; off by default.
+    bool d3d11Probe = false;
     UiSettings ui;
     MeterSettings meters;
 };

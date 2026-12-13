@@ -10,6 +10,7 @@
 #include "worker.h"
 
 #include "creation_watch.h"
+#include "d3d11_probe.h"
 #include "layer_search.h"
 #include "log.h"
 #include "present_hook.h"
@@ -56,7 +57,7 @@ BOOL CALLBACK FindGameWindow(HWND window, LPARAM param) {
 // display=frame only: the worker stays for the session. About every 30 ms it looks at the hotkeys (switching a skin reads
 // files, which the frame thread must not do); once a second it checks for NVIDIA Smooth Motion and logs new swap chains; 10 s
 // after attaching it says whether the game's frames arrive. It ends when the drawing in the frames has switched itself off.
-void WatchFrames(const MeterSettings& meters) {
+void WatchFrames(const MeterSettings& meters, bool d3d11Probe) {
     SmoothMotionCheck smoothMotion;
     bool keyWasDown[5] = {};
     const ULONGLONG start = GetTickCount64();
@@ -66,6 +67,7 @@ void WatchFrames(const MeterSettings& meters) {
     PresentHookCounters lastHook = PresentHookGetCounters();
     MeterFrameCounts lastDraw = MeterFrameGetCounts();
     ULONGLONG searchAt = 0;   // Smooth Motion seen and its layer not: when to look for the layer in memory (once)
+    ULONGLONG probeReportAt = 0;   // the d3d11 probe: when its next block is due (0: not installed)
     for (;;) {
         const ULONGLONG now = GetTickCount64();
         if (meters.hotkeys && !g_testHost) {
@@ -97,6 +99,13 @@ void WatchFrames(const MeterSettings& meters) {
                 } else {
                     LayerSearchLog(real, maker);
                 }
+                // [debug] d3d11_probe=1 (d3d11_probe.h, the owner's choice of 2026-12-13): how NVIDIA's layer takes the game's frame.
+                if (d3d11Probe && D3dProbeInstall(real, maker)) {
+                    probeReportAt = now + (g_testHost ? 4000 : 30000);   // the test host's run is 12 s long
+                }
+            }
+            if (probeReportAt != 0) {
+                D3dProbeTick();
             }
             if (PresentHookSwitchedOff() || PanelSwitchedOff()) {
                 Log("meters: the drawing in the game's frames is off for this session (the line above says why); the game is unaffected");
@@ -118,6 +127,10 @@ void WatchFrames(const MeterSettings& meters) {
                 draw.busyReads - lastDraw.busyReads);
             lastHook = hook;
             lastDraw = draw;
+        }
+        if (probeReportAt != 0 && now >= probeReportAt) {
+            probeReportAt = now + 30000;
+            D3dProbeReport();
         }
         if (!tenSecondsLogged && now - start >= 10000) {
             tenSecondsLogged = true;
@@ -158,6 +171,10 @@ DWORD WINAPI ModThread(LPVOID) {
     // installed, starting with the creation watch, which must be there before the game makes its swap chain (so that a driver's
     // layer such as NVIDIA Smooth Motion's is seen as it is made).
     const bool inFrame = settings.meters.enabled && settings.meters.display == 2;
+    if (settings.d3d11Probe) {
+        Log(inFrame ? "d3d11 probe: asked for ([debug] d3d11_probe=1); it starts once NVIDIA Smooth Motion is seen and the game's frames arrive"
+                    : "d3d11 probe: asked for ([debug] d3d11_probe=1) but stays off: it works only with display=frame under [meters]");
+    }
     if (inFrame) {
         if (g_testHost) {
             // Test host only: its stand-in for a driver's layer must be in DXGI's factory table before the watch, as a layer inside
@@ -225,7 +242,7 @@ DWORD WINAPI ModThread(LPVOID) {
         return 0;
     }
     CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
-    WatchFrames(settings.meters);
+    WatchFrames(settings.meters, settings.d3d11Probe);
     return 0;
 }
 

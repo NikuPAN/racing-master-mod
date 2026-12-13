@@ -56,6 +56,11 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   `+0xF558`; blue over purple, green and red). `picture_extra=` on a bar (`meters-skins.md`), `power_fill_extra.png`, the second gauge's four elements
   removed; seen in the game runs of 2026-12-07 and 2026-12-13. The 0.6.0 text was corrected and pushed on 2026-12-06 (22a7cd9: an A80-only switch drawn
   as a gauge, not a second turbo; one boost gauge does not mean one turbo). The changelog says the Smooth Motion blink in `display=frame` is not fixed.
+- **0.7.1 step 1 built (branch `meters/before-smooth-motion`, 2026-12-13, not pushed):** the owner chose "Draw before Smooth Motion"
+  (draw into the game's frame before NVIDIA's layer takes it). First a log-only `[debug] d3d11_probe=1` (`src/core/d3d11_probe.h`, run 56g) to
+  learn how the layer takes the frame; one race from the owner, then step 2 is designed from the log. Found in the test host: d3d11 keeps
+  the immediate context's function table inside the object and rewrites it at every present and every `SwapDeviceContextState`, so a hook
+  there must be put back after each (`present-probe.md`, "The d3d11 probe").
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.
@@ -406,6 +411,9 @@ media_keys=1         ; the keyboard's media keys, only while "My files" is the s
 [debug]
 present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-probe.md): a block of
                      ; "present probe" lines in mod.log every 30 s. Diagnostic for the owner's runs only.
+d3d11_probe=0        ; 1 = the d3d11 probe (2026-12-13, src/core/d3d11_probe.h; hud build with [meters] display=frame only, once Smooth
+                     ; Motion is seen): log-only hooks in Direct3D 11's immediate context table record how NVIDIA's layer takes the
+                     ; game's frame ("d3d11 probe" lines every 30 s). Diagnostic for the owner's runs only (present-probe.md).
 [meters]
 mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
                      ; they stay off, with one log line saying why, when [panel] mode=off.
@@ -673,6 +681,9 @@ Details and the reasons: `docs/agent-notes/integration.md`.
   the counts to the 30 s "running" line.
 - `PatchSlot` (`vtable_patch.cpp`) publishes the original pointer **before** switching the table
   entry. Every later hook goes through it; do not inline a table write elsewhere.
+- **Direct3D 11's immediate context table does not stay patched** (2026-12-13, run 56g): it sits inside the context object and
+  d3d11 rewrites it at every DXGI present and every `SwapDeviceContextState`. The d3d11 probe puts its entries back after each
+  (`present-probe.md`, "The d3d11 probe"); any later hook there must do the same or it silently stops seeing calls.
 - Any delay-loaded function the frame thread or the window thread calls must be resolved on the
   worker first. `ModThread` warms up `GetWindowThreadProcessId`, `GetClientRect`,
   `IsWindowVisible`; `PanelStart` then resolves **all** of user32 and d3dcompiler_47 with

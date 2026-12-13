@@ -249,6 +249,46 @@ What it means: drawing at the very last step (DXGI's Present, where the mod draw
 the cure that fits is drawing into the game's own frame before NVIDIA takes it, so the in-between frames are made from frames that
 already hold the meters.
 
+**The d3d11 probe (2026-12-13, branch `meters/before-smooth-motion`, 0.7.1 step 1; the owner's choice "Draw before Smooth Motion").**
+After the recordings above, the owner chose to draw the meters into the game's own frame before NVIDIA's layer takes it. Where the
+layer takes it cannot be guessed, so step 1 is a log-only probe, `[debug] d3d11_probe=1` (`src/core/d3d11_probe.h`), hud build with
+`display=frame` only. It starts with the layer search (Smooth Motion seen, no layer attached, more than 60 frames) and switches eleven
+entries of Direct3D 11's immediate context function table (Microsoft's code: Draw, OMSetRenderTargets, Dispatch, the copies,
+ResolveSubresource, Flush, Flush1, the fence Signal and Wait) through `PatchSlot`. Every call goes on unchanged. Calls from the game's
+program are skipped with one comparison; every other caller (NvPresent64.dll above all, other overlays, the mod's own drawing apart
+from its draws) is recorded with interlocked counts: per thread and method, per call site (return address, shown as module+offset),
+textures with their description and how often each was read, written or bound as the render target, and a list of the latest calls
+with the presents the frame hook sees as markers. A block of `d3d11 probe:` lines every 30 s; the list of calls only in the first six.
+
+**What the test host taught about d3d11 (run 56g, 2026-12-13; verified there, not yet in the game):**
+- The immediate context's function table is **not** one table in d3d11.dll: it sits inside the context object (the object's first
+  pointer points 8 bytes further into itself; the log says "in no module"), and its entries point into d3d11.dll.
+- **d3d11 rewrites that table** at every `SwapDeviceContextState` (the meters' frame drawer swaps twice a frame; 8 of the 11 entries
+  change, to another set of d3d11 functions while the mod's state is in, and back) **and at every DXGI present** (counted: about 8
+  entries put back per present, none between the end of the frame work and the present call). A hook in that table therefore lasts
+  only until the next present or state swap.
+- So the probe watches the entries again, without a log line, right after the drawer swaps the game's state back
+  (`D3dProbeRewatch` in `frame_draw.cpp`) and when each present comes back on the presenting thread (`D3dProbeNotePresent(2)`),
+  plus a once-a-second look from the worker for a new table. With that, run 56g sees all 515 of the stand-in layer's copies (the
+  hidden game buffer, 2558x1360 format 24, into the real buffer 0) on the layer's thread, each followed by its present. The
+  meters' own draws are not seen (they run while the other set of entries is in).
+- The first block's counts line says how many entries were put back at each point; in the game it tells whether something other
+  than presents and the drawer's swaps rewrites the table.
+
+**What the owner's game log should show** (`[debug] d3d11_probe=1`, `display=frame`, Smooth Motion on, one race): the install lines
+(where the table is, what each entry was), then per block: which threads of NvPresent64.dll call what (copies, flushes, fence
+signals and waits, dispatches), which textures (the game's frame should be one of the size of the swap chain, read by a copy or as a
+shader input), and in the list of calls the order of NVIDIA's work against the presents. What each finding would mean for step 2:
+- A copy of the game's frame by NVIDIA on the immediate context (as the stand-in does): draw the meters into that texture just
+  before the copy, from the copy's hook. The hook would need the same re-watching after every present and state swap.
+- Only fence signals, flushes or nothing of the copies (NVIDIA reads the game's texture from its own Direct3D 12 queue through a
+  shared handle): drawing has to happen on the game's thread before the game hands its frame over, which the d3d11 hooks cannot
+  see; the next probe would look at the game thread's last OMSetRenderTargets before NVIDIA's signal.
+- Faults or a STOPPED line: the probe switched itself off; read the module and offset, change nothing else.
+
+**Cost:** off, two loads per present and one per drawer frame. On, every context call pays one address comparison; recorded calls
+take a few table lookups; each present and each drawer frame re-patches about 8 entries (two `VirtualProtect` calls each).
+
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,

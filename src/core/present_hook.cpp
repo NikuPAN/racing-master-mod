@@ -3,6 +3,7 @@
 #include "dxgi_probe.h"
 #include "frame.h"
 #include "log.h"
+#include "d3d11_probe.h"
 #include "present_probe.h"
 #include "vtable_patch.h"
 
@@ -390,15 +391,20 @@ HRESULT Presented(int entry, void* caller, bool viaLayer, IDXGISwapChain* swapCh
     if (t_presentDepth++ == 0) {
         if (g_probeOn) {
             const ProbeSlots slots = ProbeEnter(entry, caller, swapChain, syncInterval, flags);
+            if (g_d3dProbeOn) D3dProbeNotePresent(0);
             ProbeRecordOutcome(slots, FrameWork(swapChain, flags, viaLayer));
+            if (g_d3dProbeOn) D3dProbeNotePresent(1);
             const HRESULT result = original();
             ProbeLeave();
             --t_presentDepth;
             return result;
         }
+        if (g_d3dProbeOn) D3dProbeNotePresent(0);   // the d3d11 probe (d3d11_probe.h); off, one load each
         FrameWork(swapChain, flags, viaLayer);
+        if (g_d3dProbeOn) D3dProbeNotePresent(1);
     }
     const HRESULT result = original();
+    if (g_d3dProbeOn && t_presentDepth == 1) D3dProbeNotePresent(2);
     --t_presentDepth;
     return result;
 }
