@@ -1046,6 +1046,10 @@ try {
     Record 'd3d11 probe: the stand-in''s CopyResource has a call site in testhost.exe, seen at least 10 times (the probe follows d3d11 rewriting the context''s table)' ($probeLog -match 'd3d11 probe: call site \d+ at testhost\.exe\+0x[0-9A-F]+: CopyResource [1-9]\d+ times')
     Record 'd3d11 probe: the real swap chain''s buffer 0 was written into (the stand-in''s copy) and a game-sized texture read from' ($probeLog -match 'd3d11 probe: texture \d+ [0-9A-F]+ \(the swap chain''s buffer 0\): dimension 3, \d+x\d+, format \d+, [^;]*; read \d+, written [1-9]' -and $probeLog -match 'd3d11 probe: texture \d+ [0-9A-F]+: dimension 3, \d+x\d+, [^;]*; read [1-9]')
     Record 'd3d11 probe: the list of calls shows the copies and the presents' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} CopyResource\s+thread' -and $probeLog -match 'd3d11 probe:\s+\d+\.\d{3} Present\s+thread')
+    # Round 2 (after the game run of 2026-12-13): the calls carry the game's last full-size target and the fence, and a line counts the
+    # entries watched again inside the calls d3d11 leaves watched (the host has no fences; the columns must still be there).
+    Record 'd3d11 probe: each listed call names the game''s last full-size target and the fence with its value' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} CopyResource\s+thread \d+ context \d+ site \d+ read -?\d+ written -?\d+ target -?\d+ game -?\d+ fence -?\d+ value \d+')
+    Record 'd3d11 probe: a block counts the entries watched again inside the calls d3d11 leaves watched' ($probeLog.Contains('d3d11 probe: entries found put back and watched again inside the calls d3d11 leaves watched (before / after the call):'))
     Record 'd3d11 probe: nothing in the log is a fault or a mistake' (-not ($probeLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 

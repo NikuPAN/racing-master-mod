@@ -60,7 +60,11 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   (draw into the game's frame before NVIDIA's layer takes it). First a log-only `[debug] d3d11_probe=1` (`src/core/d3d11_probe.h`, run 56g) to
   learn how the layer takes the frame; one race from the owner, then step 2 is designed from the log. Found in the test host: d3d11 keeps
   the immediate context's function table inside the object and rewrites it at every present and every `SwapDeviceContextState`, so a hook
-  there must be put back after each (`present-probe.md`, "The d3d11 probe").
+  there must be put back after each (`present-probe.md`, "The d3d11 probe"). **The owner's race of 2026-12-13 19:53:** meters drawn into
+  3598 of 3598 presents and still blinking; NVIDIA's thread only waited, signalled and flushed on the game's context (never bound a
+  target), but the copy and draw entries were put back between every two presents, so copies were not seen. **Round 2 of the probe**
+  (same branch, log only): re-watching inside the hooks d3d11 leaves in place, fences with values, the game's own full-size render
+  targets; one more race from the owner, then step 2 (`present-probe.md`, "The game run of 2026-12-13" and "Round 2").
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.

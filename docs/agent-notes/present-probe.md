@@ -258,7 +258,7 @@ ResolveSubresource, Flush, Flush1, the fence Signal and Wait) through `PatchSlot
 program are skipped with one comparison; every other caller (NvPresent64.dll above all, other overlays, the mod's own drawing apart
 from its draws) is recorded with interlocked counts: per thread and method, per call site (return address, shown as module+offset),
 textures with their description and how often each was read, written or bound as the render target, and a list of the latest calls
-with the presents the frame hook sees as markers. A block of `d3d11 probe:` lines every 30 s; the list of calls only in the first six.
+with the presents the frame hook sees as markers. A block of `d3d11 probe:` lines every 30 s; the list of calls only in the first six (twelve since round 2).
 
 **What the test host taught about d3d11 (run 56g, 2026-12-13; verified there, not yet in the game):**
 - The immediate context's function table is **not** one table in d3d11.dll: it sits inside the context object (the object's first
@@ -288,6 +288,44 @@ shader input), and in the list of calls the order of NVIDIA's work against the p
 
 **Cost:** off, two loads per present and one per drawer frame. On, every context call pays one address comparison; recorded calls
 take a few table lookups; each present and each drawer frame re-patches about 8 entries (two `VirtualProtect` calls each).
+
+**The game run of 2026-12-13, 19:53-19:58 (hud 0.7.0 + the probe, `display=frame`, Smooth Motion on; the owner: "can still see the
+flickering").** Verified from `mod.log`:
+- The probe ran without a fault: one function table, 11 of 11 entries watched. The meters were drawn into **3598 of 3598** presents
+  in the 30 s of racing (none skipped, none failed), so the blink is not a frame the mod left out: something replaces the meters
+  after they are drawn, or shows a picture they were never drawn into.
+- Every present came from one NvPresent64.dll thread at a time (41980 in the menus, 44920 from the race's loading on), two per game
+  frame about 1.7 ms apart, then about 13-16 ms until the next pair. Between them NVIDIA called only **Wait** (once per pair, before
+  the first present), **Signal** (five per pair) and **Flush** (two per pair) on the game's immediate context, from three call sites
+  (`NvPresent64.dll+0x40991` Wait, `+0x4085B` Signal, `+0x47AAE` Flush). Order per pair: Wait, Signal, Flush, Present | Signal, Signal,
+  Flush, Signal, Present | Signal. **NVIDIA never bound a render target** on that context (OMSetRenderTargets stayed watched all
+  along). The second present of a pair has no Wait before it.
+- **The probe was blind to copies and draws:** 6 entries (Draw, Dispatch, both CopySubresourceRegion, CopyResource,
+  ResolveSubresource) were found put back at every present's arrival, i.e. d3d11 rewrote them between the re-watch after one present
+  and the next present. The five others (OMSetRenderTargets, Flush, Flush1, Signal, Wait) stayed. So a copy by NVIDIA on the immediate
+  context can not be ruled out from this run. Signal and CopySubresourceRegion1 also switched once to another d3d11 function
+  (`+0x1C2250`, `+0x1A7E00`: likely the variants with Direct3D's lock, which the meters switch on).
+- NVIDIA made three swap chains: the game window's (bound), one for a hidden 184x161 `InvisibleWindowClassNvPresent` window on
+  another device, and one with `CreateSwapChain` on a third device. So NVIDIA has a device of its own; the fences are how the two
+  devices hand work to each other.
+
+Guess (not verified): NVIDIA works out the in-between frame on its own device and writes it into the swap chain's buffer there,
+ordered only by fences; the meters' draw on the game's context before the second present is not ordered after that write, so now
+and then NVIDIA's picture lands on top of the meters.
+
+**Round 2 of the probe (2026-12-13, same branch, log only):** to see what the first run could not. (1) The entries are watched
+again inside the five hooks d3d11 leaves in place, before and after the original call (`RewatchAround`), **on the presenting
+thread only** (the drawer's thread: a re-watch from another thread could fall between the drawer's two state swaps, when d3d11 has
+other functions in the table, and a hook already under way there would call the wrong one), and a block line counts
+which call found them put back ("before / after the call"): it says what rewrites them and keeps the copies watched between
+NVIDIA's waits and signals. (2) Signal and Wait record their fence (by number, `fence N` lines) and value. (3) The game's own
+OMSetRenderTargets are counted by thread (is NVIDIA's presenting thread the game's render thread?), and a render target of the swap
+chain's size that the game binds is given a texture slot; every listed call names the last one (`game N`), and each texture line
+says how often the game bound it. That texture is the candidate for the game's frame as handed to NVIDIA. The list of calls is now
+in the first twelve blocks. What step 2 then does: if NVIDIA copies on the game's context, draw before the copy; if it reads the
+game's full-size texture after a Signal, draw into that texture just before that Signal (from the Signal hook, taking turns under
+Direct3D's lock), so both the real and the in-between frames are made from a frame that holds the meters. Cost on: the game's own
+OMSetRenderTargets now pays a thread lookup, one table look and, for an unknown target, one `GetDesc`.
 
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one

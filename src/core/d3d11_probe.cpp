@@ -43,14 +43,23 @@ ULONG_PTR g_makerBase = 0, g_makerEnd = 0;   // the module that asked for the sw
 ULONG_PTR g_selfBase = 0, g_selfEnd = 0;     // this DLL (the meters' own drawing)
 void* g_backBuffer = nullptr;                // identity only (no reference held): that swap chain's buffer 0 at install
 
-constexpr int kThreads = 8, kContexts = 4, kTextures = 24, kSites = 64, kEvents = 4096, kEventsShown = 64, kBlocksWithEvents = 6;
+constexpr int kThreads = 16, kContexts = 4, kTextures = 32, kFences = 8, kSites = 64, kEvents = 4096, kEventsShown = 64,
+              kBlocksWithEvents = 12;
 volatile LONG g_threadIds[kThreads];
 void* volatile g_contexts[kContexts];
+void* volatile g_fences[kFences];
 volatile LONG64 g_counts[kMethods][kThreads + 1];   // the last column: a thread beyond the table
+volatile LONG64 g_gameTargets[kThreads + 1];        // the game's own OMSetRenderTargets calls, by thread (counted, not recorded)
 volatile LONG64 g_recorded = 0;
 volatile LONG g_putBack = 0;     // entries found put back to d3d11's own and watched again by the worker (D3dProbeTick)
 volatile LONG64 g_rewatched = 0;  // the same after the frame drawer's state swaps (D3dProbeRewatch)
 volatile LONG64 g_putBackAtPresent[3];   // entries found put back when a present arrives, and after the frame work (counted only)
+// Entries found put back and watched again inside the hooks that d3d11 leaves alone (the game run of 2026-12-13: Draw, Dispatch and
+// the copies were put back between every two presents, so a copy there went unseen): [method][0] before the original call, [1] after.
+volatile LONG64 g_putBackAround[kMethods][2];
+UINT g_backWidth = 0, g_backHeight = 0;   // the swap chain's size: the game's own render targets of that size are noted
+volatile LONG g_lastGameTarget = -1;      // the texture slot of the last such render target the game bound
+volatile LONG g_presentThread = 0;        // the thread of the last present the frame hook saw (D3dProbeNotePresent)
 
 struct Site {
     void* volatile address;   // the return address of the call
@@ -65,14 +74,15 @@ struct Texture {
     volatile LONG described;   // 0 not yet, 1 being written, 2 done
     UINT width, height, format, bind, misc, usage, mips, samples;
     int dimension;
-    volatile LONG64 asSource, asDest, asTarget;
+    volatile LONG64 asSource, asDest, asTarget, asGameTarget;
 };
 Texture g_textures[kTextures];
 
 // One call. A slot written by two threads at once may mix (a diagnostic; the counts above are exact).
 struct Event {
-    LONG64 tick;   // QueryPerformanceCounter
-    signed char method, thread, context, site, source, dest, target, pad;
+    LONG64 tick;    // QueryPerformanceCounter
+    UINT64 value;   // Signal and Wait: the fence value
+    signed char method, thread, context, site, source, dest, target, fence, gameTarget, pad[7];
 };
 Event g_events[kEvents];
 volatile LONG64 g_eventCount = 0;
@@ -221,9 +231,49 @@ void Push(const Event& e) {
     g_events[index % kEvents] = e;
 }
 
-// Every hook ends here for a call from outside the skipped range. `newTarget`: OMSetRenderTargets' first view.
+// The game's own OMSetRenderTargets (from the skipped range): counted by thread, and a first view whose texture has the swap chain's
+// size is noted as the game's last full-size target (the candidate for the frame it hands to NVIDIA's layer). Only such textures get a
+// slot; a texture seen before is found without asking d3d11 again.
+void NoteGameTarget(ID3D11RenderTargetView* view) {
+    if (!g_d3dProbeOn) return;
+    __try {
+        InterlockedIncrement64(&g_gameTargets[ThreadSlot()]);
+        if (!view || !g_backWidth) return;
+        ID3D11Resource* resource = nullptr;
+        view->GetResource(&resource);
+        if (!resource) return;
+        int slot = -1;
+        for (int i = 0; i < kTextures; ++i) {
+            void* const seen = g_textures[i].id;
+            if (!seen) break;
+            if (seen == resource) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0) {
+            D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+            resource->GetType(&dimension);
+            if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+                D3D11_TEXTURE2D_DESC desc = {};
+                static_cast<ID3D11Texture2D*>(resource)->GetDesc(&desc);
+                if (desc.Width == g_backWidth && desc.Height == g_backHeight) slot = TextureSlot(resource);
+            }
+        }
+        resource->Release();
+        if (slot >= 0 && slot < kTextures) {
+            InterlockedIncrement64(&g_textures[slot].asGameTarget);
+            InterlockedExchange(&g_lastGameTarget, slot);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange(&g_d3dProbeOn, 0);
+    }
+}
+
+// Every hook ends here for a call from outside the skipped range. `newTarget`: OMSetRenderTargets' first view; `fence` and `value`:
+// Signal's and Wait's.
 void Record(int method, void* returnAddress, ID3D11DeviceContext* context, ID3D11Resource* source, ID3D11Resource* dest,
-            ID3D11RenderTargetView* newTarget) {
+            ID3D11RenderTargetView* newTarget, ID3D11Fence* fence = nullptr, UINT64 value = 0) {
     if (!g_d3dProbeOn) return;
     __try {
         const auto caller = reinterpret_cast<ULONG_PTR>(returnAddress);
@@ -249,6 +299,9 @@ void Record(int method, void* returnAddress, ID3D11DeviceContext* context, ID3D1
         e.source = Small(src);
         e.dest = Small(dst);
         e.target = Small(target);
+        e.fence = Small(PointerSlot(g_fences, kFences, fence));
+        e.value = value;
+        e.gameTarget = Small(g_lastGameTarget);
         if (src >= 0 && src < kTextures) InterlockedIncrement64(&g_textures[src].asSource);
         if (dst >= 0 && dst < kTextures) InterlockedIncrement64(&g_textures[dst].asDest);
         if (target >= 0 && target < kTextures) InterlockedIncrement64(&g_textures[target].asTarget);
@@ -278,6 +331,22 @@ Fn Original(const void* context) {
     return reinterpret_cast<Fn>(OriginalFor(context, M));
 }
 
+LONG64 RewatchNow();
+
+// Inside the hooks d3d11 leaves in place: watches again what was put back, counted by the call and whether before (`after` 0) or after
+// it. Only on the thread that presents (NVIDIA's in the game), the thread the meters' drawer runs on, so a re-watch never falls between
+// the drawer's two state swaps: while its state is in, d3d11 has other functions in the table, and a hook of another thread already
+// under way would call the wrong one.
+void RewatchAround(int method, int after) {
+    if (!g_d3dProbeOn || !g_context || static_cast<LONG>(GetCurrentThreadId()) != g_presentThread) return;
+    __try {
+        const LONG64 switched = RewatchNow();
+        if (switched) InterlockedAdd64(&g_putBackAround[method][after], switched);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange(&g_d3dProbeOn, 0);
+    }
+}
+
 void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* c, UINT count, UINT start) {
     void* const from = _ReturnAddress();
     if (Watched(from)) Record(kDraw, from, c, nullptr, nullptr, nullptr);
@@ -286,8 +355,14 @@ void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* c, UINT count, UINT start) 
 void STDMETHODCALLTYPE HookOMSetRenderTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* const* views,
                                               ID3D11DepthStencilView* depth) {
     void* const from = _ReturnAddress();
-    if (Watched(from)) Record(kOMSetRenderTargets, from, c, nullptr, nullptr, n > 0 && views ? views[0] : nullptr);
+    RewatchAround(kOMSetRenderTargets, 0);
+    if (Watched(from)) {
+        Record(kOMSetRenderTargets, from, c, nullptr, nullptr, n > 0 && views ? views[0] : nullptr);
+    } else {
+        NoteGameTarget(n > 0 && views ? views[0] : nullptr);
+    }
     Original<kOMSetRenderTargets, decltype(&HookOMSetRenderTargets)>(c)(c, n, views, depth);
+    RewatchAround(kOMSetRenderTargets, 1);
 }
 void STDMETHODCALLTYPE HookDispatch(ID3D11DeviceContext* c, UINT x, UINT y, UINT z) {
     void* const from = _ReturnAddress();
@@ -313,8 +388,10 @@ void STDMETHODCALLTYPE HookResolveSubresource(ID3D11DeviceContext* c, ID3D11Reso
 }
 void STDMETHODCALLTYPE HookFlush(ID3D11DeviceContext* c) {
     void* const from = _ReturnAddress();
+    RewatchAround(kFlush, 0);
     if (Watched(from)) Record(kFlush, from, c, nullptr, nullptr, nullptr);
     Original<kFlush, decltype(&HookFlush)>(c)(c);
+    RewatchAround(kFlush, 1);
 }
 void STDMETHODCALLTYPE HookCopySubresourceRegion1(ID3D11DeviceContext1* c, ID3D11Resource* dst, UINT dstSub, UINT x, UINT y, UINT z,
                                                   ID3D11Resource* src, UINT srcSub, const D3D11_BOX* box, UINT flags) {
@@ -324,18 +401,26 @@ void STDMETHODCALLTYPE HookCopySubresourceRegion1(ID3D11DeviceContext1* c, ID3D1
 }
 void STDMETHODCALLTYPE HookFlush1(ID3D11DeviceContext3* c, D3D11_CONTEXT_TYPE type, HANDLE event) {
     void* const from = _ReturnAddress();
+    RewatchAround(kFlush1, 0);
     if (Watched(from)) Record(kFlush1, from, c, nullptr, nullptr, nullptr);
     Original<kFlush1, decltype(&HookFlush1)>(c)(c, type, event);
+    RewatchAround(kFlush1, 1);
 }
 HRESULT STDMETHODCALLTYPE HookSignal(ID3D11DeviceContext4* c, ID3D11Fence* fence, UINT64 value) {
     void* const from = _ReturnAddress();
-    if (Watched(from)) Record(kSignal, from, c, nullptr, nullptr, nullptr);
-    return Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);
+    RewatchAround(kSignal, 0);
+    if (Watched(from)) Record(kSignal, from, c, nullptr, nullptr, nullptr, fence, value);
+    const HRESULT hr = Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);
+    RewatchAround(kSignal, 1);
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HookWait(ID3D11DeviceContext4* c, ID3D11Fence* fence, UINT64 value) {
     void* const from = _ReturnAddress();
-    if (Watched(from)) Record(kWait, from, c, nullptr, nullptr, nullptr);
-    return Original<kWait, decltype(&HookWait)>(c)(c, fence, value);
+    RewatchAround(kWait, 0);
+    if (Watched(from)) Record(kWait, from, c, nullptr, nullptr, nullptr, fence, value);
+    const HRESULT hr = Original<kWait, decltype(&HookWait)>(c)(c, fence, value);
+    RewatchAround(kWait, 1);
+    return hr;
 }
 
 void* const kHooks[kPresent] = {
@@ -438,6 +523,10 @@ bool D3dProbeInstall(IDXGISwapChain* real, HMODULE maker) {
     ID3D11Texture2D* buffer = nullptr;
     if (SUCCEEDED(real->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&buffer))) && buffer) {
         g_backBuffer = buffer;
+        D3D11_TEXTURE2D_DESC desc = {};
+        buffer->GetDesc(&desc);
+        g_backWidth = desc.Width;
+        g_backHeight = desc.Height;
         buffer->Release();
     }
 
@@ -532,6 +621,7 @@ void D3dProbeNotePresent(int after) {
             if (putBack) InterlockedAdd64(&g_putBackAtPresent[after ? 1 : 0], putBack);
         }
         if (after != 1) return;
+        InterlockedExchange(&g_presentThread, static_cast<LONG>(GetCurrentThreadId()));
         const int thread = ThreadSlot();
         InterlockedIncrement64(&g_counts[kPresent][thread]);
         Event e = {};
@@ -540,7 +630,8 @@ void D3dProbeNotePresent(int after) {
         e.tick = now.QuadPart;
         e.method = Small(kPresent);
         e.thread = Small(thread);
-        e.context = e.site = e.source = e.dest = e.target = -1;
+        e.context = e.site = e.source = e.dest = e.target = e.fence = -1;
+        e.gameTarget = Small(g_lastGameTarget);
         Push(e);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         InterlockedExchange(&g_d3dProbeOn, 0);
@@ -555,6 +646,13 @@ void D3dProbeReport() {
         g_tableCount, static_cast<LONG64>(g_rewatched), g_putBack, static_cast<LONG64>(g_putBackAtPresent[0]),
         static_cast<LONG64>(g_putBackAtPresent[1]), static_cast<LONG64>(g_putBackAtPresent[2]));
     char line[900];
+    int put = snprintf(line, sizeof(line), "d3d11 probe: entries found put back and watched again inside the calls d3d11 leaves watched "
+                                         "(before / after the call):");
+    for (int m = 0; m < kPresent && put > 0 && put < 800; ++m) {
+        const LONG64 before = g_putBackAround[m][0], after = g_putBackAround[m][1];
+        if (before || after) put += snprintf(line + put, sizeof(line) - static_cast<size_t>(put), " %s %lld / %lld", kNames[m], before, after);
+    }
+    Log("%s", line);
     for (int t = 0; t <= kThreads; ++t) {
         const LONG id = t < kThreads ? g_threadIds[t] : 0;
         if (t < kThreads && id == 0) continue;
@@ -568,6 +666,11 @@ void D3dProbeReport() {
                 any = true;
             }
         }
+        if (g_gameTargets[t] && n > 0 && n < 800) {
+            n += snprintf(line + n, sizeof(line) - static_cast<size_t>(n), "; the game's own OMSetRenderTargets %lld",
+                          static_cast<LONG64>(g_gameTargets[t]));
+            any = true;
+        }
         if (any) Log("%s", line);
     }
     char where[MAX_PATH * 3 + 32];
@@ -578,13 +681,17 @@ void D3dProbeReport() {
         Log("d3d11 probe: call site %d at %s: %s %lld times, thread bits 0x%lX", i, where,
             s.method >= 0 && s.method < kMethods ? kNames[s.method] : "?", static_cast<LONG64>(s.count), static_cast<unsigned long>(s.threads));
     }
+    for (int i = 0; i < kFences; ++i) {
+        if (g_fences[i]) Log("d3d11 probe: fence %d %p", i, g_fences[i]);
+    }
     for (int i = 0; i < kTextures; ++i) {
         const Texture& t = g_textures[i];
         if (!t.id || t.described != 2) continue;
         Log("d3d11 probe: texture %d %p%s: dimension %d, %ux%u, format %u, bind 0x%X, misc 0x%X, usage %u, mips %u, samples %u; "
-            "read %lld, written %lld, the render target at %lld calls",
+            "read %lld, written %lld, the render target at %lld calls, the game's own render target %lld times",
             i, t.id, t.id == g_backBuffer ? " (the swap chain's buffer 0)" : "", t.dimension, t.width, t.height, t.format, t.bind, t.misc,
-            t.usage, t.mips, t.samples, static_cast<LONG64>(t.asSource), static_cast<LONG64>(t.asDest), static_cast<LONG64>(t.asTarget));
+            t.usage, t.mips, t.samples, static_cast<LONG64>(t.asSource), static_cast<LONG64>(t.asDest), static_cast<LONG64>(t.asTarget),
+            static_cast<LONG64>(t.asGameTarget));
     }
     // The last calls, oldest first: at most kEventsShown, only those since the last block, in the first blocks only.
     const LONG64 total = g_eventCount;
@@ -593,14 +700,16 @@ void D3dProbeReport() {
         if (from < g_reportedEvents) from = g_reportedEvents;
         if (from < total - kEvents) from = total - kEvents;
         const LONG64 base = g_events[from % kEvents].tick;
-        Log("d3d11 probe: the last %lld calls (milliseconds from the first; thread, context, call site and textures by the numbers above; "
-            "read: copied from, or the shader's first input; written: copied into, or the new render target; target: bound at the call):",
+        Log("d3d11 probe: the last %lld calls (milliseconds from the first; thread, context, call site, textures and fences by the numbers "
+            "above; read: copied from, or the shader's first input; written: copied into, or the new render target; target: bound at the "
+            "call; game: the full-size texture the game itself bound last; fence and value: Signal's and Wait's):",
             total - from);
         for (LONG64 i = from; i < total; ++i) {
             const Event& e = g_events[i % kEvents];
             const LONG64 us = (e.tick - base) * 1000 / g_qpcPerMs;
-            Log("d3d11 probe:   %5lld.%03lld %-22s thread %d context %d site %d read %d written %d target %d", us / 1000, us % 1000,
-                e.method >= 0 && e.method < kMethods ? kNames[e.method] : "?", e.thread, e.context, e.site, e.source, e.dest, e.target);
+            Log("d3d11 probe:   %5lld.%03lld %-22s thread %d context %d site %d read %d written %d target %d game %d fence %d value %llu",
+                us / 1000, us % 1000, e.method >= 0 && e.method < kMethods ? kNames[e.method] : "?", e.thread, e.context, e.site, e.source,
+                e.dest, e.target, e.gameTarget, e.fence, static_cast<unsigned long long>(e.value));
         }
     }
     g_reportedEvents = total;
