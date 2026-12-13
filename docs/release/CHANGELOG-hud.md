@@ -2,21 +2,23 @@
 
 Separate from the music player's releases. Tags are `hud-vX.Y.Z`.
 
-## 0.7.0 (not released yet)
+## 0.7.0 (2026-12-13)
 
 The Supra A80's extra output, shown on the power bar.
 
 - **The A80's second boost gauge is gone.** It copied the -0.5 to 2.0 bar dial in the A80's cockpit, but the game has no such pressure, only a switch that gives the engine 40% more output. Now the `pro` skin's power bar turns blue while that extra output is on and back to orange when it goes off.
 - Skin makers get `picture_extra=` on a bar: the picture shown while the car's extra output is on.
+- **Not fixed yet:** with `display=frame` and NVIDIA Smooth Motion on, the whole gauge still blinks now and then, and recordings show it too. If it bothers you, turn Smooth Motion off, or use the default `display=window`, which does not blink (but a recording of the game window alone does not show it).
 
 Update by replacing `version.dll` and copying the `skins` folder again (the `pro` skin changed).
 
-## 0.7.0（尚未發布）繁體中文
+## 0.7.0 (2026-12-13) 繁體中文
 
 Supra A80 的額外輸出，改用功率條顯示。
 
 - **拿掉 A80 的第二個增壓錶。**那個錶是照著 A80 座艙裡 -0.5 到 2.0 bar 的錶做的，但遊戲裡其實沒有這個壓力，只有一個讓引擎多 40% 輸出的開關。現在改成：額外輸出觸發時，`pro` 外觀的功率條會變成藍色，結束後變回橘色。
 - 製作外觀的人可以在功率條（`type=bar`）上使用 `picture_extra=`：額外輸出觸發時，改顯示這張圖。
+- **還沒解決：**使用 `display=frame` 又開著 NVIDIA Smooth Motion 時，整組儀表偶爾還是會閃一下，錄影裡也看得到。介意的話，可以關掉 Smooth Motion，或改用預設的 `display=window`，這樣就不會閃（只是單獨錄遊戲視窗時錄不到儀表）。
 
 更新時請替換 `version.dll`，並重新複製一次 `skins` 資料夾（`pro` 外觀有變動）。
 
