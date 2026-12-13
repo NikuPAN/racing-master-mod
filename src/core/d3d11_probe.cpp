@@ -461,7 +461,9 @@ void NoteFence(ID3D11Fence* fence, UINT64 value, bool wait) {
 
 HRESULT STDMETHODCALLTYPE HookSignal(ID3D11DeviceContext4* c, ID3D11Fence* fence, UINT64 value) {
     void* const from = _ReturnAddress();
-    if (fence && fence == g_ours) return Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);   // the probe's own
+    if (fence && (fence == g_ours || In(reinterpret_cast<ULONG_PTR>(from), g_selfBase, g_selfEnd))) {
+        return Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);   // the probe's own, or the frame drawer's (frame_draw.h)
+    }
     RewatchAround(kSignal, 0);
     if (Watched(from)) NoteFence(fence, value, false);
     if (Watched(from)) Record(kSignal, from, c, nullptr, nullptr, nullptr, fence, value);

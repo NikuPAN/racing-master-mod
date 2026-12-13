@@ -760,6 +760,7 @@ try {
     Record 'present probe: Windows'' own present count of the game''s swap chain is reported and moves' ($probe -match 'Windows counted [1-9]\d* presents of the game''s swap chain')
     Record 'present probe: flags and sync intervals are listed' ($probe -match 'present probe: flags: none \d+.*; sync interval: 0 x\d+')
     Record 'Smooth Motion check: one plain line when its DLL is loaded (here a stand-in name)' (([regex]::Matches($probe, 'NVIDIA Smooth Motion is on for this game')).Count -eq 1)
+    Record 'Smooth Motion: the drawing is followed by a fence signal of the mod''s own (frame_draw.h, SetSignalAfterDraw; on by default)' ($probe.Contains('the panel takes turns with the game while it draws (Direct3D''s own lock') -and $probe.Contains('; a fence of the mod''s own is signalled after each drawing'))
     Record 'Smooth Motion: the panel says once that it takes turns with the game, and why it could not never comes up' (([regex]::Matches($probe, 'panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws \(Direct3D''s own lock (was already on|was off and is now on)\)')).Count -eq 1 -and -not $probe.Contains('offers no lock'))
     # The mod notes every swap chain made after its start (creation_watch.h): the host's own, made
     # through the factory as the game makes its, is seen and found to be an ordinary one.

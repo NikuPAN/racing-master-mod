@@ -11,6 +11,7 @@
 
 #include "creation_watch.h"
 #include "d3d11_probe.h"
+#include "frame_draw.h"
 #include "layer_search.h"
 #include "log.h"
 #include "present_hook.h"
@@ -171,6 +172,11 @@ DWORD WINAPI ModThread(LPVOID) {
     // installed, starting with the creation watch, which must be there before the game makes its swap chain (so that a driver's
     // layer such as NVIDIA Smooth Motion's is seen as it is made).
     const bool inFrame = settings.meters.enabled && settings.meters.display == 2;
+    frame_draw::SetSignalAfterDraw(settings.signalAfterDraw);
+    if (!settings.signalAfterDraw) {
+        Log("settings: signal_after_draw=0 under [debug]: with NVIDIA Smooth Motion the drawing is not followed by a fence signal (as "
+            "before 0.7.1), for comparing recordings");
+    }
     if (settings.d3d11Probe) {
         Log(inFrame ? "d3d11 probe: asked for ([debug] d3d11_probe=1); it starts once NVIDIA Smooth Motion is seen and the game's frames arrive"
                     : "d3d11 probe: asked for ([debug] d3d11_probe=1) but stays off: it works only with display=frame under [meters]");

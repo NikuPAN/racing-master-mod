@@ -17,6 +17,9 @@ namespace {
 ID3D11Device* g_device = nullptr;          // AddRef'd; compared with the swap chain's device every frame
 ID3DDeviceContextState* g_state = nullptr; // our pipeline state; holds no bindings between frames
 volatile int* volatile g_faultTarget = nullptr;   // written through for the test host's deliberate fault (it stays null)
+ID3D11Fence* g_fence = nullptr;            // ours, on g_device, signalled after drawing under Smooth Motion; null without fences
+UINT64 g_fenceValue = 0;
+volatile LONG g_signalAfterDraw = 1;       // SetSignalAfterDraw (worker); read on the frame thread
 
 }  // namespace
 
@@ -52,11 +55,32 @@ DeviceResult CreateDeviceObjects(ID3D11Device* device, HRESULT* hr) {
     }
     device->AddRef();
     g_device = device;
+    // A fence of our own for SetSignalAfterDraw; a device without fences (before Windows 10's 1703 runtime) just goes without.
+    ID3D11Device5* device5 = nullptr;
+    if (SUCCEEDED(device->QueryInterface(__uuidof(ID3D11Device5), reinterpret_cast<void**>(&device5))) && device5) {
+        if (FAILED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), reinterpret_cast<void**>(&g_fence)))) {
+            g_fence = nullptr;
+        }
+        device5->Release();
+    }
+    g_fenceValue = 0;
     return DeviceResult::Ok;
+}
+
+void SetSignalAfterDraw(bool on) {
+    InterlockedExchange(&g_signalAfterDraw, on ? 1 : 0);
+}
+
+bool SignalsAfterDraw() {
+    return g_fence && g_signalAfterDraw;
 }
 
 void ReleaseDeviceObjects() {
     ImGui_ImplDX11_Shutdown();
+    if (g_fence) {
+        g_fence->Release();
+        g_fence = nullptr;
+    }
     if (g_state) {
         g_state->Release();
         g_state = nullptr;
@@ -155,6 +179,15 @@ void RenderSwapped(FrameRefs& refs, bool testFault) {
     refs.gameState->Release();
     refs.gameState = nullptr;
     if (refs.lock) {
+        // NVIDIA Smooth Motion: our fence right behind the drawing (SetSignalAfterDraw says why). Never waited on.
+        if (g_fence && g_signalAfterDraw) {
+            ID3D11DeviceContext4* context4 = nullptr;
+            if (SUCCEEDED(refs.context->QueryInterface(__uuidof(ID3D11DeviceContext4), reinterpret_cast<void**>(&context4))) &&
+                context4) {
+                context4->Signal(g_fence, ++g_fenceValue);
+                context4->Release();
+            }
+        }
         refs.lock->Leave();   // the game's turn again
         refs.lock->Release();
         refs.lock = nullptr;

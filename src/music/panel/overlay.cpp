@@ -518,7 +518,8 @@ bool TakeTurnsWithGame(FrameRefs& refs) {
     if (!g_turnsLogged) {
         g_turnsLogged = true;
         Log("panel: NVIDIA Smooth Motion is on, so the panel takes turns with the game while it draws (Direct3D's "
-            "own lock %s)", wasOn ? "was already on" : "was off and is now on");
+            "own lock %s)%s", wasOn ? "was already on" : "was off and is now on",
+            frame_draw::SignalsAfterDraw() ? "; a fence of the mod's own is signalled after each drawing" : "");
     }
     return true;
 }

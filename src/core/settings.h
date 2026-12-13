@@ -80,6 +80,9 @@ struct Settings {
     bool presentProbe = false;
     // [debug] d3d11_probe=1: the d3d11 probe (d3d11_probe.h), a diagnostic of the hud build with display=frame; off by default.
     bool d3d11Probe = false;
+    // [debug] signal_after_draw=0: no fence signal after drawing under NVIDIA Smooth Motion (frame_draw.h, SetSignalAfterDraw), for
+    // comparing recordings with and without it; on by default.
+    bool signalAfterDraw = true;
     UiSettings ui;
     MeterSettings meters;
 };

@@ -160,8 +160,9 @@ bool TakeTurnsWithGame(FrameRefs& refs) {
     }
     if (!g_turnsLogged) {
         g_turnsLogged = true;
-        Log("meters: NVIDIA Smooth Motion is on, so the meters take turns with the game while they draw (Direct3D's own lock %s)",
-            wasOn ? "was already on" : "was off and is now on");
+        Log("meters: NVIDIA Smooth Motion is on, so the meters take turns with the game while they draw (Direct3D's own lock %s)%s",
+            wasOn ? "was already on" : "was off and is now on",
+            frame_draw::SignalsAfterDraw() ? "; a fence of the mod's own is signalled after each drawing" : "");
     }
     return true;
 }

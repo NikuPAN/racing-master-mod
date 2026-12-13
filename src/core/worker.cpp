@@ -1,6 +1,7 @@
 #include "worker.h"
 
 #include "creation_watch.h"
+#include "frame_draw.h"
 #include "game_close.h"
 #include "log.h"
 #include "present_hook.h"
@@ -594,6 +595,11 @@ DWORD WINAPI ModThread(LPVOID) {
                 Log("test host: a deliberate fault is scheduled for frame %u", options.testFaultAtFrame);
             }
         }
+    }
+    frame_draw::SetSignalAfterDraw(settings.signalAfterDraw);
+    if (!settings.signalAfterDraw) {
+        Log("settings: signal_after_draw=0 under [debug]: with NVIDIA Smooth Motion the drawing is not followed by a fence signal (as "
+            "before 0.7.1), for comparing recordings");
     }
     if (settings.presentProbe) {
         // Before the hook exists, so every present it sees is recorded.

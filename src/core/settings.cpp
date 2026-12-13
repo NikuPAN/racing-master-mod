@@ -198,9 +198,14 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
             Log("settings: \"d3d11_probe=%s\" under [debug] is not 0 or 1 (in %s); the d3d11 probe stays off", value, path8);
             settings->d3d11Probe = false;
         }
+    } else if (_stricmp(key, "signal_after_draw") == 0) {
+        if (!ParseSwitch(value, &settings->signalAfterDraw)) {
+            Log("settings: \"signal_after_draw=%s\" under [debug] is not 0 or 1 (in %s); it stays on", value, path8);
+            settings->signalAfterDraw = true;
+        }
     } else {
-        Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the known ones are present_probe and d3d11_probe", key,
-            path8);
+        Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the known ones are present_probe, d3d11_probe and "
+            "signal_after_draw", key, path8);
     }
 }
 

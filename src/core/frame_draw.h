@@ -49,7 +49,17 @@ TurnStep TakeTurnsWithGame(FrameRefs& refs, bool* wasOn);
 
 // Our state in, the render target bound, ImGui's draw data rendered (also uploads new glyphs), ClearState (our state lets go of
 // the back buffer), the game's state back, refs.gameState released and nulled, then the lock left if held. `testFault`: the
-// test host's deliberate fault (an access violation while our state is swapped in), never in the game.
+// test host's deliberate fault (an access violation while our state is swapped in), never in the game. With the lock held
+// (NVIDIA Smooth Motion) and SetSignalAfterDraw on, a fence of our own is signalled on the context before the lock is left.
 void RenderSwapped(FrameRefs& refs, bool testFault);
+
+// NVIDIA Smooth Motion (2026-12-13, docs/agent-notes/present-probe.md, "The recordings of round 3"): signal a fence of our own
+// right after drawing on NVIDIA's thread. Round 3 of the d3d11 probe did exactly that, and the owner's two recordings with it
+// lost the whole gauge in 0 and 2 frames where the two recordings of the same day without it lost it in 114 and 47. Why it
+// helps is not known yet (a guess: the signal makes the driver hand our drawing to the graphics card at once). Nothing ever
+// waits on the fence, so it cannot stall anything. Worker thread, before the frames: [debug] signal_after_draw, on by default.
+void SetSignalAfterDraw(bool on);
+// Whether that signal happens on this device (on, and the device has fences). Frame thread, for the callers' log lines.
+bool SignalsAfterDraw();
 
 }  // namespace frame_draw
