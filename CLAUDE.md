@@ -67,10 +67,13 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   targets; one more race from the owner, then step 2 (`present-probe.md`, "The game run of 2026-12-13" and "Round 2").
   **Round 2's race (20:23):** still no copy or draw by NVIDIA, and the game never uses that context: the swap chain the mod draws into
   is on NVIDIA's own device, the game renders on another one the mod cannot reach within the rules, so "draw before Smooth Motion" is
-  not possible as planned. Open: the owner's choice of the next step (`present-probe.md`, "The game run of round 2").
+  not possible as planned. The owner chose "test the cover-up guess": **round 3** (log only) samples every fence's progress at each
+  present, before and after the meters, plus a fence of the probe's own signalled after them (`present-probe.md`, "Round 3").
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.
+- **Next after the flicker fix (the owner, 2026-12-13):** the meters fade in when they appear and fade out when they go (a race starts
+  or ends, the pause menu, a hotkey). Not designed yet: the length of the fade and whether every hide fades are the owner's to choose.
 - **Next (the owner, 2026-12-05):** a skin-making guide for players, `docs/skins.md`, Chinese first
   (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
