@@ -231,6 +231,24 @@ object found in memory**, not even to confirm it; and do not patch its table on 
 to learn which object and which table the game is really handed, or give up attaching and keep the frames NVIDIA shows.
 The owner chose (2026-12-05) to stop there: fix the one-second gap and release.
 
+**The recordings of 2026-12-13 (hud 0.6.0 with the blue bar, `display=frame`, Smooth Motion on).** The owner recorded two races with
+Xbox Game Bar (`%USERPROFILE%\Videos\Captures`, 2560x1372, about 60 frames a second of the game's 120; 118 s and 78 s). Measured with
+ffmpeg (from the `imageio_ffmpeg` Python package) and a script that crops the gauge (640x640 at 1920,732 for the bottom-right corner,
+scaled to 320) and scores each frame by the share of the gauge's fixed white print (numbers, labels, rim; pixels white in 70 % of the
+frames within +-60) still white, per zone (tyres, each half of the dial, G meter). Findings: **the whole gauge goes in one frame, every
+zone at once, never part of it**; counted only where a neighbouring frame has the gauge (long low runs were checked by eye and are the
+score's own mistakes): 94 frames in 118 s (about one every 1.3 s) and 23 in 78 s (one every 3.4 s), most single, some stretches every
+other frame. In the frames without the gauge **the road differs from the frames either side** (lane lines in other places), so they
+are pictures the mod never drew on (or that were written after the mod drew), not the mod's frames with the gauge rubbed out. The
+mod's own log for the same run shows every frame through the hook drawn (about 3600 of 3600 in each 30 s while driving; once 6
+passed on from a second thread). NVIDIA's Linux driver documentation on Smooth Motion (README, "NVIDIA Smooth Motion", driver
+595.58.03): "The layer presents from an asynchronous compute queue which can cause issues with third party overlays" (there,
+`NVPRESENT_QUEUE_FAMILY=1` makes it present from a graphics queue; no such switch is documented for Windows). What is a guess: that
+the Windows layer also finishes or presents its in-between frames on a queue the mod's Direct3D 11 drawing is not ordered with.
+What it means: drawing at the very last step (DXGI's Present, where the mod draws today) cannot be made reliable from the mod's side;
+the cure that fits is drawing into the game's own frame before NVIDIA takes it, so the in-between frames are made from frames that
+already hold the meters.
+
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,

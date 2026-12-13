@@ -49,11 +49,16 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   clock `+0xF430` starting again with the car standing now counts as a new attempt (`SameCarRestarted`; seen in the game 2026-12-05 20:45). The
   even spacing was checked in the test host only. The Chinese of the 0.6.0 changelog and the meters page went out without the owner's separate read
   (the owner had said "looks good so far"). `capture=1` is still set in the owner's `settings.ini` (old copy `settings.ini.before-capture`).
-- **The A80's extra output on the power bar (branch `meters/power-lamp`, 2026-12-06, not pushed; built, not yet in the game):** the owner, after
-  0.6.0: the second boost gauge was "so fake"; asked for a light that extra power triggered and chose, of the offered looks, the pro skin's power bar
-  turning blue while the A80's x1.4 switch is on (A80 switch only, not the drift boost `+0xF558`; blue over purple, green and red). `picture_extra=` on a
-  bar (`meters-skins.md`), `power_fill_extra.png`, the second gauge's four elements removed. Changelog 0.7.0 drafted, not released; the 0.6.0 text was
-  corrected and pushed the same day (22a7cd9: an A80-only switch drawn as a gauge, not a second turbo; one boost gauge does not mean one turbo).
+- **Meters 0.7.0 released (tag `hud-v0.7.0`, 2026-12-13, the owner's word: "it looks like the mod is good to release"; branch `meters/power-lamp`
+  fast-forwarded into main and pushed; full suite 1095 of 1095; the public zip was downloaded and checked: SHA-256, FileVersion 0.7.0, the pro skin as
+  in the repository, the music player stays Latest).** The owner, after 0.6.0: the second boost gauge was "so fake"; asked for a light that extra power
+  triggered and chose, of the offered looks, the pro skin's power bar turning blue while the A80's x1.4 switch is on (A80 switch only, not the drift boost
+  `+0xF558`; blue over purple, green and red). `picture_extra=` on a bar (`meters-skins.md`), `power_fill_extra.png`, the second gauge's four elements
+  removed; seen in the game runs of 2026-12-07 and 2026-12-13. The 0.6.0 text was corrected and pushed on 2026-12-06 (22a7cd9: an A80-only switch drawn
+  as a gauge, not a second turbo; one boost gauge does not mean one turbo). The changelog says the Smooth Motion blink in `display=frame` is not fixed.
+- **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
+  The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
+  is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.
 - **Next (the owner, 2026-12-05):** a skin-making guide for players, `docs/skins.md`, Chinese first
   (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
