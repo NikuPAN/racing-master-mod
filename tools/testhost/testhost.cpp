@@ -2906,14 +2906,16 @@ int main(int argc, char** argv) {
         car.rawGear = r.gear;
         mtr::SetFakePlayerCar(car);
         // A moving car's numbers never stand perfectly still (the mod treats that as the game being paused), so the stand-in's change by a hair
-        // every few milliseconds, too little to change the digits the skin shows.
+        // every few milliseconds, too little to change the digits the skin shows. They step through 100 values (0.8 s) rather than flip between
+        // two: the reader samples about every 8.3 ms, and with two values 8 ms apart it sometimes kept seeing the same one for 400 ms, took the
+        // game for paused and hid the skin (runs 55 and 55b failed that way once each on 2026-12-13).
         static mtr::FakeCar s_driven;
         s_driven = car;
         CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
             for (unsigned n = 0;; ++n) {
                 mtr::FakeCar c = s_driven;
-                c.speedKph += (n & 1) ? 0.004f : -0.004f;
-                c.rpm += (n & 1) ? 0.5f : -0.5f;
+                c.speedKph += static_cast<float>(n % 100) * 0.001f;
+                c.rpm += static_cast<float>(n % 100) * 0.05f;
                 mtr::SetFakePlayerCar(c);
                 Sleep(8);
             }
