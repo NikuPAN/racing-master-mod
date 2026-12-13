@@ -1463,7 +1463,7 @@ DWORD WINAPI CarThread(void*) {
                                                                          : "the engine's number"));
             }
             if (twin.See(sample.pro.hasSecondTurbo, sample.pro.secondTurboFactor)) {
-                Log("meters: this car's second turbo came in (output x%.2f at %.0f rpm); its gauge shows both turbos from now on%s", static_cast<double>(sample.pro.secondTurboFactor),
+                Log("meters: this car's extra output came on (x%.2f at %.0f rpm); a bar with picture_extra= shows it while it is on%s", static_cast<double>(sample.pro.secondTurboFactor),
                     static_cast<double>(sample.rpm), finder->CarModel()[0] != 0 ? ", in every race with this car until the game closes" : ", for this drive");
             }
             sample.twinKnown = twin.Known();
