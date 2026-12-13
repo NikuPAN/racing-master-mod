@@ -69,6 +69,10 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   is on NVIDIA's own device, the game renders on another one the mod cannot reach within the rules, so "draw before Smooth Motion" is
   not possible as planned. The owner chose "test the cover-up guess": **round 3** (log only) samples every fence's progress at each
   present, before and after the meters, plus a fence of the probe's own signalled after them (`present-probe.md`, "Round 3").
+  **Round 3's races (21:15-21:27):** every present drawn, the probe's own fence after the meters never late, and the owner's two
+  recordings of them show 0 and 2 frames with the whole gauge missing, against 114 and 47 in the 0.7.0 recordings. The one drawing change
+  round 3 made was that fence signal, so it is now the candidate fix: `[debug] signal_after_draw` (default 1) in `frame_draw.cpp`; the
+  owner's next recorded race with the probe off confirms it (`present-probe.md`, "The game runs of round 3").
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.
@@ -424,6 +428,9 @@ present_probe=0      ; 1 = the present probe (0.3.1, docs/agent-notes/present-pr
 d3d11_probe=0        ; 1 = the d3d11 probe (2026-12-13, src/core/d3d11_probe.h; hud build with [meters] display=frame only, once Smooth
                      ; Motion is seen): log-only hooks in Direct3D 11's immediate context table record how NVIDIA's layer takes the
                      ; game's frame ("d3d11 probe" lines every 30 s). Diagnostic for the owner's runs only (present-probe.md).
+signal_after_draw=1  ; 1 (default) = with NVIDIA Smooth Motion seen, the meters' and the panel's drawing is followed by a fence signal of
+                     ; the mod's own on the presenting context (frame_draw.cpp, 0.7.1 candidate fix for the blink; present-probe.md, "The game
+                     ; runs of round 3"). 0 = as before 0.7.1, for comparing recordings; one log line says it is off.
 [meters]
 mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
                      ; they stay off, with one log line saying why, when [panel] mode=off.

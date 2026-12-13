@@ -363,6 +363,40 @@ asked" per fence). What to look for: a fence NVIDIA's side signals (ahead of wha
 second present, about as often as the blink (one in 150 to 400 presents), points at the write that covers the meters, and at the
 value a GPU-side Wait before drawing would need.
 
+**The game runs of round 3, 2026-12-13 from 21:15 (same settings, four races; the owner recorded the first and the fourth).**
+Verified from `mod.log`, no fault: the meters were drawn into every present (3600 of 3600 per 30 s, 120 a second); the probe's
+own fence, signalled right after the meters, was never behind at the next present, so the graphics card finished the meters' drawing
+in time every frame; reading the car cost 0.004 ms on average (4.1 ms once); the 50 ms move to a new presenting thread happened once in
+the session (6 frames without meters). NVIDIA's fences follow one of two patterns per game frame n. Until 21:22 (thread 30344):
+Wait(fA, odd) → Signal(f1, n) → Flush → Present → Signal(f2) → Signal(f3, n) → Flush → Signal(fA, even) → Present → Signal(f2), with
+fA switching between two of the five fences. From 21:22 (thread 29268): the same without any Wait, presents 5 to 7 ms apart.
+
+**The recordings, measured frame by frame** (`blinks.py` in the session's scratchpad: a frame counts when the whole gauge is gone
+while its neighbours show it; 2560x1372, 59.5 fps):
+
+| Recording | Build | Frames | Frames with the whole gauge missing |
+|---|---|---|---|
+| 15:38 (hud 0.7.0, no probe) | 0.7.0 | 7031 | 114 |
+| 15:54 (hud 0.7.0, no probe) | 0.7.0 | 4651 | 47 |
+| 21:20, first race (round 3) | probe on | 5200 | 0 |
+| 21:23, fourth race (round 3) | probe on | 4561 | 2 (one blink, at 66.9 s) |
+
+The owner saw more flicker in the fourth race than in the first; the recording shows one blink there. Low readings in the first 10 s
+of the fourth race were the G meter's area only (the measuring, not a blink). The drawing itself was reviewed on the owner's
+question ("our drawing bug, the 40 ms delay, or high CPU, GPU or memory use"): no drawing fault found, nothing waits on the frame
+thread, and the numbers above leave no room for a late draw.
+
+**The candidate fix (built 2026-12-13, a guess with strong evidence):** the only thing round 3 changed on the drawing path was a fence
+signal on the presenting context right after the meters. Why that would matter (reasoning, not verified): d3d11 hands its queued work to the graphics card at a
+Signal (the probe saw it rebuild the context's table there, as at a flush), so the meters reach the card in order before NVIDIA's
+next present instead of whenever d3d11 decides. `frame_draw::RenderSwapped` now does the same while
+it takes turns with the game (Smooth Motion seen): a fence of the mod's own on the presenting device (`ID3D11Device5::CreateFence`,
+made with the device objects, released with them), `ID3D11DeviceContext4::Signal` with a rising value, still inside Direct3D's lock.
+Nothing waits on it. `[debug] signal_after_draw=0` turns it off (one log line) for an A/B recording; the default is on. The take-turns
+log line ends with "; a fence of the mod's own is signalled after each drawing" while it is on (run 46 checks that). The d3d11 probe
+passes the mod's own signals through without recording them. **What confirms it:** a recorded race with the probe off and the default
+shows no whole-gauge blinks (or about as few as round 3); a race with `signal_after_draw=0` shows them again (tens per minute).
+
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,

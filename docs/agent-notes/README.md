@@ -19,7 +19,7 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [music-engine-review.md](music-engine-review.md) — what the unbuilt first draft of the engine got wrong and what changed (do not bring it back)
 - [music-tests.md](music-tests.md) — how musictest.exe checks the engine without sound or windows, its fixtures, what only a person can check
 - [music-engine-open-items.md](music-engine-open-items.md) — what the engine still needs after integration and what stays unverified until an in-game run
-- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, the d3d11 probe of 0.7.1 (how NVIDIA takes the game's frame; d3d11 rewrites its context table at every present), and what the next game log must show
+- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, the d3d11 probe of 0.7.1 (how NVIDIA takes the game's frame; d3d11 rewrites its context table at every present), round 3's recordings and the fence-signal candidate fix (`signal_after_draw`), and what the next game log must show
 - [integration.md](integration.md) — how 0.3.0 wires the panel, the engine and the media remote into version.dll, and why
 - [meters-research.md](meters-research.md) — the meter skins investigation (2026-11-25): where speed and RPM could come from, what is verified, what was decided and why every other source was set aside
 - [meters-skins.md](meters-skins.md) — the meter skin format (skin.ini and PNGs): every key, the checks and limits the loader applies, and the rules for adding a key
