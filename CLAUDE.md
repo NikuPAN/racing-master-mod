@@ -65,6 +65,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   target), but the copy and draw entries were put back between every two presents, so copies were not seen. **Round 2 of the probe**
   (same branch, log only): re-watching inside the hooks d3d11 leaves in place, fences with values, the game's own full-size render
   targets; one more race from the owner, then step 2 (`present-probe.md`, "The game run of 2026-12-13" and "Round 2").
+  **Round 2's race (20:23):** still no copy or draw by NVIDIA, and the game never uses that context: the swap chain the mod draws into
+  is on NVIDIA's own device, the game renders on another one the mod cannot reach within the rules, so "draw before Smooth Motion" is
+  not possible as planned. Open: the owner's choice of the next step (`present-probe.md`, "The game run of round 2").
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.

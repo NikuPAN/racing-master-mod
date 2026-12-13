@@ -327,6 +327,30 @@ game's full-size texture after a Signal, draw into that texture just before that
 Direct3D's lock), so both the real and the in-between frames are made from a frame that holds the meters. Cost on: the game's own
 OMSetRenderTargets now pays a thread lookup, one table look and, for an unknown target, one `GetDesc`.
 
+**The game run of round 2, 2026-12-13 20:23-20:27 (Lamborghini Miura, same settings).** Verified from `mod.log`, no fault:
+- **d3d11's own Signal, Wait and Flush put the six copy and draw entries back** (the counts: about six entries after every Signal and
+  Wait call, and before every Flush and Signal), which is why round 1 was blind. Watched again around every one of NVIDIA's calls,
+  there is still **not one copy, draw, dispatch or render target bind by NVIDIA** on that context.
+- **The game itself never called OMSetRenderTargets on this context** (no thread line has "the game's own OMSetRenderTargets", no
+  full-size game target). So the device of the swap chain the mod draws into (NVIDIA's real swap chain) is **NVIDIA's own Direct3D 11
+  device, not the game's**: the game renders on another device, which the mod never sees (its presents go to NVIDIA's layer, which sits
+  above the creation watch; attaching to the layer crashed, see above).
+- Five fences, the same pattern for every game frame n (fence A alternates between fence 0 and fence 4 from frame to frame):
+  Wait(A, odd) -> Signal(1, n) -> Flush -> Present -> Signal(2) -> Signal(3, n) -> Flush -> Signal(A, even) -> Present -> Signal(2).
+  Fence A goes back and forth (d3d11 waits for an odd value someone else signals, then signals the next even one): a hand-over of a
+  shared texture between two devices, two of them in turn. Fence 2 counts presents.
+- The meters were drawn into 3598 of 3598 presents in the 30 s of racing, as in round 1.
+
+**What this means (the reasoning, not verified):** "draw before Smooth Motion" cannot be done within the rules. The game's frame
+exists only on the game's device, and NVIDIA hands it to its own device through shared textures and fences. Reaching the game's
+device would take hooking the game's device creation or calling into objects found in memory, which is what crashed on 2026-12-05.
+What the mod can reach is NVIDIA's device, where it already draws into every present. Guess for the blink: the pictures NVIDIA
+presents are written outside this context, and the second present of each pair has no Wait before it, so a write can land on top
+of the meters. A further log-only round could test that: read each fence's completed value (`ID3D11Fence::GetCompletedValue` on the
+fences NVIDIA passes in its own calls) at each present, before and after the meters are drawn. If the guess holds, the fix would be
+one GPU-side Wait for the right fence value before drawing. A wrong value there would stall the GPU and end the game, so the value
+must come from a log first.
+
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,
