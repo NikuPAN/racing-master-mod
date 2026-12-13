@@ -12,6 +12,7 @@
 #include "creation_watch.h"
 #include "d3d11_probe.h"
 #include "frame_draw.h"
+#include "frame_list.h"
 #include "layer_search.h"
 #include "log.h"
 #include "present_hook.h"
@@ -77,6 +78,7 @@ void WatchFrames(const MeterSettings& meters, bool d3d11Probe) {
         if (now >= nextSecond) {
             nextSecond = now + 1000;
             CreationWatchLogNew();
+            FrameListDrain();   // [debug] frame_list=1 (frame_list.h); off, it returns at once
             if (smoothMotion.Tick(g_testHost)) {
                 if (PresentHookGetLayerState().attached) {
                     Log("NVIDIA Smooth Motion is on for this game (NvPresent64.dll is loaded). The game hands its frames to NVIDIA's layer and the mod "
@@ -241,6 +243,9 @@ DWORD WINAPI ModThread(LPVOID) {
     }
     Log("no music and no panel in this build; [meters] display=frame: the meters are drawn into the game's own frames, so a hook on the "
         "game's present call is installed (with the default display=window there is none)");
+    if (settings.frameList) {
+        FrameListStart();   // before the hook exists, so the list has every present it sees
+    }
     PresentHookOptions options;
     options.acceptHiddenWindow = g_testHost;
     if (!InstallPresentHook(options)) {

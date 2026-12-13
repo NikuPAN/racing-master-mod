@@ -83,6 +83,8 @@ struct Settings {
     // [debug] signal_after_draw=0: no fence signal after drawing under NVIDIA Smooth Motion (frame_draw.h, SetSignalAfterDraw), for
     // comparing recordings with and without it; on by default.
     bool signalAfterDraw = true;
+    // [debug] frame_list=1: the frame list (frame_list.h), every present the frame hook sees written to a file; off by default.
+    bool frameList = false;
     UiSettings ui;
     MeterSettings meters;
 };

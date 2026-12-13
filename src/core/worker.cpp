@@ -2,6 +2,7 @@
 
 #include "creation_watch.h"
 #include "frame_draw.h"
+#include "frame_list.h"
 #include "game_close.h"
 #include "log.h"
 #include "present_hook.h"
@@ -372,6 +373,7 @@ void WatchFrames(bool musicStarted) {
         }
         windowLog.Tick();
         CreationWatchLogNew();
+        FrameListDrain();   // [debug] frame_list=1 (frame_list.h); off, it returns at once
         if (tick % 4 != 0) {
             continue;
         }
@@ -600,6 +602,9 @@ DWORD WINAPI ModThread(LPVOID) {
     if (!settings.signalAfterDraw) {
         Log("settings: signal_after_draw=0 under [debug]: with NVIDIA Smooth Motion the drawing is not followed by a fence signal (as "
             "before 0.7.1), for comparing recordings");
+    }
+    if (settings.frameList) {
+        FrameListStart();   // before the hook exists, so the list has every present it sees
     }
     if (settings.presentProbe) {
         // Before the hook exists, so every present it sees is recorded.

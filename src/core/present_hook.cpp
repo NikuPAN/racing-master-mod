@@ -2,6 +2,7 @@
 
 #include "dxgi_probe.h"
 #include "frame.h"
+#include "frame_list.h"
 #include "log.h"
 #include "d3d11_probe.h"
 #include "present_probe.h"
@@ -383,25 +384,62 @@ ProbeOutcome FrameWork(IDXGISwapChain* swapChain, UINT flags, bool viaLayer) {
 // is recorded; off, the probe costs the one load of g_probeOn.
 thread_local int t_presentDepth = 0;
 
+// Calls on with the frame list on (frame_list.h): the time just before and just after the real Present, then the record.
+template <typename Original>
+HRESULT CallListed(FrameListEntry& listed, ProbeOutcome outcome, int entry, bool viaLayer, IDXGISwapChain* swapChain, UINT syncInterval,
+                   UINT flags, Original& original) {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    listed.call = t.QuadPart;
+    const HRESULT result = original();
+    QueryPerformanceCounter(&t);
+    listed.back = t.QuadPart;
+    listed.swapChain = swapChain;
+    listed.thread = GetCurrentThreadId();
+    listed.syncInterval = syncInterval;
+    listed.flags = flags;
+    listed.result = result;
+    listed.entry = entry;
+    listed.viaLayer = viaLayer ? 1 : 0;
+    listed.outcome = static_cast<int>(outcome);
+    FrameListRecord(listed);
+    return result;
+}
+
 // What the four hooks below share. `entry` is 0 for Present and 1 for Present1 (the probe's
 // count); `caller` is the hook's own return address.
 template <typename Original>
 HRESULT Presented(int entry, void* caller, bool viaLayer, IDXGISwapChain* swapChain, UINT syncInterval, UINT flags,
                   Original original) {
     if (t_presentDepth++ == 0) {
+        // [debug] frame_list=1 (frame_list.h): every outermost present, with its times; off, one load.
+        FrameListEntry listed;
+        const bool list = g_frameListOn != 0;
+        if (list) {
+            LARGE_INTEGER t;
+            QueryPerformanceCounter(&t);
+            listed.enter = t.QuadPart;
+        }
         if (g_probeOn) {
             const ProbeSlots slots = ProbeEnter(entry, caller, swapChain, syncInterval, flags);
             if (g_d3dProbeOn) D3dProbeNotePresent(0);
-            ProbeRecordOutcome(slots, FrameWork(swapChain, flags, viaLayer));
+            const ProbeOutcome outcome = FrameWork(swapChain, flags, viaLayer);
+            ProbeRecordOutcome(slots, outcome);
             if (g_d3dProbeOn) D3dProbeNotePresent(1);
-            const HRESULT result = original();
+            const HRESULT result = list ? CallListed(listed, outcome, entry, viaLayer, swapChain, syncInterval, flags, original) : original();
             ProbeLeave();
             --t_presentDepth;
             return result;
         }
         if (g_d3dProbeOn) D3dProbeNotePresent(0);   // the d3d11 probe (d3d11_probe.h); off, one load each
-        FrameWork(swapChain, flags, viaLayer);
+        const ProbeOutcome outcome = FrameWork(swapChain, flags, viaLayer);
         if (g_d3dProbeOn) D3dProbeNotePresent(1);
+        if (list) {
+            const HRESULT result = CallListed(listed, outcome, entry, viaLayer, swapChain, syncInterval, flags, original);
+            if (g_d3dProbeOn) D3dProbeNotePresent(2);
+            --t_presentDepth;
+            return result;
+        }
     }
     const HRESULT result = original();
     if (g_d3dProbeOn && t_presentDepth == 1) D3dProbeNotePresent(2);

@@ -106,6 +106,7 @@
 #                                  finds it in memory
 #  56g. d3d11 probe              the same with [debug] d3d11_probe=1: the log-only probe of Direct3D 11's context table sees the
 #                                  stand-in's copy of the game's frame into the real swap chain's buffer, on the stand-in's thread
+#  56h. frame list               the same with [debug] frame_list=1: every present the hook sees, with its times, in frames-*.csv
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -1059,6 +1060,35 @@ try {
     Record 'd3d11 probe: each block counts the fence patterns it saw' ($probeLog -match 'd3d11 probe:   patterns \(fences 0-4 and ours; = equal, - behind, \+ ahead\): [=+-]{6} \d+')
     Record 'd3d11 probe: the latest fence samples are listed' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} second, before the meters\s+f0 -?\d+ f1 -?\d+ f2 -?\d+ f3 -?\d+ f4 -?\d+ f5 -?\d+ ours -?\d+')
     Record 'd3d11 probe: nothing in the log is a fault or a mistake' (-not ($probeLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
+
+    # 56h. The frame list (src/core/frame_list.h, the owner's choice of 2026-12-13: list every present for the whole race and match it
+    # with PresentMon's list). The same set-up as 56g with [debug] frame_list=1 instead of the probe: the file must hold every present the
+    # hook saw, numbered without a gap, each with its three times in order, and the stand-in's presents of the real swap chain as drawn.
+    $title = '56h. hud with display=frame behind a hidden layer, with the frame list on'
+    $logRoot = Join-Path $work 'lag-frame-list'
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'frame_list=1') 'utf8'
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', 'layer-search') ($flag + $searchEnv) $logRoot $false
+    $listLog = Read-Log $run.Log
+    $listFiles = @(Get-ChildItem (Join-Path $logRoot 'RacingMasterMod') -Filter 'frames-*.csv' -ErrorAction SilentlyContinue)
+    $listLines = if ($listFiles.Count -eq 1) { @(Get-Content -LiteralPath $listFiles[0].FullName) } else { @() }
+    $listRows = @($listLines | Select-Object -Skip 2 | ForEach-Object { , ($_ -split ',') })
+    $numbered = $true; $ordered = $true; $drawnRows = 0
+    for ($i = 0; $i -lt $listRows.Count; $i++) {
+        $f = $listRows[$i]
+        if ($f.Count -ne 12 -or [long]$f[0] -ne $i) { $numbered = $false; break }
+        if (-not ([long]$f[1] -le [long]$f[2] -and [long]$f[2] -le [long]$f[3] -and [long]$f[1] -gt 0)) { $ordered = $false }
+        if ($f[10] -eq 'drawn') { $drawnRows++ }
+    }
+    Write-Host "    frame list: $($listFiles.Count) file(s), $($listRows.Count) rows, $drawnRows drawn"
+    Record 'frame list: the host''s checks pass with the list on' ($run.Exit -eq 0)
+    Record 'frame list: the log names the file, and one frames-*.csv was made beside mod.log' ($listLog -match 'frame list: on \(\[debug\] frame_list=1\): every present the frame hook sees is written to .+\\frames-\d{8}-\d{6}\.csv' -and $listFiles.Count -eq 1)
+    Record 'frame list: the file starts with the clock''s frequency and the column names' ($listLines.Count -gt 2 -and $listLines[0] -match '^# Racing Master Mod frame list; QueryPerformanceFrequency \d+; started ' -and $listLines[1] -eq 'number,enter_qpc,call_qpc,back_qpc,swap_chain,thread,entry,sync_interval,flags,via_layer,outcome,result')
+    Record 'frame list: every present is there, numbered from 0 without a gap, each with its times in order' ($listRows.Count -gt 100 -and $numbered -and $ordered -and -not $listLog.Contains('presents were overwritten'))
+    Record 'frame list: the presents the meters were drawn on are listed as drawn' ($drawnRows -gt 50)
+    Record 'frame list: nothing in the log is a fault or a mistake' (-not ($listLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
     Write-Host ''
