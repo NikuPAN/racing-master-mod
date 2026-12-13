@@ -351,6 +351,18 @@ fences NVIDIA passes in its own calls) at each present, before and after the met
 one GPU-side Wait for the right fence value before drawing. A wrong value there would stall the GPU and end the game, so the value
 must come from a log first.
 
+**Round 3 of the probe (2026-12-13, the owner's choice "test the cover-up guess"; log only).** At each present on the presenting
+thread the probe reads every fence's completed value (`GetCompletedValue`; the fences NVIDIA passes to Signal and Wait are kept with
+a reference taken in that call) at three points: before the meters are drawn, after them, and when the present came back. It
+compares each with the value d3d11 was last asked to signal or wait for, and counts "behind" and "ahead" separately for the first
+and the second present of a pair (a present after a Wait is the first). It also makes a fence of its own on that device and signals it
+on the context right after the meters are drawn, so the next present shows whether the graphics card had finished them. Per block (each
+block counts only its own 30 s, since the owner sees the blink most at the start of a race): one line per point and position
+with the counts per fence, a line of the most frequent patterns (each fence equal, behind or ahead), and in the first twelve blocks the last 48 samples ("completed minus
+asked" per fence). What to look for: a fence NVIDIA's side signals (ahead of what d3d11 asked) that is sometimes still behind at the
+second present, about as often as the blink (one in 150 to 400 presents), points at the write that covers the meters, and at the
+value a GPU-side Wait before drawing would need.
+
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
 (`kFrameThreadQuickMs`) instead of a second. Safe for the same reason the drawing on NVIDIA's thread is: with Smooth Motion seen,

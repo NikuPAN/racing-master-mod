@@ -1050,6 +1050,13 @@ try {
     # entries watched again inside the calls d3d11 leaves watched (the host has no fences; the columns must still be there).
     Record 'd3d11 probe: each listed call names the game''s last full-size target and the fence with its value' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} CopyResource\s+thread \d+ context \d+ site \d+ read -?\d+ written -?\d+ target -?\d+ game -?\d+ fence -?\d+ value \d+')
     Record 'd3d11 probe: a block counts the entries watched again inside the calls d3d11 leaves watched' ($probeLog.Contains('d3d11 probe: entries found put back and watched again inside the calls d3d11 leaves watched (before / after the call):'))
+    # Round 3 (the owner's choice "test the cover-up guess", 2026-12-13): the probe's own fence, signalled after the meters at each present, is
+    # sampled at the next one. The host has no fences of its own and no waits, so every present counts as the second of a pair; the probe's
+    # fence must be there and must not stay behind at every sample (the host's graphics card finishes the meters long before the next present).
+    Record 'd3d11 probe: the probe''s own fence is made and signalled after the meters' ($probeLog.Contains("the probe's own fence is signalled after the meters' drawing at each present (round 3)"))
+    Record 'd3d11 probe: the fence samples are counted, and the probe''s own fence has caught up before the next present at least once' ($probeLog -match 'd3d11 probe: second present of a pair, before the meters, (\d+) samples in this block; per fence behind / ahead of what was asked: ours (\d+) / \d+' -and [long]$Matches[1] -gt 10 -and [long]$Matches[2] -lt [long]$Matches[1])
+    Record 'd3d11 probe: each block counts the fence patterns it saw' ($probeLog -match 'd3d11 probe:   patterns \(fences 0-4 and ours; = equal, - behind, \+ ahead\): [=+-]{6} \d+')
+    Record 'd3d11 probe: the latest fence samples are listed' ($probeLog -match 'd3d11 probe:\s+\d+\.\d{3} second, before the meters\s+f0 -?\d+ f1 -?\d+ f2 -?\d+ f3 -?\d+ f4 -?\d+ f5 -?\d+ ours -?\d+')
     Record 'd3d11 probe: nothing in the log is a fault or a mistake' (-not ($probeLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 

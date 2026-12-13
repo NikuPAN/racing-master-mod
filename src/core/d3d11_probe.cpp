@@ -61,6 +61,42 @@ UINT g_backWidth = 0, g_backHeight = 0;   // the swap chain's size: the game's o
 volatile LONG g_lastGameTarget = -1;      // the texture slot of the last such render target the game bound
 volatile LONG g_presentThread = 0;        // the thread of the last present the frame hook saw (D3dProbeNotePresent)
 
+// Round 3 (2026-12-13, the owner's choice "test the cover-up guess"): how far each fence has got at each present. The fences NVIDIA
+// passes to Signal and Wait are kept with a reference (taken in the call, while the object is surely alive; a handful, held until the
+// game closes), with the value d3d11 was last asked to signal or wait for. The probe's own fence is signalled on the context right
+// after the meters are drawn, so the next present shows whether the graphics card had finished them.
+constexpr int kOurs = kFences;                       // the probe's own fence, after NVIDIA's in the tables below
+ID3D11Fence* volatile g_fenceObjects[kFences];       // a reference each
+volatile UINT64 g_asked[kFences + 1];                // the value last signalled or waited for through the context
+ID3D11DeviceContext4* g_context4 = nullptr;          // the immediate context's fence interface (no reference: the device holds it)
+ID3D11Fence* g_ours = nullptr;                       // a reference, held until the game closes
+volatile LONG g_waitSincePresent = 0;                // a Wait came since the last present: the next present is the first of a pair
+LONG g_pairPosition = 0;                             // presenting thread: 0 the first present of a pair, 1 the second
+
+// At each present, three points (0 before the frame work, 1 after it, 2 when the present came back) and two positions in the pair:
+// how often each fence had completed less than asked ("behind") or more ("ahead": the other side signalled further).
+constexpr int kPoints = 3;
+volatile LONG64 g_samples[kPoints][2];
+volatile LONG64 g_behind[kPoints][2][kFences + 1];
+volatile LONG64 g_ahead[kPoints][2][kFences + 1];
+// Each sample's pattern over fences 0-4 and the probe's own (equal, behind or ahead: one base-3 digit each), counted, so a rare
+// pattern shows up in the block it happened in (the owner, 2026-12-13: the blink is worst at the start of a race).
+constexpr int kPatternFences = 5, kPatterns = 729;   // 3 to the power of 6
+volatile LONG64 g_patterns[kPoints][2][kPatterns];
+// Worker only: the counts at the last block, so each block reports its own 30 s.
+LONG64 g_lastSamples[kPoints][2], g_lastBehind[kPoints][2][kFences + 1], g_lastAhead[kPoints][2][kFences + 1];
+LONG64 g_lastPatterns[kPoints][2][kPatterns];
+
+struct Sample {
+    LONG64 tick;
+    signed char point, position, pad[6];
+    LONG64 delta[kFences + 1];   // completed minus asked, per fence
+};
+constexpr int kSamples = 1024, kSamplesShown = 48;
+Sample g_sampleRing[kSamples];
+volatile LONG64 g_sampleCount = 0;
+LONG64 g_reportedSamples = 0;   // worker only
+
 struct Site {
     void* volatile address;   // the return address of the call
     volatile LONG method;
@@ -406,9 +442,28 @@ void STDMETHODCALLTYPE HookFlush1(ID3D11DeviceContext3* c, D3D11_CONTEXT_TYPE ty
     Original<kFlush1, decltype(&HookFlush1)>(c)(c, type, event);
     RewatchAround(kFlush1, 1);
 }
+// A fence passed to Signal or Wait: its slot (a reference taken the first time) and the value asked. Any thread.
+void NoteFence(ID3D11Fence* fence, UINT64 value, bool wait) {
+    if (!g_d3dProbeOn || !fence) return;
+    __try {
+        const int slot = PointerSlot(g_fences, kFences, fence);
+        if (slot < 0 || slot >= kFences) return;
+        if (!g_fenceObjects[slot] &&
+            InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(&g_fenceObjects[slot]), fence, nullptr) == nullptr) {
+            fence->AddRef();
+        }
+        g_asked[slot] = value;
+        if (wait) InterlockedExchange(&g_waitSincePresent, 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedExchange(&g_d3dProbeOn, 0);
+    }
+}
+
 HRESULT STDMETHODCALLTYPE HookSignal(ID3D11DeviceContext4* c, ID3D11Fence* fence, UINT64 value) {
     void* const from = _ReturnAddress();
+    if (fence && fence == g_ours) return Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);   // the probe's own
     RewatchAround(kSignal, 0);
+    if (Watched(from)) NoteFence(fence, value, false);
     if (Watched(from)) Record(kSignal, from, c, nullptr, nullptr, nullptr, fence, value);
     const HRESULT hr = Original<kSignal, decltype(&HookSignal)>(c)(c, fence, value);
     RewatchAround(kSignal, 1);
@@ -417,6 +472,7 @@ HRESULT STDMETHODCALLTYPE HookSignal(ID3D11DeviceContext4* c, ID3D11Fence* fence
 HRESULT STDMETHODCALLTYPE HookWait(ID3D11DeviceContext4* c, ID3D11Fence* fence, UINT64 value) {
     void* const from = _ReturnAddress();
     RewatchAround(kWait, 0);
+    if (Watched(from)) NoteFence(fence, value, true);
     if (Watched(from)) Record(kWait, from, c, nullptr, nullptr, nullptr, fence, value);
     const HRESULT hr = Original<kWait, decltype(&HookWait)>(c)(c, fence, value);
     RewatchAround(kWait, 1);
@@ -519,7 +575,17 @@ bool D3dProbeInstall(IDXGISwapChain* real, HMODULE maker) {
     }
     ID3D11DeviceContext4* context4 = nullptr;
     g_hasFences = SUCCEEDED(context->QueryInterface(__uuidof(ID3D11DeviceContext4), reinterpret_cast<void**>(&context4)));
-    if (context4) context4->Release();
+    if (context4) {
+        g_context4 = context4;   // the same object as the immediate context, which the device holds
+        context4->Release();
+        ID3D11Device5* device5 = nullptr;
+        if (SUCCEEDED(device->QueryInterface(__uuidof(ID3D11Device5), reinterpret_cast<void**>(&device5))) && device5) {
+            if (FAILED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE, __uuidof(ID3D11Fence), reinterpret_cast<void**>(&g_ours)))) {
+                g_ours = nullptr;
+            }
+            device5->Release();
+        }
+    }
     ID3D11Texture2D* buffer = nullptr;
     if (SUCCEEDED(real->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&buffer))) && buffer) {
         g_backBuffer = buffer;
@@ -558,8 +624,10 @@ bool D3dProbeInstall(IDXGISwapChain* real, HMODULE maker) {
     g_context = context;
     context->Release();
     device->Release();
-    Log("d3d11 probe: %d of %d entries watched%s", patched, g_hasFences ? kPresent : kPresent - 2,
-        g_hasFences ? "" : " (the device has no fences, so Signal and Wait are not)");
+    Log("d3d11 probe: %d of %d entries watched%s; %s", patched, g_hasFences ? kPresent : kPresent - 2,
+        g_hasFences ? "" : " (the device has no fences, so Signal and Wait are not)",
+        g_ours ? "the probe's own fence is signalled after the meters' drawing at each present (round 3)"
+               : "no fence of the probe's own could be made, so whether the meters' drawing had finished is not measured");
     return patched > 0;
 }
 
@@ -600,9 +668,53 @@ void D3dProbeTick() {
     }
 }
 
+namespace {
+
+// How far every fence has got, at `point` of a present (presenting thread).
+void SampleFences(int point) {
+    if (point == 0) g_pairPosition = InterlockedExchange(&g_waitSincePresent, 0) ? 0 : 1;
+    const int position = g_pairPosition;
+    Sample sample = {};
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    sample.tick = now.QuadPart;
+    sample.point = static_cast<signed char>(point);
+    sample.position = static_cast<signed char>(position);
+    int pattern = 0;
+    for (int i = 0; i <= kFences; ++i) {
+        ID3D11Fence* const fence = i == kOurs ? g_ours : g_fenceObjects[i];
+        if (!fence || (i == kOurs && !g_asked[kOurs])) continue;
+        const LONG64 delta = static_cast<LONG64>(fence->GetCompletedValue() - g_asked[i]);
+        sample.delta[i] = delta;
+        if (delta < 0) InterlockedIncrement64(&g_behind[point][position][i]);
+        if (delta > 0) InterlockedIncrement64(&g_ahead[point][position][i]);
+        const int digit = delta < 0 ? 1 : delta > 0 ? 2 : 0;
+        if (i < kPatternFences) {
+            int weight = 1;
+            for (int k = 0; k < i; ++k) weight *= 3;
+            pattern += digit * weight;
+        } else if (i == kOurs) {
+            pattern += digit * 243;
+        }
+    }
+    InterlockedIncrement64(&g_patterns[point][position][pattern]);
+    InterlockedIncrement64(&g_samples[point][position]);
+    const LONG64 index = InterlockedIncrement64(&g_sampleCount) - 1;
+    g_sampleRing[index % kSamples] = sample;
+    // After the meters were drawn: the probe's own fence goes into the context's queue behind them.
+    if (point == 1 && g_ours && g_context4) {
+        const UINT64 value = g_asked[kOurs] + 1;
+        g_asked[kOurs] = value;
+        g_context4->Signal(g_ours, value);
+    }
+}
+
+}  // namespace
+
 void D3dProbeNotePresent(int after) {
     if (!g_d3dProbeOn) return;
     __try {
+        if (g_hasFences && static_cast<LONG>(GetCurrentThreadId()) == g_presentThread) SampleFences(after);
         if (g_context && after == 2) {
             // Presenting rewrites the context's table (seen in the test host, 2026-12-13): watched again on the way back.
             const LONG64 switched = RewatchNow();
@@ -684,6 +796,56 @@ void D3dProbeReport() {
     for (int i = 0; i < kFences; ++i) {
         if (g_fences[i]) Log("d3d11 probe: fence %d %p", i, g_fences[i]);
     }
+    static const char* const kPointNames[kPoints] = {"before the meters", "after the meters", "after the present"};
+    for (int point = 0; point < kPoints; ++point) {
+        for (int position = 0; position < 2; ++position) {
+            const LONG64 total = g_samples[point][position];
+            const LONG64 samples = total - g_lastSamples[point][position];
+            g_lastSamples[point][position] = total;
+            if (!samples) continue;
+            int at = snprintf(line, sizeof(line), "d3d11 probe: %s present of a pair, %s, %lld samples in this block; per fence behind / "
+                                                  "ahead of what was asked:", position ? "second" : "first", kPointNames[point], samples);
+            for (int i = 0; i <= kFences && at > 0 && at < 800; ++i) {
+                if (i < kFences && !g_fenceObjects[i]) continue;
+                if (i == kOurs && !g_ours) continue;
+                const LONG64 behind = g_behind[point][position][i] - g_lastBehind[point][position][i];
+                const LONG64 ahead = g_ahead[point][position][i] - g_lastAhead[point][position][i];
+                g_lastBehind[point][position][i] += behind;
+                g_lastAhead[point][position][i] += ahead;
+                if (i == kOurs) {
+                    at += snprintf(line + at, sizeof(line) - static_cast<size_t>(at), " ours %lld / %lld", behind, ahead);
+                } else {
+                    at += snprintf(line + at, sizeof(line) - static_cast<size_t>(at), " fence %d %lld / %lld", i, behind, ahead);
+                }
+            }
+            Log("%s", line);
+            // The patterns of this block, most frequent first (at most eight), as "=" equal, "-" behind, "+" ahead per fence.
+            LONG64 counts[kPatterns];
+            for (int k = 0; k < kPatterns; ++k) {
+                const LONG64 now = g_patterns[point][position][k];
+                counts[k] = now - g_lastPatterns[point][position][k];
+                g_lastPatterns[point][position][k] = now;
+            }
+            at = snprintf(line, sizeof(line), "d3d11 probe:   patterns (fences 0-4 and ours; = equal, - behind, + ahead):");
+            for (int shown = 0; shown < 8 && at > 0 && at < 800; ++shown) {
+                int best = -1;
+                for (int k = 0; k < kPatterns; ++k) {
+                    if (counts[k] > 0 && (best < 0 || counts[k] > counts[best])) best = k;
+                }
+                if (best < 0) break;
+                char signs[7];
+                int code = best;
+                for (int d = 0; d < 6; ++d) {
+                    signs[d] = "=-+"[code % 3];
+                    code /= 3;
+                }
+                signs[6] = 0;
+                at += snprintf(line + at, sizeof(line) - static_cast<size_t>(at), " %s %lld", signs, counts[best]);
+                counts[best] = 0;
+            }
+            Log("%s", line);
+        }
+    }
     for (int i = 0; i < kTextures; ++i) {
         const Texture& t = g_textures[i];
         if (!t.id || t.described != 2) continue;
@@ -713,4 +875,22 @@ void D3dProbeReport() {
         }
     }
     g_reportedEvents = total;
+    // The latest fence samples, in the same blocks as the list of calls.
+    const LONG64 samples = g_sampleCount;
+    if (g_reports <= kBlocksWithEvents && samples > g_reportedSamples) {
+        LONG64 from = samples - kSamplesShown;
+        if (from < g_reportedSamples) from = g_reportedSamples;
+        if (from < samples - kSamples) from = samples - kSamples;
+        const LONG64 base = g_sampleRing[from % kSamples].tick;
+        Log("d3d11 probe: the last %lld fence samples (milliseconds from the first; for each fence what it had completed minus what was "
+            "asked of it; ours: the probe's own, signalled after the meters):", samples - from);
+        for (LONG64 i = from; i < samples; ++i) {
+            const Sample& x = g_sampleRing[i % kSamples];
+            const LONG64 us = (x.tick - base) * 1000 / g_qpcPerMs;
+            Log("d3d11 probe:   %5lld.%03lld %s, %-17s f0 %lld f1 %lld f2 %lld f3 %lld f4 %lld f5 %lld ours %lld", us / 1000, us % 1000,
+                x.position ? "second" : "first ", x.point >= 0 && x.point < kPoints ? kPointNames[x.point] : "?", x.delta[0], x.delta[1],
+                x.delta[2], x.delta[3], x.delta[4], x.delta[5], x.delta[kOurs]);
+        }
+    }
+    g_reportedSamples = samples;
 }
