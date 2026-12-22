@@ -93,6 +93,9 @@ struct Settings {
     // until the graphics card has finished the drawing, at most N microseconds, before the frame is passed on (frame_draw.h,
     // SetWaitForDraw). The owner's choice of 2026-12-14 after the delay test: is the frame shown before the meters are finished?
     unsigned waitForDrawUs = 0;
+    // [debug] swap_chain_buffers=N (3 or 4; 0, the default, is off): swap chains for the game's window are made with N buffers when
+    // fewer were asked for (creation_watch.h, CreationWatchSetBuffers). The owner's choice of 2026-12-16 for the Smooth Motion blink.
+    unsigned swapChainBuffers = 0;
     UiSettings ui;
     MeterSettings meters;
 };

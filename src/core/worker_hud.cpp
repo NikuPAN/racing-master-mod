@@ -203,6 +203,11 @@ DWORD WINAPI ModThread(LPVOID) {
                 CloseHandle(ready);
             }
         }
+        if (settings.swapChainBuffers != 0) {
+            CreationWatchSetBuffers(settings.swapChainBuffers);
+            Log("settings: swap_chain_buffers=%u under [debug]: swap chains for the game's window are made with %u buffers when fewer are "
+                "asked for (a test for the NVIDIA Smooth Motion blink)", settings.swapChainBuffers, settings.swapChainBuffers);
+        }
         InstallCreationWatch();
     }
 

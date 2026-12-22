@@ -214,6 +214,14 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
             Log("settings: \"wait_for_draw_us=%s\" under [debug] is not a number of microseconds from 0 to 8000 (in %s); no wait", value, path8);
             settings->waitForDrawUs = 0;
         }
+    } else if (_stricmp(key, "swap_chain_buffers") == 0) {
+        unsigned count = 0;
+        if (ParseNumber(value, &count) && (count == 0 || count == 3 || count == 4)) {
+            settings->swapChainBuffers = count;
+        } else {
+            Log("settings: \"swap_chain_buffers=%s\" under [debug] is not 0, 3 or 4 (in %s); swap chains are made as asked", value, path8);
+            settings->swapChainBuffers = 0;
+        }
     } else if (_stricmp(key, "frame_list") == 0) {
         if (!ParseSwitch(value, &settings->frameList)) {
             Log("settings: \"frame_list=%s\" under [debug] is not 0 or 1 (in %s); the frame list stays off", value, path8);
@@ -226,7 +234,7 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
         }
     } else {
         Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the known ones are present_probe, d3d11_probe, "
-            "signal_after_draw, frame_list, draw_delay_us and wait_for_draw_us", key, path8);
+            "signal_after_draw, frame_list, draw_delay_us, wait_for_draw_us and swap_chain_buffers", key, path8);
     }
 }
 

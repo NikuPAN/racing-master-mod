@@ -22,6 +22,13 @@
 // could not be reached (the reason is logged); the mod then works as it did without the watch.
 bool InstallCreationWatch();
 
+// [debug] swap_chain_buffers=N (3 or 4; 0, the default, changes nothing; the owner's choice of 2026-12-16, present-probe.md, "Three
+// buffers"): a flip-model swap chain for a window of at least 320x200 asked for (through either entry) with fewer than N buffers
+// is made with N. The test of the guess that NVIDIA Smooth Motion writes its next picture into a buffer still on screen
+// (two buffers, presents in pairs 1.7 ms apart), which shows that picture before the meters are drawn on it. Worker, before
+// InstallCreationWatch.
+void CreationWatchSetBuffers(unsigned count);
+
 // Worker thread: one log line for every swap chain made since the last call.
 void CreationWatchLogNew();
 

@@ -27,6 +27,7 @@ constexpr int kSlotCreateSwapChainForHwnd = 15;
 void* volatile g_originalCreate = nullptr;
 void* volatile g_originalCreateForHwnd = nullptr;
 HMODULE g_dxgi = nullptr;   // set before the entries are switched, read-only afterwards
+UINT g_buffers = 0;         // CreationWatchSetBuffers (worker, before the entries are switched); 0: requests pass as they are
 
 // What one call handed back. Written once by the thread that made the swap chain (`ready` last),
 // read by the worker. Pointers are kept as numbers: nothing here is dereferenced later and no
@@ -41,6 +42,8 @@ struct Made {
     LONG entry;       // 0 CreateSwapChain, 1 CreateSwapChainForHwnd
     LONG windowsOwn;  // 1 when the function table is in dxgi.dll
     LONG attached;    // a layer (windowsOwn 0): 1 when the frame hook attached to it, 0 when it could not
+    LONG buffersAsked;   // CreationWatchSetBuffers changed the request: the count asked for (0: unchanged)
+    LONG buffersMade;
     volatile LONG ready;
 };
 constexpr LONG kMade = 16;
@@ -60,7 +63,8 @@ HMODULE ModuleOf(const void* address) {
 }
 
 // `swapChain1`: the object was handed out as an IDXGISwapChain1 (it has Present1 for certain).
-void Record(IDXGISwapChain* chain, bool swapChain1, IUnknown* device, HWND window, void* caller, LONG entry) {
+void Record(IDXGISwapChain* chain, bool swapChain1, IUnknown* device, HWND window, void* caller, LONG entry, UINT buffersAsked,
+            UINT buffersMade) {
     void* const table = *reinterpret_cast<void**>(chain);
     const bool windowsOwn = ModuleOf(table) == g_dxgi;
     bool attached = false;
@@ -89,17 +93,43 @@ void Record(IDXGISwapChain* chain, bool swapChain1, IUnknown* device, HWND windo
         made.entry = entry;
         made.windowsOwn = windowsOwn ? 1 : 0;
         made.attached = attached ? 1 : 0;
+        made.buffersAsked = static_cast<LONG>(buffersAsked);
+        made.buffersMade = static_cast<LONG>(buffersMade);
         InterlockedExchange(&made.ready, 1);
     }
 }
 
+// [debug] swap_chain_buffers (CreationWatchSetBuffers): whether a request for `asked` buffers is made with g_buffers instead: a
+// flip-model swap chain for a window of at least 320x200 (a size of 0 means the window's own) asked for with fewer.
+bool WantsMoreBuffers(UINT asked, DXGI_SWAP_EFFECT effect, UINT width, UINT height, HWND window) {
+    if (g_buffers == 0 || asked >= g_buffers ||
+        (effect != DXGI_SWAP_EFFECT_FLIP_DISCARD && effect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL)) {
+        return false;
+    }
+    RECT client = {};
+    if ((width == 0 || height == 0) && window && GetClientRect(window, &client)) {   // resolved by the worker beforehand
+        width = static_cast<UINT>(client.right);
+        height = static_cast<UINT>(client.bottom);
+    }
+    return width >= 320 && height >= 200;
+}
+
+// Both entries pass the caller's request on as it is, or a copy with more buffers; the caller's own description is never touched.
 HRESULT STDMETHODCALLTYPE HookedCreate(IDXGIFactory* factory, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
                                        IDXGISwapChain** swapChain) {
     const auto original = reinterpret_cast<CreateFn>(g_originalCreate);
     const HWND window = desc ? desc->OutputWindow : nullptr;
+    DXGI_SWAP_CHAIN_DESC more;
+    UINT asked = 0;
+    if (desc && WantsMoreBuffers(desc->BufferCount, desc->SwapEffect, desc->BufferDesc.Width, desc->BufferDesc.Height, window)) {
+        more = *desc;
+        more.BufferCount = g_buffers;
+        asked = desc->BufferCount;
+        desc = &more;
+    }
     const HRESULT result = original(factory, device, desc, swapChain);
     if (SUCCEEDED(result) && swapChain && *swapChain) {
-        Record(*swapChain, false, device, window, _ReturnAddress(), 0);
+        Record(*swapChain, false, device, window, _ReturnAddress(), 0, asked, asked ? g_buffers : 0);
     }
     return result;
 }
@@ -109,9 +139,17 @@ HRESULT STDMETHODCALLTYPE HookedCreateForHwnd(IDXGIFactory2* factory, IUnknown* 
                                               const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen, IDXGIOutput* output,
                                               IDXGISwapChain1** swapChain) {
     const auto original = reinterpret_cast<CreateForHwndFn>(g_originalCreateForHwnd);
+    DXGI_SWAP_CHAIN_DESC1 more;
+    UINT asked = 0;
+    if (desc && WantsMoreBuffers(desc->BufferCount, desc->SwapEffect, desc->Width, desc->Height, window)) {
+        more = *desc;
+        more.BufferCount = g_buffers;
+        asked = desc->BufferCount;
+        desc = &more;
+    }
     const HRESULT result = original(factory, device, window, desc, fullscreen, output, swapChain);
     if (SUCCEEDED(result) && swapChain && *swapChain) {
-        Record(*swapChain, true, device, window, _ReturnAddress(), 1);
+        Record(*swapChain, true, device, window, _ReturnAddress(), 1, asked, asked ? g_buffers : 0);
     }
     return result;
 }
@@ -139,6 +177,14 @@ HMODULE CreationWatchMakerOf(const void* chain) {
         if (g_made[i].ready && g_made[i].chain == chain) maker = ModuleOf(g_made[i].caller);   // the latest, if made twice
     }
     return maker;
+}
+
+void CreationWatchSetBuffers(unsigned count) {
+    if (count != 0) {
+        RECT unused = {};
+        GetClientRect(nullptr, &unused);   // user32 is delay-loaded: resolved here, not on the thread that makes a swap chain
+    }
+    g_buffers = count;
 }
 
 bool InstallCreationWatch() {
@@ -210,6 +256,10 @@ void CreationWatchLogNew() {
             !alive ? "gone" : (IsWindowVisible(made.window) ? "visible" : "not visible"), client.right, client.bottom,
             caller, made.thread, made.entry ? "CreateSwapChainForHwnd" : "CreateSwapChain", made.device,
             made.windowsOwn ? "Windows' own" : "another program's layer", owner);
+        if (made.buffersAsked != 0) {
+            Log("watch: that swap chain was asked for with %ld buffers and made with %ld ([debug] swap_chain_buffers)", made.buffersAsked,
+                made.buffersMade);
+        }
         if (!made.windowsOwn) {
             if (made.attached) {
                 Log("watch: the mod attached to that layer (%s): the game's own frames pass through it first, so the "

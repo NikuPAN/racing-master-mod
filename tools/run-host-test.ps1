@@ -109,6 +109,8 @@
 #  56h. frame list               the same with [debug] frame_list=1: every present the hook sees, with its times, in frames-*.csv
 #  56i. wait for the drawing     the same with [debug] wait_for_draw_us=4000: after drawing, the frame waits for the graphics card
 #                                  to finish the meters before it is passed on; the log counts the waits
+#  56j. three buffers            the same with [debug] swap_chain_buffers=3: the stand-in's real swap chain, asked for with 2
+#                                  buffers, is made with 3, and the meters are still drawn into the frames
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -1121,6 +1123,22 @@ try {
     Record 'draw wait: the host''s checks pass with the wait on (frames presented, the pipeline state unchanged)' ($run.Exit -eq 0)
     Record 'draw wait: the log says it is on, and its lines count the waits (each one finished at once, in time or not at all, most finished)' ($waitLog.Contains('settings: wait_for_draw_us=4000 under [debug]: with NVIDIA Smooth Motion, after drawing the mod waits') -and $waitLines.Count -ge 1 -and $waited -gt 20 -and $summed -and $finished * 2 -gt $waited)
     Record 'draw wait: nothing in the log is a fault or a mistake' (-not ($waitLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
+
+    # 56j. Three buffers (creation_watch.h, CreationWatchSetBuffers; the owner's choice of 2026-12-16): the guess is that NVIDIA Smooth
+    # Motion writes its next picture into a buffer still on screen. The stand-in layer asks for the real swap chain with the host's 2 buffers;
+    # the watch must make it with 3, say so, and the frame hook must bind to it (its first-frame line names 3 buffers) and draw the meters.
+    $title = '56j. hud with display=frame behind a hidden layer, its swap chain made with 3 buffers (swap_chain_buffers=3)'
+    $logRoot = Join-Path $work 'laj-three-buffers'
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'swap_chain_buffers=3') 'utf8'
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', 'layer-search') ($flag + $searchEnv) $logRoot $false
+    $bufLog = Read-Log $run.Log
+    Record 'three buffers: the host''s checks pass with the swap chain made with 3 buffers' ($run.Exit -eq 0)
+    Record 'three buffers: the log says the switch is on and that the swap chain asked for with 2 buffers was made with 3' ($bufLog.Contains('settings: swap_chain_buffers=3 under [debug]') -and $bufLog.Contains('watch: that swap chain was asked for with 2 buffers and made with 3 ([debug] swap_chain_buffers)'))
+    Record 'three buffers: the frame hook bound to it (3 buffers) and the meters were drawn into its frames' ($bufLog -match 'first frame: \d+x\d+, format \d+, buffers 3,' -and $bufLog -match 'meters: ready to draw in the game''s frames on thread')
+    Record 'three buffers: nothing in the log is a fault or a mistake' (-not ($bufLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
     Write-Host ''
