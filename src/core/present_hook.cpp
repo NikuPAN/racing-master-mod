@@ -250,6 +250,19 @@ ChainKind IsGameSwapChain(IDXGISwapChain* swapChain, ULONGLONG now, bool viaLaye
     return ChainKind::Game;
 }
 
+// [debug] draw_delay_us: the wait before drawing, in performance-counter ticks (0: none). Set by the worker before the hook exists.
+LONGLONG g_drawDelayTicks = 0;
+
+void DrawDelay() {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    const LONGLONG until = t.QuadPart + g_drawDelayTicks;
+    do {
+        YieldProcessor();
+        QueryPerformanceCounter(&t);
+    } while (t.QuadPart < until);
+}
+
 // What the frame work did with the present it is handling (for the present probe). Written and
 // read only by the thread that holds g_frameBusy.
 ProbeOutcome g_frameOutcome = ProbeOutcome::OtherChain;
@@ -283,6 +296,9 @@ void OnFrame(IDXGISwapChain* swapChain, UINT flags, bool viaLayer, FrameRefs& re
     }
     if (g_testDrawMarker) {
         DrawTestMarker(swapChain, refs, frame);   // test host only; never in the game
+    }
+    if (g_drawDelayTicks > 0) {
+        DrawDelay();   // [debug] draw_delay_us (a test of the owner's; off by default)
     }
     // The music panel (does nothing when [panel] mode=off).
     if (PanelOnFrame(swapChain, flags, refs)) {
@@ -571,6 +587,12 @@ bool PresentHookAdoptLayer(IDXGISwapChain* layer, bool hasPresent1) {
     }
     InterlockedExchangePointer(reinterpret_cast<void* volatile*>(&g_layerTable), table);
     return true;
+}
+
+void PresentHookSetDrawDelay(unsigned microseconds) {
+    LARGE_INTEGER frequency = {};
+    QueryPerformanceFrequency(&frequency);
+    g_drawDelayTicks = static_cast<LONGLONG>(microseconds) * frequency.QuadPart / 1000000;
 }
 
 void PresentHookQuickThreadMoves() {

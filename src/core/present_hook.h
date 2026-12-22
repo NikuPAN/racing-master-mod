@@ -64,6 +64,10 @@ bool PresentHookFrameIsGames();
 // without frames from the old one instead of a second (present_hook.cpp, g_frameThread). Any thread.
 void PresentHookQuickThreadMoves();
 
+// [debug] draw_delay_us (settings.h): before the mod draws into a game frame, the frame thread waits this many microseconds (a busy
+// wait on the performance counter: the frame thread must not sleep). 0 turns it off. Worker, before the hook is installed.
+void PresentHookSetDrawDelay(unsigned microseconds);
+
 struct PresentHookLayerState {
     bool attached;        // a layer's table carries the mod's hooks
     bool drawingThere;    // the game's frames come through it and the frame work runs there

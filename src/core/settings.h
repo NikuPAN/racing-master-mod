@@ -85,6 +85,10 @@ struct Settings {
     bool signalAfterDraw = true;
     // [debug] frame_list=1: the frame list (frame_list.h), every present the frame hook sees written to a file; off by default.
     bool frameList = false;
+    // [debug] draw_delay_us=N (0 to 8000; 0, the default, is off): the frame thread waits N microseconds before the mod draws into a
+    // game frame (present_hook.h, PresentHookSetDrawDelay). A test of the owner's of 2026-12-13: does the Smooth Motion blink go when
+    // NVIDIA's own writing of the frame has more time to finish first (present-probe.md, "The two-list race").
+    unsigned drawDelayUs = 0;
     UiSettings ui;
     MeterSettings meters;
 };

@@ -603,6 +603,11 @@ DWORD WINAPI ModThread(LPVOID) {
         Log("settings: signal_after_draw=0 under [debug]: with NVIDIA Smooth Motion the drawing is not followed by a fence signal (as "
             "before 0.7.1), for comparing recordings");
     }
+    if (settings.drawDelayUs > 0) {
+        PresentHookSetDrawDelay(settings.drawDelayUs);
+        Log("settings: draw_delay_us=%u under [debug]: the mod waits %u microseconds before drawing into each game frame (a test; it "
+            "makes every frame that much later)", settings.drawDelayUs, settings.drawDelayUs);
+    }
     if (settings.frameList) {
         FrameListStart();   // before the hook exists, so the list has every present it sees
     }

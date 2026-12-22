@@ -243,6 +243,11 @@ DWORD WINAPI ModThread(LPVOID) {
     }
     Log("no music and no panel in this build; [meters] display=frame: the meters are drawn into the game's own frames, so a hook on the "
         "game's present call is installed (with the default display=window there is none)");
+    if (settings.drawDelayUs > 0) {
+        PresentHookSetDrawDelay(settings.drawDelayUs);
+        Log("settings: draw_delay_us=%u under [debug]: the mod waits %u microseconds before drawing into each game frame (a test; it "
+            "makes every frame that much later)", settings.drawDelayUs, settings.drawDelayUs);
+    }
     if (settings.frameList) {
         FrameListStart();   // before the hook exists, so the list has every present it sees
     }

@@ -1064,30 +1064,36 @@ try {
     # 56h. The frame list (src/core/frame_list.h, the owner's choice of 2026-12-13: list every present for the whole race and match it
     # with PresentMon's list). The same set-up as 56g with [debug] frame_list=1 instead of the probe: the file must hold every present the
     # hook saw, numbered without a gap, each with its three times in order, and the stand-in's presents of the real swap chain as drawn.
-    $title = '56h. hud with display=frame behind a hidden layer, with the frame list on'
+    # [debug] draw_delay_us=2000 rides along (the owner's delay test): the list must show the 2 ms between entering the hook and calling on.
+    $title = '56h. hud with display=frame behind a hidden layer, with the frame list and a 2 ms draw delay'
     $logRoot = Join-Path $work 'lag-frame-list'
     $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
     New-Item -ItemType Directory -Force $skinRoot | Out-Null
     Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
-    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'frame_list=1') 'utf8'
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'frame_list=1', 'draw_delay_us=2000') 'utf8'
     $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', 'layer-search') ($flag + $searchEnv) $logRoot $false
     $listLog = Read-Log $run.Log
     $listFiles = @(Get-ChildItem (Join-Path $logRoot 'RacingMasterMod') -Filter 'frames-*.csv' -ErrorAction SilentlyContinue)
     $listLines = if ($listFiles.Count -eq 1) { @(Get-Content -LiteralPath $listFiles[0].FullName) } else { @() }
     $listRows = @($listLines | Select-Object -Skip 2 | ForEach-Object { , ($_ -split ',') })
-    $numbered = $true; $ordered = $true; $drawnRows = 0
+    $numbered = $true; $ordered = $true; $drawnRows = 0; $shortDelays = 0
+    $listFrequency = if ($listLines.Count -gt 0 -and $listLines[0] -match 'QueryPerformanceFrequency (\d+)') { [long]$Matches[1] } else { 0 }
     for ($i = 0; $i -lt $listRows.Count; $i++) {
         $f = $listRows[$i]
         if ($f.Count -ne 12 -or [long]$f[0] -ne $i) { $numbered = $false; break }
         if (-not ([long]$f[1] -le [long]$f[2] -and [long]$f[2] -le [long]$f[3] -and [long]$f[1] -gt 0)) { $ordered = $false }
-        if ($f[10] -eq 'drawn') { $drawnRows++ }
+        if ($f[10] -eq 'drawn') {
+            $drawnRows++
+            if ($listFrequency -le 0 -or ([long]$f[2] - [long]$f[1]) * 1000000 / $listFrequency -lt 2000) { $shortDelays++ }
+        }
     }
-    Write-Host "    frame list: $($listFiles.Count) file(s), $($listRows.Count) rows, $drawnRows drawn"
+    Write-Host "    frame list: $($listFiles.Count) file(s), $($listRows.Count) rows, $drawnRows drawn, $shortDelays drawn with less than 2 ms before calling on"
     Record 'frame list: the host''s checks pass with the list on' ($run.Exit -eq 0)
     Record 'frame list: the log names the file, and one frames-*.csv was made beside mod.log' ($listLog -match 'frame list: on \(\[debug\] frame_list=1\): every present the frame hook sees is written to .+\\frames-\d{8}-\d{6}\.csv' -and $listFiles.Count -eq 1)
     Record 'frame list: the file starts with the clock''s frequency and the column names' ($listLines.Count -gt 2 -and $listLines[0] -match '^# Racing Master Mod frame list; QueryPerformanceFrequency \d+; started ' -and $listLines[1] -eq 'number,enter_qpc,call_qpc,back_qpc,swap_chain,thread,entry,sync_interval,flags,via_layer,outcome,result')
     Record 'frame list: every present is there, numbered from 0 without a gap, each with its times in order' ($listRows.Count -gt 100 -and $numbered -and $ordered -and -not $listLog.Contains('presents were overwritten'))
     Record 'frame list: the presents the meters were drawn on are listed as drawn' ($drawnRows -gt 50)
+    Record 'draw delay: the log says it is on, and every drawn present waited at least 2 ms before being passed on' ($listLog.Contains('settings: draw_delay_us=2000 under [debug]: the mod waits 2000 microseconds') -and $drawnRows -gt 0 -and $shortDelays -eq 0)
     Record 'frame list: nothing in the log is a fault or a mistake' (-not ($listLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
