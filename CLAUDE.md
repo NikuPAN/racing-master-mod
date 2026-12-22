@@ -8,7 +8,34 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 
 @docs/agent-notes/README.md
 
-## Current state (2026-12-03)
+## Start here (handover, 2026-12-22)
+
+The owner is away from the main PC for five weeks from 2026-12-22 and may work from another laptop. Read these first:
+`docs/agent-notes/working-with-the-owner.md` (how the owner works with agents: short answers, the question tool, no workflows or
+sub-agents, small commits) and `docs/agent-notes/other-pc-setup.md` (building elsewhere, and what lives only on the main PC).
+
+- **Branch:** `meters/before-smooth-motion` (pushed 2026-12-22; `main` is meters 0.7.0 and the music player 0.4.0, both released).
+  It holds the 0.7.1 diagnostics and test switches below. Nothing on it is released; `main` and tags move only on the owner's word.
+- **Open work, in order:**
+  1. **The Smooth Motion blink in `[meters] display=frame` (0.7.1).** The next step is the owner's game test of the three-buffer switch
+     (built 2026-12-16, never run in the game). It needs the main PC (an NVIDIA RTX card with Smooth Motion, the game, the throwaway
+     account). The owner's `settings.ini` there is already set for it. The owner's steps: (a) copy the build:
+     `Copy-Item "<repo>\out\hud\version.dll" "C:\Program Files (x86)\g112\Binaries\Win64\version.dll" -Force` (`<repo>` is this repository's folder;
+     rebuild first if `out\` is older than the branch); (b) start the
+     game, and close it at once if the picture stutters or looks wrong; (c) race once with a Game Bar recording; (d) close the game and
+     tell the agent. Then read `mod.log` (what it must show: `present-probe.md`, "Three buffers"), count the recording's blinks with
+     `tools\count-blinks.py` and the pacing with `tools\frame-pacing.py`. Blinks gone: make 3 buffers automatic once Smooth Motion is
+     seen (a default change: agree it with the owner). Unchanged: stop the Smooth Motion work. Either way the test switches are then
+     cleaned up (`present-probe.md`, "The test switches' fate"; the owner decides) and the owner's `settings.ini` loses its test lines.
+  2. **The fade (decided 2026-12-16):** the meters fade in when they appear and out when they go, **0.5 s**, for **every** show and
+     hide: a race starting or ending, the pause menu, and the Ctrl+Shift hotkeys. Not built. Works without the game (demo and test host),
+     so it can be built on a laptop; both displays (window and frame).
+  3. **The skin guide** `docs/skins.md`, Chinese first (see "Next" below). Also laptop work.
+  4. Then a 0.7.1 release, only on the owner's word.
+- **Last full suite:** 1123 of 1123 checks on 2026-12-22, on the three-buffer commit; each of the three test-switch
+  commits ran the whole suite. `out\hud\version.dll` on the main PC was built from that commit (2026-12-22 23:10).
+
+## Current state (2026-12-22)
 
 - **Meters 0.3.0 (tag `hud-v0.3.0`, 2026-12-03, the owner's word: "merge and do a proper release"):** `meters/readout` merged into main
   (with `restructure` and `fix/smooth-motion`, whose game test is still pending; the dev-build prerelease now carries them). 0.3.0 adds the `pro`
@@ -73,11 +100,18 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   recordings of them show 0 and 2 frames with the whole gauge missing, against 114 and 47 in the 0.7.0 recordings. The one drawing change
   round 3 made was that fence signal, so it is now the candidate fix: `[debug] signal_after_draw` (default 1) in `frame_draw.cpp`; the
   owner's next recorded race with the probe off confirms it (`present-probe.md`, "The game runs of round 3").
+  **Since then (2026-12-13 to 2026-12-16, all on the same branch; details and numbers in `present-probe.md`):** the fence signal did not
+  fix it (worse by eye; the round-3 recordings had misled, Game Bar keeps about one frame in two). The frame list (`[debug] frame_list=1`,
+  1d746a3) matched against PresentMon showed every present Windows saw went through the hook with the meters drawn. A 2 ms delay before
+  drawing (`draw_delay_us`) did not help, a 5 ms delay made it worse; NVIDIA's fences were already complete at drawing, so a GPU wait on
+  them was dropped; waiting until the card had finished the meters before passing the frame on (`wait_for_draw_us`, 12,546 waits, none
+  late) still blinked. The open guess: NVIDIA's other device writes the next picture into a buffer of the 2-buffer swap chain that still
+  waits to be shown. The test: `[debug] swap_chain_buffers=3` (host run 56j passes; the game run is "Start here", step 1).
 - **Next: 0.7.1, the Smooth Motion blink (the owner, 2026-12-13: "focus on fixing this flickering issue ... our research direction could be wrong").**
   The owner's two Game Bar recordings of 2026-12-13 were measured frame by frame (`present-probe.md`, "The recordings of 2026-12-13"): the whole gauge
   is missing in single frames, about one every 1.3 s and one every 3.4 s, and those frames show a different picture of the road than their neighbours.
 - **Next after the flicker fix (the owner, 2026-12-13):** the meters fade in when they appear and fade out when they go (a race starts
-  or ends, the pause menu, a hotkey). Not designed yet: the length of the fade and whether every hide fades are the owner's to choose.
+  or ends, the pause menu, a hotkey). The owner's answers of 2026-12-16: 0.5 s, and every show and hide fades. Not built yet.
 - **Next (the owner, 2026-12-05):** a skin-making guide for players, `docs/skins.md`, Chinese first
   (folder layout, every `skin.ini` key with an example, testing with `demo=1`): the format then becomes a public promise to keep compatible.
 - **Rally power (branch `meters/rally-power`, 2026-12-03, not pushed):** the owner: "show real push numbers in rally mode, if you can ever detect rally mode, otherwise
@@ -118,7 +152,7 @@ and owner-only notes stay in `docs/agent-notes/local/`.
   next input). (2) the meter settings row in the panel (plan step 5): a layout change, so the design needs the owner's agreement; until
   then everything is set in `settings.ini`. (3) How skins reach players (release zip, install line), and the README: its "never reads
   game memory" line is untrue for a DLL that contains the meters, so its wording is the owner's to decide before any release. The plan is
-  `~/.claude/plans/do-i-need-to-fluffy-scone.md`. The branch contains `fix/smooth-motion` (the owner's game test of that is
+  `~/.claude/plans/do-i-need-to-fluffy-scone.md` (on the main PC only, and history now: its screen reader was never needed). The branch contains `fix/smooth-motion` (the owner's game test of that is
   still pending) and is not merged.
 - **Source grouped by mod (branch `restructure`, 2026-11-18, not merged into main):** the owner
   asked for the repository to be laid out for more than one mod. Files moved only, one folder
@@ -319,8 +353,11 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1          # out\version.
                                                                    # and three DLLs, each named version.dll in a folder named for what it holds: out\all (music + meters,
                                                                    # the same as out\version.dll), out\music (no meters), out\hud (meters only, no hook at all).
                                                                    # The owner copies from out\<name>\. docs/agent-notes/builds.md.
-powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # 75 hidden runs, 996 checks (2026-12-04), exit 0 = pass (about 25 min)
+powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1  # hidden runs, 1123 checks (2026-12-22), exit 0 = pass (about 30 min)
 powershell -ExecutionPolicy Bypass -File tools\run-host-test.ps1 -Scope meters  # meterstest + runs 48-56c only, for meters-only commits (see the rules)
+python -I tools\frame-pacing.py <frames-*.csv>                                   # a frame list's spacing ([debug] frame_list=1)
+python -I tools\match-presentmon.py <frames-*.csv> <presentmon.csv>               # the frame list against PresentMon's list of the same race
+python -I tools\count-blinks.py <ffmpeg.exe> <recording.mp4> <out.txt> [crop]     # frames of a recording with the gauge's print missing (numpy)
 ```
 
 The test script refuses to start while the game runs (exit code 3): its fake media players are
@@ -430,7 +467,18 @@ d3d11_probe=0        ; 1 = the d3d11 probe (2026-12-13, src/core/d3d11_probe.h; 
                      ; game's frame ("d3d11 probe" lines every 30 s). Diagnostic for the owner's runs only (present-probe.md).
 signal_after_draw=1  ; 1 (default) = with NVIDIA Smooth Motion seen, the meters' and the panel's drawing is followed by a fence signal of
                      ; the mod's own on the presenting context (frame_draw.cpp, 0.7.1 candidate fix for the blink; present-probe.md, "The game
-                     ; runs of round 3"). 0 = as before 0.7.1, for comparing recordings; one log line says it is off.
+                     ; runs of round 3"). 0 = as before 0.7.1, for comparing recordings; one log line says it is off. It made the
+                     ; blink worse by eye (2026-12-13): the owner's settings have 0; its default or its removal is still to decide.
+frame_list=0         ; 1 = every present the frame hook sees, with three performance-counter times, the swap chain, the thread and what the
+                     ; mod did, written to frames-<date>-<time>.csv beside mod.log (src/core/frame_list.h, at most 200 MB; run 56h).
+                     ; Compare with PresentMon's list (tools\match-presentmon.py) and see the spacing (tools\frame-pacing.py). Diagnostic.
+draw_delay_us=0      ; 0 to 8000: the frame thread busy-waits that long before the mod draws into a game frame (present_hook.cpp, the
+                     ; owner's test of 2026-12-13/15; 2 ms did not help, 5 ms made the blink worse). Test switch; run 56h uses 2000.
+wait_for_draw_us=0   ; 0 to 8000: with Smooth Motion seen, after drawing the frame thread waits until the card has finished the meters (at
+                     ; most this long) before passing the frame on, with a "draw wait:" line every 30 s (frame_draw.cpp; 2026-12-15:
+                     ; none late, still blinking). Test switch; run 56i.
+swap_chain_buffers=0 ; 0, 3 or 4: swap chains for a window (flip model, at least 320x200) asked for with fewer buffers are made with this
+                     ; many (creation_watch.cpp, the owner's choice of 2026-12-16 for the blink; run 56j). Not yet run in the game.
 [meters]
 mode=off             ; off | on (default off). The meters (src/meters) are drawn through the panel's frame, so
                      ; they stay off, with one log line saying why, when [panel] mode=off.

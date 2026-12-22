@@ -2,6 +2,8 @@
 
 One fact per file. Machine-specific notes live in `local/` (gitignored).
 
+- [working-with-the-owner.md](working-with-the-owner.md) — how the owner works with agents (short answers, the question tool, no workflows or sub-agents, small commits, testing on the owner's PC), for a PC without the owner's personal agent rules (2026-12-22)
+- [other-pc-setup.md](other-pc-setup.md) — building and testing from another PC, and what lives only on the owner's main PC (local notes, game logs, recordings, the test settings)
 - [game-facts.md](game-facts.md) — what the game is built on and how it is protected (verified on disk, 2026-11-14)
 - [design-decisions.md](design-decisions.md) — decisions the owner made and why
 - [dlss-status.md](dlss-status.md) — what DLSS 4.5 and 5 officially require, and what that means here
@@ -19,7 +21,7 @@ One fact per file. Machine-specific notes live in `local/` (gitignored).
 - [music-engine-review.md](music-engine-review.md) — what the unbuilt first draft of the engine got wrong and what changed (do not bring it back)
 - [music-tests.md](music-tests.md) — how musictest.exe checks the engine without sound or windows, its fixtures, what only a person can check
 - [music-engine-open-items.md](music-engine-open-items.md) — what the engine still needs after integration and what stays unverified until an in-game run
-- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, the d3d11 probe of 0.7.1 (how NVIDIA takes the game's frame; d3d11 rewrites its context table at every present), round 3's recordings and the fence-signal candidate fix (`signal_after_draw`), and what the next game log must show
+- [present-probe.md](present-probe.md) — the [debug] present_probe diagnostic for the NVIDIA Smooth Motion blink, its log block, what each finding would mean, the two fixes, the d3d11 probe of 0.7.1 (how NVIDIA takes the game's frame; d3d11 rewrites its context table at every present), round 3's recordings, the fence signal, the frame list against PresentMon, the delay and wait tests that did not fix it, the three-buffer test and what its game log must show
 - [integration.md](integration.md) — how 0.3.0 wires the panel, the engine and the media remote into version.dll, and why
 - [meters-research.md](meters-research.md) — the meter skins investigation (2026-11-25): where speed and RPM could come from, what is verified, what was decided and why every other source was set aside
 - [meters-skins.md](meters-skins.md) — the meter skin format (skin.ini and PNGs): every key, the checks and limits the loader applies, and the rules for adding a key
