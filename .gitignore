@@ -10,3 +10,6 @@ docs/agent-notes/local/
 # Editor
 .vs/
 *.user
+
+# Python caches
+__pycache__/
