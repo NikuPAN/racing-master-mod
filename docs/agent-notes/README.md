@@ -3,6 +3,7 @@
 One fact per file. Machine-specific notes live in `local/` (gitignored).
 
 - [working-with-the-owner.md](working-with-the-owner.md) — how the owner works with agents (short answers, the question tool, no workflows or sub-agents, small commits, testing on the owner's PC), for a PC without the owner's personal agent rules (2026-12-22)
+- [handoff-prompt.md](handoff-prompt.md) — the prompt the owner pastes into a new agent session to continue at once (kept in step with CLAUDE.md's "Start here")
 - [other-pc-setup.md](other-pc-setup.md) — building and testing from another PC, and what lives only on the owner's main PC (local notes, game logs, recordings, the test settings)
 - [game-facts.md](game-facts.md) — what the game is built on and how it is protected (verified on disk, 2026-11-14)
 - [design-decisions.md](design-decisions.md) — decisions the owner made and why

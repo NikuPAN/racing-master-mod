@@ -13,8 +13,9 @@ and owner-only notes stay in `docs/agent-notes/local/`.
 The owner is away from the main PC for five weeks from 2026-12-22 and may work from another laptop. Read these first:
 `docs/agent-notes/working-with-the-owner.md` (how the owner works with agents: short answers, the question tool, no workflows or
 sub-agents, small commits) and `docs/agent-notes/other-pc-setup.md` (building elsewhere, and what lives only on the main PC).
+The owner starts a new session with the prompt in `docs/agent-notes/handoff-prompt.md`; update that prompt whenever this section changes.
 
-- **Branch:** `meters/before-smooth-motion` (pushed 2026-12-22; `main` is meters 0.7.0 and the music player 0.4.0, both released).
+- **Branch:** `meters/before-smooth-motion` (pushed 2026-12-22, GitHub's build passed on bea8d35; `main` is meters 0.7.0 and the music player 0.4.0, both released).
   It holds the 0.7.1 diagnostics and test switches below. Nothing on it is released; `main` and tags move only on the owner's word.
 - **Open work, in order:**
   1. **The Smooth Motion blink in `[meters] display=frame` (0.7.1).** The next step is the owner's game test of the three-buffer switch
