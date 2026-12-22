@@ -8,6 +8,7 @@
 
 #include <d3d11_4.h>
 #include <dxgi.h>
+#include <stdio.h>
 
 namespace frame_draw {
 
@@ -20,6 +21,46 @@ volatile int* volatile g_faultTarget = nullptr;   // written through for the tes
 ID3D11Fence* g_fence = nullptr;            // ours, on g_device, signalled after drawing under Smooth Motion; null without fences
 UINT64 g_fenceValue = 0;
 volatile LONG g_signalAfterDraw = 1;       // SetSignalAfterDraw (worker); read on the frame thread
+LONGLONG g_waitLimitTicks = 0;             // SetWaitForDraw (worker, before the frames); 0: no wait
+LONGLONG g_ticksPerSecond = 1;
+// TakeDrawWaitCounts: written by the frame thread, taken (and zeroed) by a worker.
+volatile LONG64 g_waits = 0;
+volatile LONG64 g_doneAtOnce = 0;
+volatile LONG64 g_doneInTime = 0;
+volatile LONG64 g_timedOut = 0;
+volatile LONG64 g_waitTicks = 0;
+volatile LONG64 g_longestTicks = 0;
+
+// Busy wait (the frame thread must not sleep) until our fence reaches `value` or the limit passes. GetCompletedValue gives
+// UINT64_MAX once the device is removed, which counts as done.
+void WaitForOurDrawing(UINT64 value) {
+    LARGE_INTEGER start;
+    QueryPerformanceCounter(&start);
+    InterlockedIncrement64(&g_waits);
+    if (g_fence->GetCompletedValue() >= value) {
+        InterlockedIncrement64(&g_doneAtOnce);
+        return;
+    }
+    const LONGLONG until = start.QuadPart + g_waitLimitTicks;
+    LARGE_INTEGER now;
+    for (;;) {
+        YieldProcessor();
+        QueryPerformanceCounter(&now);
+        if (g_fence->GetCompletedValue() >= value) {
+            InterlockedIncrement64(&g_doneInTime);
+            break;
+        }
+        if (now.QuadPart >= until) {
+            InterlockedIncrement64(&g_timedOut);
+            break;
+        }
+    }
+    const LONGLONG waited = now.QuadPart - start.QuadPart;
+    InterlockedExchangeAdd64(&g_waitTicks, waited);
+    if (waited > g_longestTicks) {
+        InterlockedExchange64(&g_longestTicks, waited);
+    }
+}
 
 }  // namespace
 
@@ -73,6 +114,36 @@ void SetSignalAfterDraw(bool on) {
 
 bool SignalsAfterDraw() {
     return g_fence && g_signalAfterDraw;
+}
+
+void SetWaitForDraw(unsigned microseconds) {
+    LARGE_INTEGER frequency;
+    QueryPerformanceFrequency(&frequency);
+    g_ticksPerSecond = frequency.QuadPart > 0 ? frequency.QuadPart : 1;
+    g_waitLimitTicks = static_cast<LONGLONG>(microseconds) * g_ticksPerSecond / 1000000;
+}
+
+DrawWaitCounts TakeDrawWaitCounts() {
+    const auto us = [](LONG64 ticks) { return static_cast<long long>(ticks * 1000000 / g_ticksPerSecond); };
+    DrawWaitCounts counts;
+    counts.waits = InterlockedExchange64(&g_waits, 0);
+    counts.doneAtOnce = InterlockedExchange64(&g_doneAtOnce, 0);
+    counts.doneInTime = InterlockedExchange64(&g_doneInTime, 0);
+    counts.timedOut = InterlockedExchange64(&g_timedOut, 0);
+    counts.totalUs = us(InterlockedExchange64(&g_waitTicks, 0));
+    counts.longestUs = us(InterlockedExchange64(&g_longestTicks, 0));
+    return counts;
+}
+
+void DescribeDrawWait(char* text, size_t size, unsigned seconds, unsigned limitUs) {
+    const DrawWaitCounts c = TakeDrawWaitCounts();
+    snprintf(text, size,
+             "draw wait: in the last %u s, %lld drawings were waited for before their frame was passed on: %lld already finished on the "
+             "graphics card, %lld finished within the limit, %lld not finished after %u microseconds (passed on anyway); %.3f ms waited "
+             "on average, %.3f ms the longest",
+             seconds, c.waits, c.doneAtOnce, c.doneInTime, c.timedOut, limitUs,
+             c.waits > 0 ? static_cast<double>(c.totalUs) / 1000.0 / static_cast<double>(c.waits) : 0.0,
+             static_cast<double>(c.longestUs) / 1000.0);
 }
 
 void ReleaseDeviceObjects() {
@@ -178,19 +249,28 @@ void RenderSwapped(FrameRefs& refs, bool testFault) {
     }
     refs.gameState->Release();
     refs.gameState = nullptr;
+    UINT64 waitFor = 0;
     if (refs.lock) {
-        // NVIDIA Smooth Motion: our fence right behind the drawing (SetSignalAfterDraw says why). Never waited on.
-        if (g_fence && g_signalAfterDraw) {
+        // NVIDIA Smooth Motion: our fence right behind the drawing (SetSignalAfterDraw says why; SetWaitForDraw waits on it).
+        const bool wait = g_waitLimitTicks > 0;
+        if (g_fence && (g_signalAfterDraw || wait)) {
             ID3D11DeviceContext4* context4 = nullptr;
             if (SUCCEEDED(refs.context->QueryInterface(__uuidof(ID3D11DeviceContext4), reinterpret_cast<void**>(&context4))) &&
                 context4) {
                 context4->Signal(g_fence, ++g_fenceValue);
+                if (wait) {
+                    context4->Flush();   // the signal reaches the card now, not whenever d3d11 sends its next batch
+                    waitFor = g_fenceValue;
+                }
                 context4->Release();
             }
         }
         refs.lock->Leave();   // the game's turn again
         refs.lock->Release();
         refs.lock = nullptr;
+    }
+    if (waitFor != 0) {
+        WaitForOurDrawing(waitFor);   // outside the lock: the game's calls need not wait for it
     }
 }
 

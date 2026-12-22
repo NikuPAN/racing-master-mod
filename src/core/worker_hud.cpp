@@ -59,7 +59,7 @@ BOOL CALLBACK FindGameWindow(HWND window, LPARAM param) {
 // display=frame only: the worker stays for the session. About every 30 ms it looks at the hotkeys (switching a skin reads
 // files, which the frame thread must not do); once a second it checks for NVIDIA Smooth Motion and logs new swap chains; 10 s
 // after attaching it says whether the game's frames arrive. It ends when the drawing in the frames has switched itself off.
-void WatchFrames(const MeterSettings& meters, bool d3d11Probe) {
+void WatchFrames(const MeterSettings& meters, bool d3d11Probe, unsigned waitForDrawUs) {
     SmoothMotionCheck smoothMotion;
     bool keyWasDown[5] = {};
     const ULONGLONG start = GetTickCount64();
@@ -70,6 +70,8 @@ void WatchFrames(const MeterSettings& meters, bool d3d11Probe) {
     MeterFrameCounts lastDraw = MeterFrameGetCounts();
     ULONGLONG searchAt = 0;   // Smooth Motion seen and its layer not: when to look for the layer in memory (once)
     ULONGLONG probeReportAt = 0;   // the d3d11 probe: when its next block is due (0: not installed)
+    const ULONGLONG waitInterval = g_testHost ? 4000 : 30000;   // [debug] wait_for_draw_us: its line (the test host's run is 12 s long)
+    ULONGLONG waitReportAt = waitForDrawUs > 0 ? start + waitInterval : 0;
     for (;;) {
         const ULONGLONG now = GetTickCount64();
         if (meters.hotkeys && !g_testHost) {
@@ -130,6 +132,12 @@ void WatchFrames(const MeterSettings& meters, bool d3d11Probe) {
                 draw.busyReads - lastDraw.busyReads);
             lastHook = hook;
             lastDraw = draw;
+        }
+        if (waitReportAt != 0 && now >= waitReportAt) {
+            waitReportAt = now + waitInterval;
+            char text[512];
+            frame_draw::DescribeDrawWait(text, sizeof(text), static_cast<unsigned>(waitInterval / 1000), waitForDrawUs);
+            Log("%s", text);
         }
         if (probeReportAt != 0 && now >= probeReportAt) {
             probeReportAt = now + 30000;
@@ -248,6 +256,12 @@ DWORD WINAPI ModThread(LPVOID) {
         Log("settings: draw_delay_us=%u under [debug]: the mod waits %u microseconds before drawing into each game frame (a test; it "
             "makes every frame that much later)", settings.drawDelayUs, settings.drawDelayUs);
     }
+    if (settings.waitForDrawUs > 0) {
+        frame_draw::SetWaitForDraw(settings.waitForDrawUs);
+        Log("settings: wait_for_draw_us=%u under [debug]: with NVIDIA Smooth Motion, after drawing the mod waits until the graphics card "
+            "has finished the drawing (at most %u microseconds) before the frame is passed on (a test)", settings.waitForDrawUs,
+            settings.waitForDrawUs);
+    }
     if (settings.frameList) {
         FrameListStart();   // before the hook exists, so the list has every present it sees
     }
@@ -258,7 +272,7 @@ DWORD WINAPI ModThread(LPVOID) {
         return 0;
     }
     CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
-    WatchFrames(settings.meters, settings.d3d11Probe);
+    WatchFrames(settings.meters, settings.d3d11Probe, settings.waitForDrawUs);
     return 0;
 }
 

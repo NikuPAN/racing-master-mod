@@ -309,7 +309,7 @@ bool WaitForTickOrClose(ULONGLONG until) {
 // Runs after the hook is in place: the periodic status line, the watchdog, and (when the music
 // started) the game window, every 250 ms, and at once when the window procedure reports a close.
 // Nothing periodic is written from the thread that presents frames.
-void WatchFrames(bool musicStarted) {
+void WatchFrames(bool musicStarted, unsigned waitForDrawUs) {
     const ULONGLONG attachedAt = GetTickCount64();
     ULONGLONG lastReport = attachedAt;
     unsigned long long framesAtLastReport = 0;
@@ -455,6 +455,11 @@ void WatchFrames(bool musicStarted) {
             Log("running: %llu hook calls, %llu game frames so far, %.0f frames per second over the last %.0f s%s",
                 counters.hookCalls, counters.gameFrames,
                 static_cast<double>(counters.gameFrames - framesAtLastReport) / seconds, seconds, skips);
+            if (waitForDrawUs > 0) {
+                char text[512];
+                frame_draw::DescribeDrawWait(text, sizeof(text), static_cast<unsigned>(seconds + 0.5), waitForDrawUs);
+                Log("%s", text);
+            }
             lastReport = now;
             framesAtLastReport = counters.gameFrames;
         }
@@ -608,6 +613,12 @@ DWORD WINAPI ModThread(LPVOID) {
         Log("settings: draw_delay_us=%u under [debug]: the mod waits %u microseconds before drawing into each game frame (a test; it "
             "makes every frame that much later)", settings.drawDelayUs, settings.drawDelayUs);
     }
+    if (settings.waitForDrawUs > 0) {
+        frame_draw::SetWaitForDraw(settings.waitForDrawUs);
+        Log("settings: wait_for_draw_us=%u under [debug]: with NVIDIA Smooth Motion, after drawing the mod waits until the graphics card "
+            "has finished the drawing (at most %u microseconds) before the frame is passed on (a test)", settings.waitForDrawUs,
+            settings.waitForDrawUs);
+    }
     if (settings.frameList) {
         FrameListStart();   // before the hook exists, so the list has every present it sees
     }
@@ -622,7 +633,7 @@ DWORD WINAPI ModThread(LPVOID) {
         return 0;
     }
     CreationWatchLogNew();   // the frame hook's own helper swap chain, and any made meanwhile
-    WatchFrames(musicStarted);
+    WatchFrames(musicStarted, settings.waitForDrawUs);
     return 0;
 }
 

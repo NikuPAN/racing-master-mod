@@ -107,6 +107,8 @@
 #  56g. d3d11 probe              the same with [debug] d3d11_probe=1: the log-only probe of Direct3D 11's context table sees the
 #                                  stand-in's copy of the game's frame into the real swap chain's buffer, on the stand-in's thread
 #  56h. frame list               the same with [debug] frame_list=1: every present the hook sees, with its times, in frames-*.csv
+#  56i. wait for the drawing     the same with [debug] wait_for_draw_us=4000: after drawing, the frame waits for the graphics card
+#                                  to finish the meters before it is passed on; the log counts the waits
 #  48. meterstest.exe              silent: the meters mod's reading channel (a writer thread against a reader:
 #                                  no torn reading) and demo drive; no window, no GPU
 #
@@ -1095,6 +1097,30 @@ try {
     Record 'frame list: the presents the meters were drawn on are listed as drawn' ($drawnRows -gt 50)
     Record 'draw delay: the log says it is on, and every drawn present waited at least 2 ms before being passed on' ($listLog.Contains('settings: draw_delay_us=2000 under [debug]: the mod waits 2000 microseconds') -and $drawnRows -gt 0 -and $shortDelays -eq 0)
     Record 'frame list: nothing in the log is a fault or a mistake' (-not ($listLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
+
+    # 56i. Waiting for the meters' drawing (frame_draw.h, SetWaitForDraw; the owner's choice of 2026-12-14 after the delay test): with
+    # Smooth Motion seen (the host's stand-in DLL), the drawing is followed by our fence, a Flush, and a wait on the frame thread until the
+    # card has finished it (at most 4 ms). The host's own checks must still pass, and the 4-second line must count the waits, every one
+    # of them as finished at once, finished in time or not finished, with at least one finished.
+    $title = '56i. hud with display=frame behind a hidden layer, waiting for the meters'' drawing to finish (wait_for_draw_us=4000)'
+    $logRoot = Join-Path $work 'lai-wait-for-draw'
+    $skinRoot = Join-Path $logRoot 'RacingMasterMod\skins'
+    New-Item -ItemType Directory -Force $skinRoot | Out-Null
+    Copy-Item (Join-Path $root 'skins\normal') (Join-Path $skinRoot 'normal') -Recurse
+    Write-Ini (Join-Path $logRoot 'RacingMasterMod\settings.ini') @('[meters]', 'demo=1', 'display=frame', 'rev_limit=9000', '', '[debug]', 'wait_for_draw_us=4000') 'utf8'
+    $run = Invoke-Run $title (Join-Path $hudWork 'testhost.exe') @('panel', $hudWork, '10', 'meters', 'layer-search') ($flag + $searchEnv) $logRoot $false
+    $waitLog = Read-Log $run.Log
+    $waitLines = @([regex]::Matches($waitLog, 'draw wait: in the last 4 s, (\d+) drawings were waited for before their frame was passed on: (\d+) already finished on the graphics card, (\d+) finished within the limit, (\d+) not finished after 4000 microseconds'))
+    $waited = 0; $finished = 0; $summed = $true
+    foreach ($m in $waitLines) {
+        $n = [long]$m.Groups[1].Value; $a = [long]$m.Groups[2].Value; $b = [long]$m.Groups[3].Value; $c = [long]$m.Groups[4].Value
+        $waited += $n; $finished += $a + $b
+        if ($a + $b + $c -ne $n) { $summed = $false }
+    }
+    Write-Host "    draw wait: $($waitLines.Count) line(s), $waited waits, $finished finished"
+    Record 'draw wait: the host''s checks pass with the wait on (frames presented, the pipeline state unchanged)' ($run.Exit -eq 0)
+    Record 'draw wait: the log says it is on, and its lines count the waits (each one finished at once, in time or not at all, most finished)' ($waitLog.Contains('settings: wait_for_draw_us=4000 under [debug]: with NVIDIA Smooth Motion, after drawing the mod waits') -and $waitLines.Count -ge 1 -and $waited -gt 20 -and $summed -and $finished * 2 -gt $waited)
+    Record 'draw wait: nothing in the log is a fault or a mistake' (-not ($waitLog -match 'IMGUI ASSERT|reported a mistake|meters: problem:|frame code failed'))
 
 
     Write-Host ''

@@ -89,6 +89,10 @@ struct Settings {
     // game frame (present_hook.h, PresentHookSetDrawDelay). A test of the owner's of 2026-12-13: does the Smooth Motion blink go when
     // NVIDIA's own writing of the frame has more time to finish first (present-probe.md, "The two-list race").
     unsigned drawDelayUs = 0;
+    // [debug] wait_for_draw_us=N (0 to 8000; 0, the default, is off): with NVIDIA Smooth Motion, after drawing the frame thread waits
+    // until the graphics card has finished the drawing, at most N microseconds, before the frame is passed on (frame_draw.h,
+    // SetWaitForDraw). The owner's choice of 2026-12-14 after the delay test: is the frame shown before the meters are finished?
+    unsigned waitForDrawUs = 0;
     UiSettings ui;
     MeterSettings meters;
 };

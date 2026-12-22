@@ -50,7 +50,8 @@ TurnStep TakeTurnsWithGame(FrameRefs& refs, bool* wasOn);
 // Our state in, the render target bound, ImGui's draw data rendered (also uploads new glyphs), ClearState (our state lets go of
 // the back buffer), the game's state back, refs.gameState released and nulled, then the lock left if held. `testFault`: the
 // test host's deliberate fault (an access violation while our state is swapped in), never in the game. With the lock held
-// (NVIDIA Smooth Motion) and SetSignalAfterDraw on, a fence of our own is signalled on the context before the lock is left.
+// (NVIDIA Smooth Motion) and SetSignalAfterDraw or SetWaitForDraw on, a fence of our own is signalled on the context before the
+// lock is left; with SetWaitForDraw it returns only once the card has finished the drawing or the limit has passed.
 void RenderSwapped(FrameRefs& refs, bool testFault);
 
 // NVIDIA Smooth Motion (2026-12-13, docs/agent-notes/present-probe.md, "The recordings of round 3"): signal a fence of our own
@@ -61,5 +62,24 @@ void RenderSwapped(FrameRefs& refs, bool testFault);
 void SetSignalAfterDraw(bool on);
 // Whether that signal happens on this device (on, and the device has fences). Frame thread, for the callers' log lines.
 bool SignalsAfterDraw();
+
+// NVIDIA Smooth Motion (2026-12-14, present-probe.md, "Waiting for our own drawing"): after drawing, our fence is signalled and the
+// work handed to the graphics card (Flush) under Direct3D's lock; with the lock left, the frame thread waits until the card reports
+// the fence done or `microseconds` have passed (a busy wait: the frame thread must not sleep), and only then is the frame passed on.
+// A test of whether the frame is shown before the card has finished the meters. Only our own fence and value, so a wait can never
+// hang. 0 (the default) is off. Worker thread, before the frames: [debug] wait_for_draw_us.
+void SetWaitForDraw(unsigned microseconds);
+struct DrawWaitCounts {
+    long long waits;        // drawings followed by a wait
+    long long doneAtOnce;   // the card had finished at the first look
+    long long doneInTime;   // finished within the limit, after some waiting
+    long long timedOut;     // not finished at the limit; the frame was passed on anyway
+    long long totalUs;      // time spent waiting, all waits together
+    long long longestUs;    // the longest single wait
+};
+// The counts since the last call, which starts them again. Any thread (the workers, for their log line).
+DrawWaitCounts TakeDrawWaitCounts();
+// Takes the counts and words them for the log ("draw wait: in the last N s, ..."), so both workers write the same line.
+void DescribeDrawWait(char* text, size_t size, unsigned seconds, unsigned limitUs);
 
 }  // namespace frame_draw

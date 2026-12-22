@@ -206,6 +206,14 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
             Log("settings: \"draw_delay_us=%s\" under [debug] is not a number of microseconds from 0 to 8000 (in %s); no delay", value, path8);
             settings->drawDelayUs = 0;
         }
+    } else if (_stricmp(key, "wait_for_draw_us") == 0) {
+        unsigned us = 0;
+        if (ParseNumber(value, &us) && us <= 8000) {
+            settings->waitForDrawUs = us;
+        } else {
+            Log("settings: \"wait_for_draw_us=%s\" under [debug] is not a number of microseconds from 0 to 8000 (in %s); no wait", value, path8);
+            settings->waitForDrawUs = 0;
+        }
     } else if (_stricmp(key, "frame_list") == 0) {
         if (!ParseSwitch(value, &settings->frameList)) {
             Log("settings: \"frame_list=%s\" under [debug] is not 0 or 1 (in %s); the frame list stays off", value, path8);
@@ -218,7 +226,7 @@ void ApplyDebugKey(const char* key, const char* value, const char* path8, Settin
         }
     } else {
         Log("settings: unknown key \"%s\" under [debug] is ignored (in %s); the known ones are present_probe, d3d11_probe, "
-            "signal_after_draw, frame_list and draw_delay_us", key, path8);
+            "signal_after_draw, frame_list, draw_delay_us and wait_for_draw_us", key, path8);
     }
 }
 
