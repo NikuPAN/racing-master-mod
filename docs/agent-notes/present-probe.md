@@ -371,7 +371,7 @@ the session (6 frames without meters). NVIDIA's fences follow one of two pattern
 Wait(fA, odd) → Signal(f1, n) → Flush → Present → Signal(f2) → Signal(f3, n) → Flush → Signal(fA, even) → Present → Signal(f2), with
 fA switching between two of the five fences. From 21:22 (thread 29268): the same without any Wait, presents 5 to 7 ms apart.
 
-**The recordings, measured frame by frame** (`blinks.py` in the session's scratchpad: a frame counts when the whole gauge is gone
+**The recordings, measured frame by frame** (`tools/count-blinks.py` since 2026-12-22: a frame counts when the whole gauge is gone
 while its neighbours show it; 2560x1372, 59.5 fps):
 
 | Recording | Build | Frames | Frames with the whole gauge missing |
@@ -396,6 +396,82 @@ Nothing waits on it. `[debug] signal_after_draw=0` turns it off (one log line) f
 log line ends with "; a fence of the mod's own is signalled after each drawing" while it is on (run 46 checks that). The d3d11 probe
 passes the mod's own signals through without recording them. **What confirms it:** a recorded race with the probe off and the default
 shows no whole-gauge blinks (or about as few as round 3); a race with `signal_after_draw=0` shows them again (tens per minute).
+
+**The fence signal did not fix it (2026-12-13, 23:10).** With the probe off and `signal_after_draw` on, the owner saw the gauge
+flicker "from start to end", worse than before. The round-3 recordings had misled: Game Bar records at 60 frames a second while
+Smooth Motion shows 120, so a recording holds about one frame in two and may catch a different share of the blinks each time; 0 and 2
+against 114 and 47 was not evidence. `signal_after_draw` stays in the code, off in the owner's settings.
+
+**The frame list and the two-list race (2026-12-13, the owner's choice).** `[debug] frame_list=1` (`src/core/frame_list.h`, log only)
+writes every present the frame hook sees, with three performance-counter times (hook entered, real Present called, returned), the swap
+chain, the thread and what the mod did, to `frames-<date>-<time>.csv` beside `mod.log`. PresentMon (Intel's open-source tool,
+v2.6.1, `PresentMon-2.6.1-x64.exe`, signed by Intel; it reads Windows' own present events and never touches the game) lists every
+present Windows saw, with `--qpc_time` on the same clock. PresentMon needs administrator rights (without them: "failed to start trace
+session: access denied"); `--restart_as_admin` asks for them. `--terminate_on_proc_exit` did not end it when the game closed; Ctrl+C
+did. Its CSV begins with a byte order mark and its present time is the `TimeInQPC` column. The scripts are in the repository since
+2026-12-22 (they had lived in a session's scratchpad): `tools/match-presentmon.py <frames.csv> <presentmon.csv>` matches the two lists,
+`tools/count-blinks.py <ffmpeg.exe> <video.mp4> <out.txt> [crop]` finds the recording's frames without the gauge's white print (the
+default crop is the pro skin at the bottom right of a 2560x1440 recording; it needs numpy and an ffmpeg, e.g. the one in the
+`imageio-ffmpeg` package), and `tools/frame-pacing.py <frames.csv>` prints how the drawn presents are spaced. The script that compared
+the road between neighbouring frames (`roadcmp.py`) was lost with the scratchpad.
+
+**The race of 23:26-23:28 (hud with the frame list, `signal_after_draw=0`, Smooth Motion on, windowed 2560x1369), verified:**
+- PresentMon saw one swap chain in the game (DXGI, "Composed: Flip", sync interval 0, flags 0x200), and every one of its rows matched
+  a present in the mod's list within 0.002 ms. No frame reaches the screen by a route the mod does not see.
+- In the race (76.5 s) the mod drew the meters into 9175 of 9175 presents; 7114 were displayed, 2061 replaced before being shown.
+- The owner's recording (59 frames a second) has 85 frames with the whole gauge missing, some in runs of up to five (about 80 ms).
+  In 64 of the 85 the road is closer to the next frame that shows the gauge than to the previous one, and in several it is the same
+  picture to the pixel: the screen showed a picture without the meters and then the same picture with them.
+
+**What this means (reasoning, not verified):** NVIDIA's layer puts the game's picture into the swap chain's buffer by a path other than
+the context the mod draws on (round 1 and 2 saw no copy or draw there), and orders it with fences; for the second present of a pair it
+signals and presents without waiting. When its writing lands after the meters, or the picture is shown before the meters reach it, the
+frame on screen lacks them. Sending the meters to the card earlier (the fence signal) made it worse, which fits a race.
+
+**Next (the owner's choice, 2026-12-13): the delay test, then a GPU wait if it does not help.** `[debug] draw_delay_us=N` makes the
+frame thread wait N microseconds (busy wait) before drawing into a game frame; two recorded races (0 and 2000) compared with
+`video/blinks.py`. If the blinks stay, the meters' drawing waits on the graphics card for NVIDIA's own fence (which fence and value to
+learn first; a wrong one can freeze the game until Windows resets the driver).
+
+**The 2 ms delay (race of 2026-12-14 00:39-00:43, `draw_delay_us=2000`, `signal_after_draw=0`; verified from the log and the frame
+list):** the meters were drawn into every present; the frame list shows the delay (median 2.05 ms from entering the hook to the real
+Present, against 0.06 ms without) and the pairs moved from 0.3 ms and 16.3 ms apart to 2.3 ms and 14.3 ms. The owner: "still flickers".
+**The GPU wait on NVIDIA's fence was then dropped:** in round 3's log every one of NVIDIA's five fences had already reached its last
+signalled value when the meters were drawn, in every sample, so there was nothing on the card to wait for.
+
+**Waiting for our own drawing (race of 2026-12-15 22:15-22:21, `wait_for_draw_us=4000`; the owner's choice after the delay test):**
+`frame_draw.cpp` (`SetWaitForDraw`, `WaitForOurDrawing`): after the meters, a fence of the mod's own, a Flush, and a busy wait on the
+frame thread until the card has finished them (at most the limit) before the frame is passed on; a "draw wait:" line every 30 s
+(run 56i). Verified from the log: 12,546 drawings waited for in five 30 s lines, **0 not finished within 4 ms**, 0.3 to 0.4 ms on average,
+2.84 ms the longest; the frame list has the same 12,546 drawn presents. Every frame handed to NVIDIA had the meters finished on the
+card, and the owner: "I can still see flickering". **So the blink is not a frame passed on before the meters were drawn**, and it is
+not a frame the hook missed (PresentMon, 2026-12-13).
+
+**A 5 ms delay (race of 2026-12-15 22:24-22:27, `draw_delay_us=5000`, after the owner's "try 5000"):** pairs 5.3 ms and 11.3 ms apart.
+The owner: "5ms makes the flickering even worse"; the Game Bar recording of it is on the owner's PC (`Videos\Captures`, 2026-12-15
+22-26-04) and was not counted frame by frame. Reasoning, not verified: the uneven spacing of the pairs makes each blink last longer
+on screen. Delay is not the cure.
+
+**Three buffers (built and checked in the test host 2026-12-16; NOT yet run in the game; the owner's choice "Try 3 buffers").**
+The guess (not verified): NVIDIA's layer writes the next picture into the swap chain's buffer from its other device (which the mod
+cannot see or wait for), and with 2 buffers it can land in the buffer that holds the meters and still waits to be shown; the screen
+then shows that picture without the meters, and the same picture with them a moment later (as the recordings of 2026-12-13 show).
+The mod's fence only covers the mod's own work. `[debug] swap_chain_buffers=3` (`creation_watch.cpp`, `WantsMoreBuffers`,
+`CreationWatchSetBuffers`): a swap chain for a window, flip model, at least 320x200, asked for with fewer buffers is made with 3 (a copy
+of the caller's description is changed, never the caller's own); the watch's line says "asked for with 2 buffers and made with 3".
+NVIDIA's layer sits on top of the watch in the game, so the watch sees the real swap chain being made at NVIDIA's request: exactly the
+one to change. In the host (run 56j): the stand-in's chain was made with 3 buffers, "first frame: 2558x1360, format 24, buffers 3,",
+the meters drawn. **Risk:** NVIDIA may assume 2 buffers and show a garbled or stuttering picture; the owner closes the game at once,
+and removing the line undoes it. **What the owner's next `mod.log` must show:** `settings: swap_chain_buffers=3 under [debug]`, `watch:
+that swap chain was asked for with 2 buffers and made with 3`, `first frame: ... buffers 3,`, the meters' 30 s lines, no fault.
+**What each outcome means** (what was told to the owner on 2026-12-16; the owner did not object): blinks gone, the cause was NVIDIA
+reusing a buffer still waiting to be shown, and 3 buffers becomes the fix, automatic once Smooth Motion is seen (a default change,
+to agree with the owner first); blinks unchanged, the Smooth Motion work stops, the test code is cleaned up, and the 0.5 s fade starts.
+
+**The test switches' fate (undecided; the owner's word is needed).** The recommendation given to the owner (2026-12-16): keep the frame
+list; take out the fence signal (`signal_after_draw`, 6759f76, on by default, made the blink worse by eye) or at least turn its default
+off; take out the delay and the wait, or keep them off by default, once the three-buffer result is in. They are committed on
+`meters/before-smooth-motion` (2026-12-22) only so the branch carries everything the tests used.
 
 **The one-second gap, fixed (2026-12-05):** once the Smooth Motion check has seen NvPresent64.dll it calls
 `PresentHookQuickThreadMoves`, and the frames then follow a new presenting thread after 50 ms without frames from the old one
